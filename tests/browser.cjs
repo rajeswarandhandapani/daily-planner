@@ -50,39 +50,46 @@ async function noOverflow(page, label) {
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
   await noOverflow(page, 'Today empty (390px)');
 
-  // 2. Quick-add: starts compact (options collapsed), expands on "+ Options"
-  const titleInput = page.getByRole('textbox', { name: 'New task title' });
-  const optionsBtn = page.getByRole('button', { name: 'Task options' });
-  assert.equal(await page.locator('[data-testid="quick-add-options"]').count(), 0, 'Quick Add options start collapsed');
-  await optionsBtn.click();
-  await page.locator('[data-testid="quick-add-options"]').waitFor();
+  // 2. Quick-add popup: opens via floating '+' button, supports Add another and Add task (close)
+  const addFab = page.locator('[data-testid="add-task-fab"]');
+  const addDialog = page.locator('[data-testid="quick-add-dialog"]');
+  const openAddPopup = async () => {
+    await addFab.click();
+    await addDialog.waitFor();
+  };
 
-  const dateInput = page.getByLabel('Task date');
-  const timeInput = page.getByLabel('Task start time');
-  const durSelect = page.getByRole('combobox', { name: 'Task duration' });
-  const catSelect = page.getByRole('combobox', { name: 'Task category' });
-  const highBtn = page.getByRole('button', { name: 'Mark as High priority' });
-  const top3Btn = page.getByRole('button', { name: 'Pin as Top 3' });
-  const addBtn = page.locator('dp-quick-add button[type="submit"]');
+  assert.equal(await addDialog.count(), 0, 'Add task popup starts closed');
+  await openAddPopup();
+
+  const titleInput = addDialog.getByRole('textbox', { name: 'New task title' });
+  const dateInput = addDialog.getByLabel('Task date');
+  const timeInput = addDialog.getByLabel('Task start time');
+  const durSelect = addDialog.getByRole('combobox', { name: 'Task duration' });
+  const catSelect = addDialog.getByRole('combobox', { name: 'Task category' });
+  const highBtn = addDialog.getByRole('button', { name: 'Mark as High priority' });
+  const top3Btn = addDialog.getByRole('button', { name: 'Pin as Top 3' });
+  const addAnotherBtn = addDialog.locator('[data-testid="add-another-btn"]');
+  const addBtn = addDialog.locator('button[type="submit"]');
 
   // Task 1: Undated Household task -> lands in Unfinished Bucket under Household category
   assert.equal(await dateInput.inputValue(), '', 'Date starts blank by default');
   await titleInput.fill('Fix kitchen hinge');
   await catSelect.selectOption('household');
-  await addBtn.click();
+  await addAnotherBtn.click();
   await page.locator('[data-bucket-category="household"]').getByText('Fix kitchen hinge').waitFor();
   assert.equal(await page.locator('[data-category="household"]').count(), 0, 'bucket item stays out of Daily plan until pulled');
 
   // Task 2: Undated Family tasks (Normal + High -> High sorted first inside bucket's Family category)
   await titleInput.fill('Plan weekend dinner');
   await catSelect.selectOption('family');
-  await addBtn.click();
+  await addAnotherBtn.click();
   await page.locator('[data-bucket-category="family"]').getByText('Plan weekend dinner').waitFor();
 
   await titleInput.fill('Book family flight');
   await catSelect.selectOption('family');
   await highBtn.click();
   await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
   await page.locator('[data-bucket-category="family"]').getByText('Book family flight').waitFor();
 
   const bucketFamilyTitles = await page
@@ -138,9 +145,11 @@ async function noOverflow(page, label) {
   await page.locator('[data-category="household"] [data-testid="completed-badge"]', { hasText: 'Done Nov 25' }).waitFor();
 
   // Completing an unpulled bucket task stamps it onto Today as struck out, and Undo returns it to the bucket
+  await openAddPopup();
   await titleInput.fill('Clean pantry');
   await catSelect.selectOption('household');
   await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
   await page.locator('[data-bucket-category="household"]').getByText('Clean pantry').waitFor();
   await page.getByRole('button', { name: 'Finish Clean pantry in bucket' }).click();
   await page.locator('[data-category="household"] dp-task-card', { hasText: 'Clean pantry' }).waitFor();
@@ -151,12 +160,13 @@ async function noOverflow(page, label) {
   await page.locator('[data-bucket-category="household"]').waitFor({ state: 'hidden' });
 
   // Task 3: Children dated task (Today + Top 3 -> spotlighted in Top 3 panel)
+  await openAddPopup();
   await titleInput.fill('Pack school snacks');
   await catSelect.selectOption('children');
-  await page.getByRole('button', { name: 'Set date to selected day' }).click();
+  await addDialog.getByRole('button', { name: 'Set date to selected day' }).click();
   await page.waitForFunction(() => document.querySelector('input[aria-label="Task date"]')?.value === '2026-11-25');
   await top3Btn.click();
-  await addBtn.click();
+  await addAnotherBtn.click();
   await page.locator('[data-testid="top3-spotlight"] [data-cat="children"]').getByText('Pack school snacks').waitFor();
 
   // Task 4: Work timed Top 3 + High (09:00 60m -> auto-tags selected date, appears in Top 3 spotlight only once)
@@ -166,7 +176,7 @@ async function noOverflow(page, label) {
   await durSelect.selectOption('60');
   await highBtn.click();
   await top3Btn.click();
-  await addBtn.click();
+  await addAnotherBtn.click();
   await page.locator('[data-testid="top3-spotlight"] [data-cat="work"]').getByText('Ship Q4; budget, plan').waitFor();
   assert.equal(await page.locator('dp-task-card', { hasText: 'Ship Q4; budget, plan' }).count(), 1);
 
@@ -176,17 +186,18 @@ async function noOverflow(page, label) {
   await timeInput.fill('09:30');
   await durSelect.selectOption('30');
   await top3Btn.click();
-  await addBtn.click();
+  await addAnotherBtn.click();
   await page.locator('[data-testid="conflict-badge"]').first().waitFor();
 
-  // Task 6: 4th Top 3 dated task refused with toast
+  // Task 6: 4th Top 3 dated task refused with toast (popup stays open so user can adjust)
   await titleInput.fill('Fourth priority');
-  await page.getByRole('button', { name: 'Set date to selected day' }).click();
+  await addDialog.getByRole('button', { name: 'Set date to selected day' }).click();
   await top3Btn.click();
   await addBtn.click();
   await page.locator('#toast', { hasText: 'already have 3 Top 3' }).waitFor();
   await top3Btn.click();
   await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
   await page.getByText('Fourth priority').waitFor();
 
   // 3. Standalone dated task edit + subtasks + Focus 7m -> Return to Bucket
@@ -238,9 +249,14 @@ async function noOverflow(page, label) {
   // 6. Automatic daily carry-forward: create pending task on Yesterday, reload, assert auto-carried to Today with ↻ 1
   await page.getByRole('button', { name: 'Previous day' }).click();
   await page.getByRole('heading', { name: 'Tuesday, November 24' }).waitFor();
+  await openAddPopup();
+  await page.keyboard.press('Escape');
+  await addDialog.waitFor({ state: 'hidden' });
+  await openAddPopup();
   await titleInput.fill('Pay electric bill');
-  await page.getByRole('button', { name: 'Set date to selected day' }).click();
+  await addDialog.getByRole('button', { name: 'Set date to selected day' }).click();
   await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
   await page.getByText('Pay electric bill').waitFor();
 
   await page.reload();

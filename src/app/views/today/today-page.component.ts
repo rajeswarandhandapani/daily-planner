@@ -125,11 +125,8 @@ import { TaskCardComponent } from './task-card.component';
 
     <!-- Main 2-Column Split Workspace -->
     <div class="today-grid">
-      <!-- Primary Left Column: Quick Add + Daily Plan -->
+      <!-- Primary Left Column: Daily Plan -->
       <div class="today-main">
-        <!-- Compact Quick Add -->
-        <dp-quick-add #quickAdd [selectedDate]="state.selectedDate()" />
-
         <!-- Daily Plan Header -->
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-base font-bold m-0">
@@ -157,9 +154,9 @@ import { TaskCardComponent } from './task-card.component';
           <div class="card bg-base-100 border border-base-300 shadow-xs">
             <div class="card-body p-5 text-center text-sm opacity-75">
               @if (state.bucket().length > 0) {
-                No tasks scheduled for {{ pullTargetLabel() }} yet. Pull tasks from your Unfinished bucket to start planning {{ pullTargetLabel() }}.
+                No tasks scheduled for {{ pullTargetLabel() }} yet. Pull tasks from your Unfinished bucket or tap + to add one.
               } @else {
-                No tasks planned for {{ pullTargetLabel() }} yet. Add a task above (leave Date blank for your Unfinished bucket, or set a date).
+                No tasks planned for {{ pullTargetLabel() }} yet. Tap + (or press N) to add a task.
               }
             </div>
           </div>
@@ -446,6 +443,9 @@ import { TaskCardComponent } from './task-card.component';
         </section>
       </aside>
     </div>
+
+    <!-- Floating '+' button & Add Task popup -->
+    <dp-quick-add #quickAdd [selectedDate]="state.selectedDate()" />
   `,
 })
 export class TodayPageComponent {
@@ -597,8 +597,9 @@ export class TodayPageComponent {
         if (e.key !== 'n' || e.ctrlKey || e.metaKey || e.altKey) return;
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (this.quickAddRef()?.open()) return;
         e.preventDefault();
-        this.quickAddRef()?.focusInput();
+        this.quickAddRef()?.openModal();
       };
       document.addEventListener('keydown', onKey);
       this.destroyRef.onDestroy(() => {
