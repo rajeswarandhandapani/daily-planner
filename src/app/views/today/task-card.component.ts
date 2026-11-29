@@ -39,7 +39,8 @@ import { PlannerStateService } from '../../services/planner-state.service';
           <div class="flex items-start justify-between gap-2">
             <button
               type="button"
-              class="text-left font-semibold text-sm leading-snug bg-transparent border-0 p-0 cursor-pointer hover:underline break-words"
+              class="task-title text-left font-semibold text-sm leading-snug bg-transparent border-0 p-0 cursor-pointer break-words"
+              [class.hover:underline]="!task().done"
               [class.line-through]="task().done"
               [attr.aria-expanded]="'' + editing()"
               [attr.aria-label]="'Edit ' + task().title"
@@ -115,6 +116,12 @@ import { PlannerStateService } from '../../services/planner-state.service';
             }
 
             <span class="badge badge-ghost badge-xs">{{ formatDur(task().durationMin) }}</span>
+
+            @if (task().done && task().completedAt; as doneIso) {
+              <span class="badge badge-success badge-outline badge-xs" data-testid="completed-badge">
+                Done {{ formatShort(doneIso.slice(0, 10)) }}
+              </span>
+            }
 
             @if (conflict()) {
               <span class="badge badge-error badge-xs" data-testid="conflict-badge">Overlap</span>

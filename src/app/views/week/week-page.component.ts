@@ -183,7 +183,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
                     [attr.aria-label]="'Complete ' + t.title"
                     (change)="state.toggleDone(t.id)"
                   />
-                  <span class="flex-1 break-words font-medium" [class.line-through]="t.done">
+                  <span class="flex-1 break-words font-medium" [class.line-through]="t.done" [class.is-done-text]="t.done">
                     @if (t.top3) {
                       <span class="text-warning">★ </span>
                     }

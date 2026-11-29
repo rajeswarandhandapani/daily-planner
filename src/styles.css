@@ -121,7 +121,15 @@ body:has(dp-month-page) .app-header-inner {
 }
 
 .task-card.is-done {
-  opacity: 0.68;
+  opacity: 0.72;
+}
+
+.task-card.is-done .task-title,
+.is-done-text {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
+  opacity: 0.72;
 }
 
 .task-card.is-conflict {

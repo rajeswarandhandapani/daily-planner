@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { shortDate } from '../kit/dates';
 import { ToastService } from '../kit/toast.service';
 import {
   bucketTasks,
@@ -274,6 +275,73 @@ export class PlannerStateService {
     const current = this.tasks().find(t => t.id === id);
     if (!current) return;
     const done = !current.done;
+
+    if (current.date === null && done) {
+      const completedDate = this.today();
+      const prevTasks = this.tasks().map(t => ({ ...t, subtasks: t.subtasks.map(s => ({ ...s })) }));
+      const prevDays = Object.fromEntries(
+        Object.entries(this.days()).map(([k, d]) => [
+          k,
+          { date: d.date, habits: { ...d.habits }, note: d.note, sessions: d.sessions.map(s => ({ ...s })) },
+        ]),
+      );
+
+      const keepTop3 = current.top3 && top3CountOnScope(this.tasks(), completedDate, id) < MAX_TOP3;
+      const updated: TaskItem = {
+        ...current,
+        date: completedDate,
+        top3: keepTop3,
+        done: true,
+        completedAt: new Date().toISOString(),
+      };
+
+      // Deduplicate any linked daily copy already on today so Today shows a single completed card.
+      const dupIds = new Set(
+        this.tasks()
+          .filter(t => t.date === completedDate && t.sourceTaskId === current.id)
+          .map(t => t.id),
+      );
+
+      const nextTasks = this.tasks()
+        .filter(t => !dupIds.has(t.id))
+        .map(t => (t.id === id ? updated : t));
+      this.tasks.set(nextTasks);
+
+      const changedDays: DayRecord[] = [];
+      if (dupIds.size > 0) {
+        const nextDays = { ...this.days() };
+        for (const [dKey, day] of Object.entries(nextDays)) {
+          if (!day.sessions.some(s => s.taskId && dupIds.has(s.taskId))) continue;
+          const patched: DayRecord = {
+            ...day,
+            sessions: day.sessions.map(s =>
+              s.taskId && dupIds.has(s.taskId) ? { ...s, taskId: current.id } : s,
+            ),
+          };
+          nextDays[dKey] = patched;
+          changedDays.push(patched);
+        }
+        this.days.set(nextDays);
+      }
+
+      await this.store.putTask(updated);
+      for (const dupId of dupIds) await this.store.deleteTask(dupId);
+      for (const day of changedDays) await this.store.putDay(day);
+
+      this.toast.show(`Completed “${current.title}” — saved on ${shortDate(completedDate)}.`, {
+        label: 'Undo',
+        run: () => {
+          this.tasks.set(prevTasks);
+          this.days.set(prevDays);
+          void (async () => {
+            await this.store.putTasks(prevTasks);
+            for (const day of Object.values(prevDays)) await this.store.putDay(day);
+          })();
+        },
+      });
+      return;
+    }
+
     const updated: TaskItem = {
       ...current,
       done,
@@ -281,13 +349,6 @@ export class PlannerStateService {
     };
     this.tasks.update(list => list.map(t => (t.id === id ? updated : t)));
     await this.store.putTask(updated);
-
-    if (current.date === null && done) {
-      this.toast.show(`Finished “${current.title}” in bucket.`, {
-        label: 'Undo',
-        run: () => void this.toggleDone(id),
-      });
-    }
   }
 
   async toggleTop3(id: string): Promise<void> {

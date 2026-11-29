@@ -129,7 +129,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
               </div>
               <div class="month-pills flex flex-col gap-0.5 w-full">
                 @for (t of c.tasks.slice(0, 2); track t.id) {
-                  <span class="month-pill" [class.line-through]="t.done" [attr.data-cat]="t.category">
+                  <span class="month-pill" [class.line-through]="t.done" [class.is-done-text]="t.done" [attr.data-cat]="t.category">
                     {{ t.title }}
                   </span>
                 }
@@ -178,7 +178,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                       [attr.aria-label]="'Complete ' + t.title"
                       (change)="state.toggleDone(t.id)"
                     />
-                    <span class="text-sm break-words flex-1" [class.line-through]="t.done">
+                    <span class="text-sm break-words flex-1" [class.line-through]="t.done" [class.is-done-text]="t.done">
                       @if (t.top3) {
                         <span class="text-warning">★ </span>
                       }
