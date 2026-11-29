@@ -12,13 +12,11 @@ import { RouterLink } from '@angular/router';
 import { dayLetter, longDate, shortDate } from '../../kit/dates';
 import {
   addDays,
-  dayLoad,
   dayStatus,
   detectConflicts,
   formatDuration,
   groupTasksByCategory,
   mondayOf,
-  planningStreak,
   sortTasksByPriority,
   tasksForDayView,
   timelineRange,
@@ -30,9 +28,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
 import { HabitStripComponent } from './habit-strip.component';
 import { QuickAddComponent } from './quick-add.component';
 import { TaskCardComponent } from './task-card.component';
-
-const RING_RADIUS = 18;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 @Component({
   selector: 'dp-today-page',
@@ -95,109 +90,6 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
         }
       </div>
     </header>
-
-    <!-- 4-Card Glanceable KPI Briefing Strip -->
-    <section class="kpi-grid" aria-label="Daily overview" data-testid="kpi-strip">
-      <!-- Progress Ring -->
-      <div class="card bg-base-100 border border-base-300 shadow-xs min-w-0">
-        <div class="card-body p-2.5 sm:p-3 flex-row items-center gap-2.5">
-          <div class="relative flex items-center justify-center flex-none w-10 h-10">
-            <svg viewBox="0 0 44 44" class="w-10 h-10 -rotate-90" aria-hidden="true">
-              <circle
-                cx="22"
-                cy="22"
-                [attr.r]="ringRadius"
-                fill="none"
-                stroke-width="4.5"
-                class="progress-ring-track"
-              />
-              <circle
-                cx="22"
-                cy="22"
-                [attr.r]="ringRadius"
-                fill="none"
-                stroke-width="4.5"
-                stroke-linecap="round"
-                [attr.stroke-dasharray]="ringCircumference"
-                [attr.stroke-dashoffset]="ringDashOffset()"
-                class="progress-ring-fill"
-                [class.is-complete]="load().totalCount > 0 && load().doneCount === load().totalCount"
-              />
-            </svg>
-            <span class="absolute text-[10px] font-bold tabular-nums">{{ completionPct() }}%</span>
-          </div>
-          <div class="min-w-0">
-            <div class="text-xs opacity-65">Progress</div>
-            <div class="text-sm font-bold truncate" data-testid="day-stats">
-              {{ load().doneCount }} of {{ load().totalCount }} done
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Daily Capacity -->
-      <div class="card bg-base-100 border border-base-300 shadow-xs min-w-0">
-        <div class="card-body p-2.5 sm:p-3 gap-1 justify-center">
-          <div class="flex items-center justify-between gap-1 text-xs">
-            <span class="opacity-65">Capacity</span>
-            @if (load().overCapacity) {
-              <span class="text-warning font-semibold">Over</span>
-            } @else {
-              <span class="font-semibold tabular-nums opacity-75">{{ capacityPct() }}%</span>
-            }
-          </div>
-          <div class="text-xs sm:text-sm truncate" data-testid="day-load">
-            <b>{{ formatDur(load().plannedMin) }}</b>
-            <span class="opacity-65"> / {{ formatDur(state.settings().dailyCapacityMin) }}</span>
-          </div>
-          <progress
-            class="progress w-full h-1.5"
-            [class.progress-warning]="load().overCapacity"
-            [class.progress-primary]="!load().overCapacity"
-            [value]="load().plannedMin"
-            [max]="state.settings().dailyCapacityMin"
-          ></progress>
-        </div>
-      </div>
-
-      <!-- Focused Today -->
-      <div class="card bg-base-100 border border-base-300 shadow-xs min-w-0">
-        <div class="card-body p-2.5 sm:p-3 gap-0.5 justify-center">
-          <span class="text-xs opacity-65">Focused</span>
-          <b class="text-sm sm:text-base tabular-nums truncate" data-testid="kpi-today-focused">
-            {{ load().focusedMin > 0 ? formatDur(load().focusedMin) : '0m' }}
-          </b>
-          <span class="text-xs opacity-65 truncate">
-            @if (focusSessionCount() > 0) {
-              {{ focusSessionCount() }} {{ focusSessionCount() === 1 ? 'session' : 'sessions' }}
-            } @else {
-              No sessions yet
-            }
-          </span>
-        </div>
-      </div>
-
-      <!-- Habits & Streak -->
-      <div class="card bg-base-100 border border-base-300 shadow-xs min-w-0">
-        <div class="card-body p-2.5 sm:p-3 gap-0.5 justify-center">
-          <span class="text-xs opacity-65">Habits &amp; Streak</span>
-          <b class="text-sm sm:text-base tabular-nums truncate" data-testid="kpi-today-streak">
-            @if (state.activeHabits().length > 0) {
-              {{ habitsDoneCount() }}/{{ state.activeHabits().length }} · 🔥 {{ streak() }}d
-            } @else {
-              🔥 {{ streak() }}d streak
-            }
-          </b>
-          <span class="text-xs opacity-65 truncate">
-            @if (state.activeHabits().length > 0) {
-              Habits checked today
-            } @else {
-              Planning streak
-            }
-          </span>
-        </div>
-      </div>
-    </section>
 
     <!-- ★ Top 3 Priorities Spotlight (shown in By Category mode when pinned tasks exist) -->
     @if (state.todayMode() === 'grouped' && top3Tasks().length > 0) {
@@ -562,8 +454,6 @@ export class TodayPageComponent {
   private readonly quickAddRef = viewChild<QuickAddComponent>('quickAdd');
 
   readonly maxTop3 = MAX_TOP3;
-  readonly ringRadius = RING_RADIUS;
-  readonly ringCircumference = RING_CIRCUMFERENCE;
 
   readonly noteDraft = signal('');
   readonly noteStatus = signal('');
@@ -661,37 +551,6 @@ export class TodayPageComponent {
   });
 
   readonly conflicts = computed(() => detectConflicts(this.visibleTasks()));
-
-  readonly load = computed(() =>
-    dayLoad(
-      this.visibleTasks(),
-      this.state.days()[this.state.selectedDate()],
-      this.state.settings().dailyCapacityMin,
-    ),
-  );
-
-  readonly completionPct = computed(() => Math.round(this.load().ratio * 100));
-  readonly ringDashOffset = computed(() => RING_CIRCUMFERENCE * (1 - this.load().ratio));
-  readonly capacityPct = computed(() => {
-    const cap = Math.max(1, this.state.settings().dailyCapacityMin);
-    return Math.min(100, Math.round((this.load().plannedMin / cap) * 100));
-  });
-
-  readonly focusSessionCount = computed(() => {
-    const sessions = this.state.days()[this.state.selectedDate()]?.sessions ?? [];
-    return sessions.filter(s => s.kind === 'focus' && s.minutes > 0).length;
-  });
-
-  readonly habitsDoneCount = computed(() => {
-    const dayHabits = this.state.days()[this.state.selectedDate()]?.habits ?? {};
-    let count = 0;
-    for (const h of this.state.activeHabits()) {
-      if (dayHabits[h.id]) count += 1;
-    }
-    return count;
-  });
-
-  readonly streak = computed(() => planningStreak(this.state.tasks(), this.state.today()));
 
   readonly currentWeekPlanId = computed(() => weekPlanId(this.state.selectedDate()));
   readonly weeklyGoals = computed(() => this.state.plans()[this.currentWeekPlanId()]?.goals ?? []);

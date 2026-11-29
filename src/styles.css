@@ -68,31 +68,6 @@ body:has(dp-month-page) .app-header-inner {
   }
 }
 
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-@media (min-width: 768px) {
-  .kpi-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-.progress-ring-track {
-  stroke: var(--color-base-300);
-}
-
-.progress-ring-fill {
-  stroke: var(--color-primary);
-  transition: stroke-dashoffset 0.28s ease;
-}
-
-.progress-ring-fill.is-complete {
-  stroke: var(--color-success);
-}
-
 .top3-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -135,8 +110,6 @@ dp-habit-strip {
   min-width: 0;
 }
 
-.kpi-grid > *,
-.kpi-grid .card-body,
 .top3-grid > * {
   min-width: 0;
 }

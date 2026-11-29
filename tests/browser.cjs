@@ -48,7 +48,6 @@ async function noOverflow(page, label) {
   // 1. Load Today
   await page.goto(URL);
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
-  await page.locator('[data-testid="kpi-strip"]').waitFor();
   await noOverflow(page, 'Today empty (390px)');
 
   // 2. Quick-add: starts compact (options collapsed), expands on "+ Options"
@@ -372,7 +371,6 @@ async function noOverflow(page, label) {
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await nav(page, 'Today');
-  await page.locator('[data-testid="kpi-strip"]').waitFor();
   await page.locator('[data-testid="top3-spotlight"]').waitFor();
   await page.locator('[data-testid="today-week-goals"]').getByText('Finish Q4 launch').waitFor();
   await noOverflow(page, 'Today Desktop (1280px)');
