@@ -20,6 +20,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
       class="task-card"
       [class.is-done]="task().done"
       [class.is-top3]="task().top3"
+      [class.is-spotlight]="spotlight()"
       [class.is-conflict]="conflict()"
       [attr.data-task]="task().id"
       [attr.data-cat]="task().category"
@@ -60,7 +61,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
               >
                 {{ task().top3 ? '★' : '☆' }}
               </button>
-              @if (!task().done) {
+              @if (!spotlight() && !task().done) {
                 @if (task().date !== null && !task().sourceTaskId) {
                   <button
                     type="button"
@@ -93,7 +94,12 @@ import { PlannerStateService } from '../../services/planner-state.service';
           </div>
 
           <div class="flex flex-wrap items-center gap-1.5 mt-1 text-xs opacity-80">
-            @if (task().top3) {
+            @if (spotlight()) {
+              <span class="badge badge-ghost badge-xs gap-1">
+                <i class="cat-dot" [style.background]="'var(' + categoryMeta().colorVar + ')'"></i>
+                {{ categoryMeta().label }}
+              </span>
+            } @else if (task().top3) {
               <span class="badge badge-warning badge-xs">Top 3</span>
             }
 
@@ -147,6 +153,38 @@ import { PlannerStateService } from '../../services/planner-state.service';
           </div>
         </div>
       </div>
+
+      @if (spotlight() && !task().done) {
+        <div class="flex items-center justify-end gap-1.5 pt-2 border-t border-base-300/60">
+          @if (task().date !== null && !task().sourceTaskId) {
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs px-1.5 gap-1"
+              [attr.aria-label]="'Return ' + task().title + ' to bucket'"
+              title="Return to Unfinished Bucket"
+              (click)="state.returnToBucket(task().id)"
+            >
+              <svg class="w-3 h-3 fill-none stroke-current" viewBox="0 0 16 16" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 4L2 7l3 3" />
+                <path d="M2 7h8a4 4 0 0 1 0 8H7" />
+              </svg>
+              Bucket
+            </button>
+          }
+          <button
+            type="button"
+            class="btn btn-outline btn-xs gap-1"
+            [class.btn-primary]="isFocusing()"
+            [attr.aria-label]="'Focus on ' + task().title"
+            (click)="focusTimer.startFocus(task())"
+          >
+            <svg class="w-2.5 h-2.5 fill-current" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M2.5 1.5L10.5 6L2.5 10.5Z" />
+            </svg>
+            Focus
+          </button>
+        </div>
+      }
 
       @if (editing()) {
         <div class="border-t border-base-300 pt-2.5 flex flex-col gap-2.5" data-testid="task-editor">
@@ -338,6 +376,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
 export class TaskCardComponent {
   readonly task = input.required<TaskItem>();
   readonly conflict = input(false);
+  readonly spotlight = input(false);
 
   readonly state = inject(PlannerStateService);
   readonly focusTimer = inject(FocusTimerService);
@@ -355,6 +394,9 @@ export class TaskCardComponent {
   readonly editNotes = signal('');
   readonly newSubtask = signal('');
 
+  readonly categoryMeta = computed(
+    () => CATEGORIES.find(c => c.id === this.task().category) ?? CATEGORIES[0],
+  );
   readonly focusedMin = computed(() => this.state.focusMinutesByTask()[this.task().id] ?? 0);
   readonly doneSubtasks = computed(() => this.task().subtasks.filter(s => s.done).length);
   readonly isFocusing = computed(

@@ -48,10 +48,16 @@ async function noOverflow(page, label) {
   // 1. Load Today
   await page.goto(URL);
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+  await page.locator('[data-testid="kpi-strip"]').waitFor();
   await noOverflow(page, 'Today empty (390px)');
 
-  // 2. Quick-add: undated tasks go to Unfinished Bucket grouped by Category & Priority
+  // 2. Quick-add: starts compact (options collapsed), expands on "+ Options"
   const titleInput = page.getByRole('textbox', { name: 'New task title' });
+  const optionsBtn = page.getByRole('button', { name: 'Task options' });
+  assert.equal(await page.locator('[data-testid="quick-add-options"]').count(), 0, 'Quick Add options start collapsed');
+  await optionsBtn.click();
+  await page.locator('[data-testid="quick-add-options"]').waitFor();
+
   const dateInput = page.getByLabel('Task date');
   const timeInput = page.getByLabel('Task start time');
   const durSelect = page.getByRole('combobox', { name: 'Task duration' });
@@ -145,16 +151,16 @@ async function noOverflow(page, label) {
   await page.locator('[data-bucket-category="household"] button[aria-label="Delete Clean pantry"]').click();
   await page.locator('[data-bucket-category="household"]').waitFor({ state: 'hidden' });
 
-  // Task 3: Children dated task (Today + Top 3)
+  // Task 3: Children dated task (Today + Top 3 -> spotlighted in Top 3 panel)
   await titleInput.fill('Pack school snacks');
   await catSelect.selectOption('children');
   await page.getByRole('button', { name: 'Set date to selected day' }).click();
   await page.waitForFunction(() => document.querySelector('input[aria-label="Task date"]')?.value === '2026-11-25');
   await top3Btn.click();
   await addBtn.click();
-  await page.locator('[data-category="children"]').getByText('Pack school snacks').waitFor();
+  await page.locator('[data-testid="top3-spotlight"] [data-cat="children"]').getByText('Pack school snacks').waitFor();
 
-  // Task 4: Work timed Top 3 + High (09:00 60m -> auto-tags selected date)
+  // Task 4: Work timed Top 3 + High (09:00 60m -> auto-tags selected date, appears in Top 3 spotlight only once)
   await titleInput.fill('Ship Q4; budget, plan');
   await catSelect.selectOption('work');
   await timeInput.fill('09:00');
@@ -162,7 +168,7 @@ async function noOverflow(page, label) {
   await highBtn.click();
   await top3Btn.click();
   await addBtn.click();
-  await page.locator('[data-category="work"]').getByText('Ship Q4; budget, plan').waitFor();
+  await page.locator('[data-testid="top3-spotlight"] [data-cat="work"]').getByText('Ship Q4; budget, plan').waitFor();
   assert.equal(await page.locator('dp-task-card', { hasText: 'Ship Q4; budget, plan' }).count(), 1);
 
   // Task 5: Work overlapping timed Top 3 (09:30 30m)
@@ -357,12 +363,21 @@ async function noOverflow(page, label) {
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
   await page.getByText('Ship Q4; budget, plan').waitFor();
 
-  // 12. 320px narrow phone check across all 5 routes
+  // 12. 320px narrow phone check across all 5 routes + desktop 1280px Command Center verification
   await page.setViewportSize({ width: 320, height: 640 });
   for (const tab of ['Today', 'Week', 'Month', 'Review', 'Data']) {
     await nav(page, tab);
     await noOverflow(page, `${tab} (320px)`);
   }
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await nav(page, 'Today');
+  await page.locator('[data-testid="kpi-strip"]').waitFor();
+  await page.locator('[data-testid="top3-spotlight"]').waitFor();
+  await page.locator('[data-testid="today-week-goals"]').getByText('Finish Q4 launch').waitFor();
+  await noOverflow(page, 'Today Desktop (1280px)');
+  await page.screenshot({ path: path.join(OUT, 'today-desktop.png'), fullPage: true });
+
   await page.setViewportSize({ width: 390, height: 844 });
   await nav(page, 'Today');
 
