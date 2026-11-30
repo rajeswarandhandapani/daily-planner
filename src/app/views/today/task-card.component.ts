@@ -67,7 +67,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                     type="button"
                     class="btn btn-ghost btn-xs px-1.5 gap-1"
                     [attr.aria-label]="'Return ' + task().title + ' to bucket'"
-                    title="Return to Unfinished Bucket"
+                    title="Return to Bucket"
                     (click)="state.returnToBucket(task().id)"
                   >
                     <svg class="w-3 h-3 fill-none stroke-current" viewBox="0 0 16 16" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -161,7 +161,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
               type="button"
               class="btn btn-ghost btn-xs px-1.5 gap-1"
               [attr.aria-label]="'Return ' + task().title + ' to bucket'"
-              title="Return to Unfinished Bucket"
+              title="Return to Bucket"
               (click)="state.returnToBucket(task().id)"
             >
               <svg class="w-3 h-3 fill-none stroke-current" viewBox="0 0 16 16" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

@@ -638,7 +638,7 @@ export function reminderSummary(tasks: readonly TaskItem[], todayIso: string): R
       title: 'Plan your day',
       body:
         bucketCount > 0
-          ? `${bucketCount} ${bucketCount === 1 ? 'task' : 'tasks'} waiting in your Unfinished Bucket.`
+          ? `${bucketCount} ${bucketCount === 1 ? 'task' : 'tasks'} waiting in your Bucket.`
           : 'Pick your Top 3 priorities and organize today.',
       allTop3Done: false,
     };

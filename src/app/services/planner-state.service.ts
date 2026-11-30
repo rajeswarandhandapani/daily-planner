@@ -237,7 +237,7 @@ export class PlannerStateService {
     await this.store.putTask(created);
     if (created.date === null) {
       const target = this.selectedDate();
-      this.toast.show('Added to Unfinished Bucket.', {
+      this.toast.show('Added to Bucket.', {
         label: target === this.today() ? 'Pull to today' : 'Pull to day',
         run: () => void this.pullToDate(created.id, target),
       });
@@ -407,7 +407,7 @@ export class PlannerStateService {
     const msg = demoted
       ? `Moved “${current.title}” (Top 3 cleared — target already has ${MAX_TOP3}).`
       : targetDate === null
-        ? `Returned “${current.title}” to Unfinished Bucket.`
+        ? `Returned “${current.title}” to Bucket.`
         : `Moved “${current.title}”.`;
     this.toast.show(msg, {
       label: 'Undo',
@@ -503,7 +503,7 @@ export class PlannerStateService {
     this.tasks.update(list => list.map(t => (t.id === id ? updated : t)));
     await this.store.putTask(updated);
 
-    this.toast.show(`Returned “${current.title}” to Unfinished Bucket.`, {
+    this.toast.show(`Returned “${current.title}” to Bucket.`, {
       label: 'Undo',
       run: () => {
         this.tasks.update(list => list.map(t => (t.id === id ? prev : t)));

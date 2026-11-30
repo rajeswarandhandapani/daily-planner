@@ -17,7 +17,6 @@ import {
   type Priority,
 } from '../../domain/models';
 import { formatDuration } from '../../domain/logic';
-import { FocusTimerService } from '../../services/focus-timer.service';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 @Component({
@@ -25,27 +24,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <!-- Floating '+' button -->
-    <button
-      type="button"
-      class="btn btn-primary fab-add p-0"
-      [class.has-focus]="focusTimer.running()"
-      data-testid="add-task-fab"
-      aria-label="Add task"
-      title="Add task (N)"
-      (click)="openModal()"
-    >
-      <svg
-        class="w-6 h-6 stroke-current fill-none"
-        viewBox="0 0 24 24"
-        stroke-width="2.5"
-        stroke-linecap="round"
-        aria-hidden="true"
-      >
-        <path d="M12 5v14M5 12h14" />
-      </svg>
-    </button>
-
     <!-- Add Task Popup Modal -->
     @if (open()) {
       <div
@@ -217,7 +195,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
 export class QuickAddComponent {
   readonly selectedDate = input.required<string>();
   readonly state = inject(PlannerStateService);
-  readonly focusTimer = inject(FocusTimerService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly inputRef = viewChild<ElementRef<HTMLInputElement>>('titleInput');
 
@@ -236,7 +213,7 @@ export class QuickAddComponent {
 
   readonly destinationHint = computed(() => {
     const resolved = this.taskDate() || (this.startTime() ? this.selectedDate() : null);
-    if (!resolved) return 'Leave Date blank to add to your Unfinished bucket.';
+    if (!resolved) return 'Leave Date blank to add to your Bucket.';
     if (resolved === this.state.today()) return 'Will be scheduled on Today’s plan.';
     return `Will be scheduled on ${shortDate(resolved)}.`;
   });

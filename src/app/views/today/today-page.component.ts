@@ -23,7 +23,7 @@ import {
   weekDates,
   weekPlanId,
 } from '../../domain/logic';
-import { CATEGORIES, MAX_TOP3, type CategoryId, type TaskItem } from '../../domain/models';
+import { MAX_TOP3, type TaskItem } from '../../domain/models';
 import { PlannerStateService } from '../../services/planner-state.service';
 import { HabitStripComponent } from './habit-strip.component';
 import { QuickAddComponent } from './quick-add.component';
@@ -35,11 +35,11 @@ import { TaskCardComponent } from './task-card.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, QuickAddComponent, TaskCardComponent, HabitStripComponent],
   template: `
-    <!-- Command Center Header: Date Switcher + 7-Day Strip -->
+    <!-- Command Center Header: Date Switcher + Add Task '+' + 7-Day Strip -->
     <header class="today-header">
       <div class="today-header-title">
         <span class="text-xs font-medium opacity-70">{{ eyebrow() }}</span>
-        <div class="flex items-center gap-2.5">
+        <div class="flex items-center gap-2 max-w-full min-w-0">
           <button
             type="button"
             class="btn btn-outline btn-xs min-h-8 w-8 px-0 flex-none"
@@ -56,6 +56,24 @@ import { TaskCardComponent } from './task-card.component';
             (click)="shiftDay(1)"
           >
             →
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-xs btn-circle min-h-8 h-8 w-8 p-0 flex-none ml-1"
+            data-testid="add-task-fab"
+            aria-label="Add task"
+            title="Add task (N)"
+            (click)="quickAdd.openModal()"
+          >
+            <svg
+              class="w-4 h-4 stroke-current fill-none"
+              viewBox="0 0 24 24"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
           </button>
         </div>
         @if (state.selectedDate() !== state.today()) {
@@ -154,7 +172,7 @@ import { TaskCardComponent } from './task-card.component';
           <div class="card bg-base-100 border border-base-300 shadow-xs">
             <div class="card-body p-5 text-center text-sm opacity-75">
               @if (state.bucket().length > 0) {
-                No tasks scheduled for {{ pullTargetLabel() }} yet. Pull tasks from your Unfinished bucket or tap + to add one.
+                No tasks scheduled for {{ pullTargetLabel() }} yet. Pull tasks from your Bucket or tap + to add one.
               } @else {
                 No tasks planned for {{ pullTargetLabel() }} yet. Tap + (or press N) to add a task.
               }
@@ -222,9 +240,9 @@ import { TaskCardComponent } from './task-card.component';
         }
       </div>
 
-      <!-- Context Right Rail: Unfinished Bucket + Habits + Weekly Goals + Daily Note -->
+      <!-- Context Right Rail: Bucket + Habits + Weekly Goals + Daily Note -->
       <aside class="today-rail" aria-label="Planning sidebar">
-        <!-- Unfinished Bucket (grouped by category & priority; multi-select pull into Daily plan) -->
+        <!-- Bucket (grouped by category & priority; multi-select pull into Daily plan) -->
         @if (state.bucket().length > 0) {
           <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="bucket-panel">
             <div class="card-body p-3 gap-3">
@@ -235,7 +253,7 @@ import { TaskCardComponent } from './task-card.component';
                   [attr.aria-expanded]="'' + isBucketExpanded()"
                   (click)="toggleBucket()"
                 >
-                  <span>{{ isBucketExpanded() ? '▾' : '▸' }} Unfinished bucket</span>
+                  <span>{{ isBucketExpanded() ? '▾' : '▸' }} Bucket</span>
                   <span class="badge badge-sm badge-ghost">{{ state.bucket().length }}</span>
                 </button>
 
@@ -266,30 +284,6 @@ import { TaskCardComponent } from './task-card.component';
               </div>
 
               @if (isBucketExpanded()) {
-                @if (bucketCategories().length > 1) {
-                  <div class="flex flex-wrap gap-1">
-                    <button
-                      type="button"
-                      class="btn btn-xs btn-outline chip-btn"
-                      [attr.aria-pressed]="'' + (bucketFilter() === 'all')"
-                      (click)="bucketFilter.set('all')"
-                    >
-                      All
-                    </button>
-                    @for (cat of bucketCategories(); track cat.id) {
-                      <button
-                        type="button"
-                        class="btn btn-xs btn-outline chip-btn gap-1"
-                        [attr.aria-pressed]="'' + (bucketFilter() === cat.id)"
-                        (click)="bucketFilter.set(cat.id)"
-                      >
-                        <i class="cat-dot" [style.background]="'var(' + cat.colorVar + ')'"></i>
-                        {{ cat.label }}
-                      </button>
-                    }
-                  </div>
-                }
-
                 <div class="flex flex-col gap-3">
                   @for (group of bucketCategoryGroups(); track group.category.id) {
                     <div class="flex flex-col gap-1.5" [attr.data-bucket-category]="group.category.id">
@@ -458,7 +452,6 @@ export class TodayPageComponent {
   readonly noteDraft = signal('');
   readonly noteStatus = signal('');
   readonly isBucketExpanded = signal(true);
-  readonly bucketFilter = signal<CategoryId | 'all'>('all');
   readonly selectedBucketIds = signal<Set<string>>(new Set());
 
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -514,24 +507,12 @@ export class TodayPageComponent {
     return ids;
   });
 
-  readonly bucketCategories = computed(() => {
-    const present = new Set(this.state.bucket().map(t => t.category));
-    return CATEGORIES.filter(c => present.has(c.id));
-  });
-
-  readonly filteredBucket = computed(() => {
-    const f = this.bucketFilter();
-    const all = this.state.bucket();
-    if (f === 'all') return all;
-    const matched = all.filter(t => t.category === f);
-    return matched.length > 0 ? matched : all;
-  });
-
-  readonly bucketCategoryGroups = computed(() => groupTasksByCategory(this.filteredBucket()));
+  readonly bucketCategoryGroups = computed(() => groupTasksByCategory(this.state.bucket()));
 
   readonly pullableBucketIds = computed(() => {
     const pulled = this.pulledOnSelectedDate();
-    return this.filteredBucket()
+    return this.state
+      .bucket()
       .filter(t => !pulled.has(t.id))
       .map(t => t.id);
   });

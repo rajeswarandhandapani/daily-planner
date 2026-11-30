@@ -135,7 +135,7 @@ test('unfinished bucket holds incomplete undated tasks sorted by priority while 
     overdueTasks(items, '2026-11-25').map(t => t.id),
     ['yesterday'],
   );
-  assert.equal(reminderSummary(items.filter(t => t.date !== '2026-11-25'), '2026-11-25').body, '2 tasks waiting in your Unfinished Bucket.');
+  assert.equal(reminderSummary(items.filter(t => t.date !== '2026-11-25'), '2026-11-25').body, '2 tasks waiting in your Bucket.');
 });
 
 test('automatic daily carry-forward moves pending dated tasks from earlier days to today and enforces Top 3 cap', () => {

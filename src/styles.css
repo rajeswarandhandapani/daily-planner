@@ -405,33 +405,7 @@ dp-habit-strip {
   }
 }
 
-/* Floating '+' button & Add Task popup */
-.fab-add {
-  position: fixed;
-  right: 16px;
-  bottom: calc(20px + env(safe-area-inset-bottom));
-  width: 54px;
-  height: 54px;
-  border-radius: 9999px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
-  z-index: 28;
-  transition: bottom 0.2s ease, transform 0.15s ease;
-}
-
-@media (min-width: 1220px) {
-  .fab-add {
-    right: max(20px, calc((100vw - 1080px) / 2 - 74px));
-  }
-}
-
-.fab-add:active {
-  transform: scale(0.95);
-}
-
-.fab-add.has-focus {
-  bottom: calc(82px + env(safe-area-inset-bottom));
-}
-
+/* Add Task popup modal layer (below #toast z-40) */
 .add-task-modal {
   z-index: 32;
 }
