@@ -35,10 +35,11 @@ import { TaskCardComponent } from './task-card.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, QuickAddComponent, TaskCardComponent, HabitStripComponent],
   template: `
-    <!-- Command Center Header: Date Switcher + Add Task '+' + 7-Day Strip -->
+    <!-- Command Center Header: Date Switcher, 7-Day Strip & Top-Right Add Task Button -->
     <header class="today-header">
-      <div class="today-header-title">
-        <span class="text-xs font-medium opacity-70">{{ eyebrow() }}</span>
+      <span class="today-header-eyebrow text-xs font-medium opacity-70 truncate">{{ eyebrow() }}</span>
+
+      <div class="today-header-date">
         <div class="flex items-center gap-2 max-w-full min-w-0">
           <button
             type="button"
@@ -57,24 +58,6 @@ import { TaskCardComponent } from './task-card.component';
           >
             →
           </button>
-          <button
-            type="button"
-            class="btn btn-primary btn-xs btn-circle min-h-8 h-8 w-8 p-0 flex-none ml-1"
-            data-testid="add-task-fab"
-            aria-label="Add task"
-            title="Add task (N)"
-            (click)="quickAdd.openModal()"
-          >
-            <svg
-              class="w-4 h-4 stroke-current fill-none"
-              viewBox="0 0 24 24"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </button>
         </div>
         @if (state.selectedDate() !== state.today()) {
           <button
@@ -88,7 +71,7 @@ import { TaskCardComponent } from './task-card.component';
       </div>
 
       <!-- 7-day strip with day numbers -->
-      <div class="strip" role="group" aria-label="This week">
+      <div class="strip today-header-strip" role="group" aria-label="This week">
         @for (d of stripDays(); track d.iso) {
           <button
             type="button"
@@ -107,6 +90,26 @@ import { TaskCardComponent } from './task-card.component';
           </button>
         }
       </div>
+
+      <button
+        type="button"
+        class="btn btn-primary btn-sm min-h-9 px-3.5 gap-1.5 whitespace-nowrap today-header-action"
+        data-testid="add-task-fab"
+        aria-label="Add task"
+        title="Add task (N)"
+        (click)="quickAdd.openModal()"
+      >
+        <svg
+          class="w-4 h-4 stroke-current fill-none flex-none"
+          viewBox="0 0 24 24"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        <span>Add task</span>
+      </button>
     </header>
 
     <!-- ★ Top 3 Priorities Spotlight (shown in By Category mode when pinned tasks exist) -->

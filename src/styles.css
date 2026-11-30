@@ -41,13 +41,23 @@ body:has(dp-month-page) .app-header-inner {
 
 /* Daily Command Center layout */
 .today-header {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "eyebrow action"
+    "date date"
+    "strip strip";
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
 }
 
-.today-header-title {
+.today-header-eyebrow {
+  grid-area: eyebrow;
+  min-width: 0;
+}
+
+.today-header-date {
+  grid-area: date;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -55,15 +65,25 @@ body:has(dp-month-page) .app-header-inner {
   min-width: 0;
 }
 
+.today-header-strip {
+  grid-area: strip;
+}
+
+.today-header-action {
+  grid-area: action;
+  justify-self: end;
+}
+
 @media (min-width: 768px) {
   .today-header {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 320px) auto;
+    grid-template-areas:
+      "eyebrow strip action"
+      "date strip action";
+    gap: 2px 14px;
   }
 
-  .today-header-title {
+  .today-header-date {
     align-items: flex-start;
   }
 }
