@@ -137,26 +137,44 @@ async function noOverflow(page, label) {
   // Parent still exists in bucket and is now eligible to pull again (no longer In plan)
   await page.getByRole('button', { name: 'Pull Fix kitchen hinge into plan' }).waitFor();
 
-  // Completing the parent directly inside Unfinished Bucket records it as done on Today (deduplicating the linked copy)
-  await page.getByRole('button', { name: 'Finish Fix kitchen hinge in bucket' }).click();
+  // Completing the parent via Bucket Edit modal records it as done on Today (deduplicating the linked copy)
+  await page.getByRole('button', { name: 'Edit Fix kitchen hinge in bucket' }).click();
+  await addDialog.waitFor();
+  await addDialog.locator('[data-testid="modal-complete-btn"]').click();
+  await addDialog.waitFor({ state: 'hidden' });
   await page.locator('[data-bucket-category="household"]').waitFor({ state: 'hidden' });
   await page.locator('[data-category="household"] article.is-done').waitFor();
   assert.equal(await page.locator('[data-category="household"] dp-task-card').count(), 1, 'no duplicate cards on Today');
   await page.locator('[data-category="household"] [data-testid="completed-badge"]', { hasText: 'Done Nov 25' }).waitFor();
 
-  // Completing an unpulled bucket task stamps it onto Today as struck out, and Undo returns it to the bucket
+  // Editing, marking complete (with Undo), and deleting an unpulled bucket task via the Edit modal
   await openAddPopup();
   await titleInput.fill('Clean pantry');
   await catSelect.selectOption('household');
   await addBtn.click();
   await addDialog.waitFor({ state: 'hidden' });
   await page.locator('[data-bucket-category="household"]').getByText('Clean pantry').waitFor();
-  await page.getByRole('button', { name: 'Finish Clean pantry in bucket' }).click();
-  await page.locator('[data-category="household"] dp-task-card', { hasText: 'Clean pantry' }).waitFor();
+
+  await page.getByRole('button', { name: 'Edit Clean pantry in bucket' }).click();
+  await addDialog.waitFor();
+  await addDialog.getByRole('textbox', { name: 'Edit task title' }).fill('Clean pantry shelf');
+  await addDialog.locator('[data-testid="modal-save-btn"]').click();
+  await addDialog.waitFor({ state: 'hidden' });
+  await page.locator('[data-bucket-category="household"]').getByText('Clean pantry shelf').waitFor();
+
+  await page.getByRole('button', { name: 'Edit Clean pantry shelf in bucket' }).click();
+  await addDialog.waitFor();
+  await addDialog.locator('[data-testid="modal-complete-btn"]').click();
+  await addDialog.waitFor({ state: 'hidden' });
+  await page.locator('[data-category="household"] dp-task-card', { hasText: 'Clean pantry shelf' }).waitFor();
   await page.locator('#toast', { hasText: 'saved on Nov 25' }).waitFor();
   await page.locator('#toast button', { hasText: 'Undo' }).click();
-  await page.locator('[data-bucket-category="household"]').getByText('Clean pantry').waitFor();
-  await page.locator('[data-bucket-category="household"] button[aria-label="Delete Clean pantry"]').click();
+  await page.locator('[data-bucket-category="household"]').getByText('Clean pantry shelf').waitFor();
+
+  await page.getByRole('button', { name: 'Edit Clean pantry shelf in bucket' }).click();
+  await addDialog.waitFor();
+  await addDialog.locator('[data-testid="modal-delete-btn"]').click();
+  await addDialog.waitFor({ state: 'hidden' });
   await page.locator('[data-bucket-category="household"]').waitFor({ state: 'hidden' });
 
   // Task 3: Children dated task (Today + Top 3 -> spotlighted in Top 3 panel)

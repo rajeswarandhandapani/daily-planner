@@ -15,6 +15,7 @@ import {
   type CategoryId,
   DURATION_PRESETS,
   type Priority,
+  type TaskItem,
 } from '../../domain/models';
 import { formatDuration } from '../../domain/logic';
 import { PlannerStateService } from '../../services/planner-state.service';
@@ -24,22 +25,24 @@ import { PlannerStateService } from '../../services/planner-state.service';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <!-- Add Task Popup Modal -->
+    <!-- Add / Edit Task Popup Modal -->
     @if (open()) {
       <div
         class="modal modal-open add-task-modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="add-task-heading"
+        aria-labelledby="task-modal-heading"
         data-testid="quick-add-dialog"
       >
         <div class="modal-box max-w-lg border border-base-300 bg-base-100 text-base-content p-4 sm:p-5">
           <div class="flex items-center justify-between gap-2 pb-3 border-b border-base-300">
-            <h2 id="add-task-heading" class="text-base sm:text-lg font-bold m-0">Add task</h2>
+            <h2 id="task-modal-heading" class="text-base sm:text-lg font-bold m-0">
+              {{ editingTask() ? 'Edit task' : 'Add task' }}
+            </h2>
             <button
               type="button"
               class="btn btn-ghost btn-xs btn-circle text-base"
-              aria-label="Close add task dialog"
+              aria-label="Close task dialog"
               (click)="closeModal()"
             >
               ×
@@ -54,7 +57,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 type="text"
                 class="input input-bordered w-full min-h-11"
                 placeholder="What needs to get done?"
-                aria-label="New task title"
+                [attr.aria-label]="editingTask() ? 'Edit task title' : 'New task title'"
                 [value]="title()"
                 (input)="title.set(asValue($event))"
               />
@@ -65,13 +68,25 @@ import { PlannerStateService } from '../../services/planner-state.service';
               <div class="flex flex-wrap items-end gap-2 text-xs">
                 <label class="flex flex-col gap-1">
                   <span class="opacity-75">Date</span>
-                  <input
-                    type="date"
-                    class="input input-bordered input-sm min-h-9 w-auto"
-                    aria-label="Task date"
-                    [value]="taskDate()"
-                    (input)="taskDate.set(asValue($event))"
-                  />
+                  <div class="flex items-center gap-1">
+                    <input
+                      type="date"
+                      class="input input-bordered input-sm min-h-9 w-auto"
+                      aria-label="Task date"
+                      [value]="taskDate()"
+                      (input)="taskDate.set(asValue($event))"
+                    />
+                    @if (taskDate()) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-xs"
+                        aria-label="Clear task date"
+                        (click)="clearDate()"
+                      >
+                        Clear
+                      </button>
+                    }
+                  </div>
                 </label>
 
                 <button
@@ -149,43 +164,122 @@ import { PlannerStateService } from '../../services/planner-state.service';
               </button>
             </div>
 
-            <!-- Optional Notes -->
+            <!-- Subtasks (when editing an existing task) -->
+            @if (editingTask(); as t) {
+              <div class="flex flex-col gap-1.5 pt-2 border-t border-base-300">
+                <span class="text-xs font-medium opacity-75">Subtasks</span>
+                @for (sub of t.subtasks; track sub.id) {
+                  <div class="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      class="checkbox checkbox-xs checkbox-primary"
+                      [checked]="sub.done"
+                      [attr.aria-label]="'Toggle subtask ' + sub.title"
+                      (change)="state.toggleSubtask(t.id, sub.id)"
+                    />
+                    <span class="flex-1 break-words" [class.line-through]="sub.done" [class.opacity-60]="sub.done">
+                      {{ sub.title }}
+                    </span>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-xs opacity-65"
+                      [attr.aria-label]="'Remove subtask ' + sub.title"
+                      (click)="state.deleteSubtask(t.id, sub.id)"
+                    >
+                      ×
+                    </button>
+                  </div>
+                }
+                <div class="flex gap-1.5">
+                  <input
+                    type="text"
+                    class="input input-bordered input-xs flex-1 min-h-8"
+                    placeholder="Add a step…"
+                    aria-label="New subtask"
+                    [value]="newSubtask()"
+                    (input)="newSubtask.set(asValue($event))"
+                    (keydown.enter)="addSubtask($event)"
+                  />
+                  <button type="button" class="btn btn-outline btn-xs min-h-8" (click)="addSubtask()">
+                    + Step
+                  </button>
+                </div>
+              </div>
+            }
+
+            <!-- Notes -->
             <label class="flex flex-col gap-1">
               <span class="text-xs font-medium opacity-75">Notes (optional)</span>
               <textarea
                 rows="2"
                 class="textarea textarea-bordered textarea-sm w-full"
                 placeholder="Context, links, or checklist thoughts…"
-                aria-label="New task notes"
+                [attr.aria-label]="editingTask() ? 'Edit task notes' : 'New task notes'"
                 [value]="notes()"
                 (input)="notes.set(asValue($event))"
               ></textarea>
             </label>
 
             <!-- Footer Actions -->
-            <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-base-300">
-              <button type="button" class="btn btn-ghost btn-sm min-h-9" (click)="closeModal()">
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="btn btn-outline btn-sm min-h-9"
-                data-testid="add-another-btn"
-                (click)="submit($event, false)"
-              >
-                Add another
-              </button>
-              <button type="submit" class="btn btn-primary btn-sm min-h-9 px-4">
-                Add task
-              </button>
-            </div>
+            @if (editingTask(); as t) {
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-base-300">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-success btn-sm min-h-9"
+                    data-testid="modal-complete-btn"
+                    (click)="completeEditing()"
+                  >
+                    Mark complete
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm text-error min-h-9"
+                    data-testid="modal-delete-btn"
+                    [attr.aria-label]="'Delete ' + t.title"
+                    (click)="deleteEditing()"
+                  >
+                    Delete
+                  </button>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" class="btn btn-ghost btn-sm min-h-9" (click)="closeModal()">
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    class="btn btn-primary btn-sm min-h-9 px-4"
+                    data-testid="modal-save-btn"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            } @else {
+              <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-base-300">
+                <button type="button" class="btn btn-ghost btn-sm min-h-9" (click)="closeModal()">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm min-h-9"
+                  data-testid="add-another-btn"
+                  (click)="submit($event, false)"
+                >
+                  Add another
+                </button>
+                <button type="submit" class="btn btn-primary btn-sm min-h-9 px-4">
+                  Add task
+                </button>
+              </div>
+            }
           </form>
         </div>
 
         <button
           type="button"
           class="modal-backdrop bg-black/40 border-0 cursor-default"
-          aria-label="Dismiss add task dialog"
+          aria-label="Dismiss task dialog"
           (click)="closeModal()"
         ></button>
       </div>
@@ -202,6 +296,7 @@ export class QuickAddComponent {
   readonly durations = DURATION_PRESETS;
 
   readonly open = signal(false);
+  readonly editingTaskId = signal<string | null>(null);
   readonly title = signal('');
   readonly taskDate = signal('');
   readonly startTime = signal('');
@@ -210,10 +305,21 @@ export class QuickAddComponent {
   readonly priority = signal<Priority>('normal');
   readonly top3 = signal(false);
   readonly notes = signal('');
+  readonly newSubtask = signal('');
+
+  readonly editingTask = computed(() => {
+    const id = this.editingTaskId();
+    if (!id) return null;
+    return this.state.tasks().find(t => t.id === id) ?? null;
+  });
 
   readonly destinationHint = computed(() => {
     const resolved = this.taskDate() || (this.startTime() ? this.selectedDate() : null);
-    if (!resolved) return 'Leave Date blank to add to your Bucket.';
+    if (!resolved) {
+      return this.editingTask()
+        ? 'Leave Date blank to keep in your Bucket.'
+        : 'Leave Date blank to add to your Bucket.';
+    }
     if (resolved === this.state.today()) return 'Will be scheduled on Today’s plan.';
     return `Will be scheduled on ${shortDate(resolved)}.`;
   });
@@ -236,12 +342,30 @@ export class QuickAddComponent {
   }
 
   openModal(): void {
+    this.editingTaskId.set(null);
+    this.resetFields();
+    this.open.set(true);
+    setTimeout(() => this.inputRef()?.nativeElement.focus(), 0);
+  }
+
+  openEdit(task: TaskItem): void {
+    this.editingTaskId.set(task.id);
+    this.title.set(task.title);
+    this.taskDate.set(task.date ?? '');
+    this.startTime.set(task.startTime ?? '');
+    this.durationMin.set(task.durationMin);
+    this.category.set(task.category);
+    this.priority.set(task.priority);
+    this.top3.set(task.top3);
+    this.notes.set(task.notes);
+    this.newSubtask.set('');
     this.open.set(true);
     setTimeout(() => this.inputRef()?.nativeElement.focus(), 0);
   }
 
   closeModal(): void {
     this.open.set(false);
+    this.editingTaskId.set(null);
   }
 
   asValue(event: Event): string {
@@ -250,6 +374,11 @@ export class QuickAddComponent {
 
   setCategory(val: string): void {
     this.category.set(val as CategoryId);
+  }
+
+  clearDate(): void {
+    this.taskDate.set('');
+    this.startTime.set('');
   }
 
   toggleTodayDate(): void {
@@ -269,12 +398,51 @@ export class QuickAddComponent {
     this.priority.update(p => (p === 'high' ? 'normal' : 'high'));
   }
 
+  async addSubtask(event?: Event): Promise<void> {
+    event?.preventDefault();
+    const t = this.editingTask();
+    const val = this.newSubtask().trim();
+    if (!t || !val) return;
+    await this.state.addSubtask(t.id, val);
+    this.newSubtask.set('');
+  }
+
+  async completeEditing(): Promise<void> {
+    const t = this.editingTask();
+    if (!t) return;
+    await this.state.toggleDone(t.id);
+    this.closeModal();
+  }
+
+  async deleteEditing(): Promise<void> {
+    const t = this.editingTask();
+    if (!t) return;
+    await this.state.deleteTask(t.id);
+    this.closeModal();
+  }
+
   async submit(event: Event, closeAfter: boolean): Promise<void> {
     event.preventDefault();
     const rawTime = this.startTime() || null;
     const explicitDate = this.taskDate() || null;
     // A timed task requires a date to appear on the schedule.
     const resolvedDate = explicitDate ?? (rawTime ? this.selectedDate() : null);
+
+    const editing = this.editingTask();
+    if (editing) {
+      const ok = await this.state.updateTask(editing.id, {
+        title: this.title(),
+        date: resolvedDate,
+        startTime: resolvedDate ? rawTime : null,
+        durationMin: this.durationMin(),
+        priority: this.priority(),
+        top3: this.top3(),
+        category: this.category(),
+        notes: this.notes(),
+      });
+      if (ok) this.closeModal();
+      return;
+    }
 
     const created = await this.state.addTask({
       title: this.title(),
@@ -288,17 +456,22 @@ export class QuickAddComponent {
     });
     if (!created) return;
 
-    this.title.set('');
-    this.taskDate.set('');
-    this.startTime.set('');
-    this.priority.set('normal');
-    this.top3.set(false);
-    this.notes.set('');
+    this.resetFields();
 
     if (closeAfter) {
       this.closeModal();
     } else {
       setTimeout(() => this.inputRef()?.nativeElement.focus(), 0);
     }
+  }
+
+  private resetFields(): void {
+    this.title.set('');
+    this.taskDate.set('');
+    this.startTime.set('');
+    this.priority.set('normal');
+    this.top3.set(false);
+    this.notes.set('');
+    this.newSubtask.set('');
   }
 }

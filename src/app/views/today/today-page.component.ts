@@ -148,99 +148,99 @@ import { TaskCardComponent } from './task-card.component';
     <div class="today-grid">
       <!-- Primary Left Column: Daily Plan -->
       <div class="today-main">
-        <!-- Daily Plan Header -->
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-base font-bold m-0">
-            {{ state.todayMode() === 'grouped' && top3Tasks().length > 0 ? 'Remaining plan' : 'Daily plan' }}
-          </h2>
-          <div class="seg" role="group" aria-label="Schedule view">
-            <button
-              type="button"
-              [attr.aria-pressed]="'' + (state.todayMode() === 'grouped')"
-              (click)="state.setTodayMode('grouped')"
-            >
-              By Category
-            </button>
-            <button
-              type="button"
-              [attr.aria-pressed]="'' + (state.todayMode() === 'timeline')"
-              (click)="state.setTodayMode('timeline')"
-            >
-              Timeline
-            </button>
-          </div>
-        </div>
-
-        @if (visibleTasks().length === 0) {
-          <div class="card bg-base-100 border border-base-300 shadow-xs">
-            <div class="card-body p-5 text-center text-sm opacity-75">
-              @if (state.bucket().length > 0) {
-                No tasks scheduled for {{ pullTargetLabel() }} yet. Pull tasks from your Bucket or tap + to add one.
-              } @else {
-                No tasks planned for {{ pullTargetLabel() }} yet. Tap + (or press N) to add a task.
-              }
-            </div>
-          </div>
-        } @else if (state.todayMode() === 'grouped') {
-          @if (remainingCategoryGroups().length === 0) {
-            <div class="card bg-base-100 border border-base-300 shadow-xs">
-              <div class="card-body p-4 text-center text-xs sm:text-sm opacity-75">
-                All planned tasks for {{ pullTargetLabel() }} are pinned in your Top 3 spotlight above.
+        <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="daily-plan-panel">
+          <div class="card-body p-3 sm:p-4 gap-3">
+            <!-- Daily Plan Header -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-sm sm:text-base font-bold m-0">
+                {{ state.todayMode() === 'grouped' && top3Tasks().length > 0 ? 'Remaining plan' : 'Daily plan' }}
+              </h2>
+              <div class="seg" role="group" aria-label="Schedule view">
+                <button
+                  type="button"
+                  [attr.aria-pressed]="'' + (state.todayMode() === 'grouped')"
+                  (click)="state.setTodayMode('grouped')"
+                >
+                  By Category
+                </button>
+                <button
+                  type="button"
+                  [attr.aria-pressed]="'' + (state.todayMode() === 'timeline')"
+                  (click)="state.setTodayMode('timeline')"
+                >
+                  Timeline
+                </button>
               </div>
             </div>
-          } @else {
-            @for (group of remainingCategoryGroups(); track group.category.id) {
-              <section class="flex flex-col gap-2" [attr.data-category]="group.category.id">
-                <div class="flex items-center justify-between gap-2">
-                  <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0">
-                    <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
-                    <span>{{ group.category.label }}</span>
-                  </h3>
-                  <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
-                </div>
-                @for (t of group.tasks; track t.id) {
-                  <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" />
-                }
-              </section>
-            }
-          }
-        } @else {
-          <!-- Adaptive Timeline View -->
-          <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="timeline-view">
-            <div class="card-body p-3 gap-0">
-              @for (slot of timelineHours(); track slot.hour) {
-                <div class="timeline-row">
-                  <span class="timeline-hour">{{ slot.label }}</span>
-                  <div class="flex flex-col gap-2 min-w-0">
-                    @for (t of slot.tasks; track t.id) {
-                      <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" />
-                    }
-                  </div>
-                </div>
-              }
-            </div>
-          </section>
 
-          @if (untimedGroups().length > 0) {
-            <div class="flex flex-col gap-3">
-              <h3 class="text-xs font-bold uppercase tracking-wide opacity-65 m-0">Untimed</h3>
-              @for (group of untimedGroups(); track group.category.id) {
-                <section class="flex flex-col gap-2" [attr.data-category]="group.category.id">
-                  <div class="flex items-center justify-between gap-2">
-                    <h4 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0">
-                      <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
-                      <span>{{ group.category.label }}</span>
-                    </h4>
-                    <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
-                  </div>
-                  @for (t of group.tasks; track t.id) {
-                    <dp-task-card [task]="t" [conflict]="false" />
+            @if (visibleTasks().length === 0) {
+              <div class="py-4 text-center text-sm opacity-75">
+                @if (state.bucket().length > 0) {
+                  No tasks scheduled for {{ pullTargetLabel() }} yet. Pull tasks from your Bucket or click + Add task.
+                } @else {
+                  No tasks planned for {{ pullTargetLabel() }} yet. Click + Add task (or press N) to add one.
+                }
+              </div>
+            } @else if (state.todayMode() === 'grouped') {
+              @if (remainingCategoryGroups().length === 0) {
+                <div class="py-3 text-center text-xs sm:text-sm opacity-75">
+                  All planned tasks for {{ pullTargetLabel() }} are pinned in your Top 3 spotlight above.
+                </div>
+              } @else {
+                <div class="flex flex-col gap-3">
+                  @for (group of remainingCategoryGroups(); track group.category.id) {
+                    <section class="flex flex-col gap-2" [attr.data-category]="group.category.id">
+                      <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0">
+                          <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
+                          <span>{{ group.category.label }}</span>
+                        </h3>
+                        <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
+                      </div>
+                      @for (t of group.tasks; track t.id) {
+                        <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" />
+                      }
+                    </section>
                   }
-                </section>
+                </div>
               }
-            </div>
-          }
-        }
+            } @else {
+              <!-- Adaptive Timeline View -->
+              <div class="flex flex-col gap-0" data-testid="timeline-view">
+                @for (slot of timelineHours(); track slot.hour) {
+                  <div class="timeline-row">
+                    <span class="timeline-hour">{{ slot.label }}</span>
+                    <div class="flex flex-col gap-2 min-w-0">
+                      @for (t of slot.tasks; track t.id) {
+                        <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" />
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+
+              @if (untimedGroups().length > 0) {
+                <div class="flex flex-col gap-3 pt-2 border-t border-base-300">
+                  <h3 class="text-xs font-bold uppercase tracking-wide opacity-65 m-0">Untimed</h3>
+                  @for (group of untimedGroups(); track group.category.id) {
+                    <section class="flex flex-col gap-2" [attr.data-category]="group.category.id">
+                      <div class="flex items-center justify-between gap-2">
+                        <h4 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0">
+                          <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
+                          <span>{{ group.category.label }}</span>
+                        </h4>
+                        <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
+                      </div>
+                      @for (t of group.tasks; track t.id) {
+                        <dp-task-card [task]="t" [conflict]="false" />
+                      }
+                    </section>
+                  }
+                </div>
+              }
+            }
+          </div>
+        </section>
       </div>
 
       <!-- Context Right Rail: Bucket + Habits + Weekly Goals + Daily Note -->
@@ -248,7 +248,7 @@ import { TaskCardComponent } from './task-card.component';
         <!-- Bucket (grouped by category & priority; multi-select pull into Daily plan) -->
         @if (state.bucket().length > 0) {
           <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="bucket-panel">
-            <div class="card-body p-3 gap-3">
+            <div class="card-body p-3 sm:p-4 gap-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
@@ -314,7 +314,13 @@ import { TaskCardComponent } from './task-card.component';
                               (change)="toggleBucketSelection(t.id)"
                             />
                             <div class="min-w-0 flex-1">
-                              <div class="text-sm font-semibold leading-snug break-words">{{ t.title }}</div>
+                              <button
+                                type="button"
+                                class="text-sm font-semibold leading-snug break-words text-left bg-transparent border-0 p-0 cursor-pointer hover:underline"
+                                (click)="quickAdd.openEdit(t)"
+                              >
+                                {{ t.title }}
+                              </button>
                               <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs opacity-80">
                                 @if (t.top3) {
                                   <span class="badge badge-warning badge-xs">Top 3</span>
@@ -335,7 +341,7 @@ import { TaskCardComponent } from './task-card.component';
                             </div>
                           </div>
 
-                          <div class="flex items-center gap-1 flex-none">
+                          <div class="flex items-center gap-1.5 flex-none">
                             @if (pulledOnSelectedDate().has(t.id)) {
                               <span class="badge badge-success badge-outline badge-xs" data-testid="in-plan-badge">
                                 In plan
@@ -352,20 +358,11 @@ import { TaskCardComponent } from './task-card.component';
                             }
                             <button
                               type="button"
-                              class="btn btn-outline btn-xs min-h-8 px-2"
-                              [attr.aria-label]="'Finish ' + t.title + ' in bucket'"
-                              title="Mark finished in bucket"
-                              (click)="state.toggleDone(t.id)"
+                              class="btn btn-outline btn-xs min-h-8"
+                              [attr.aria-label]="'Edit ' + t.title + ' in bucket'"
+                              (click)="quickAdd.openEdit(t)"
                             >
-                              ✓
-                            </button>
-                            <button
-                              type="button"
-                              class="btn btn-ghost btn-xs opacity-65 px-1.5"
-                              [attr.aria-label]="'Delete ' + t.title"
-                              (click)="state.deleteTask(t.id)"
-                            >
-                              ×
+                              Edit
                             </button>
                           </div>
                         </div>
