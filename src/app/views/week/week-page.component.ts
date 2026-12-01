@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { shortDate } from '../../kit/dates';
 import {
@@ -135,7 +143,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
           [class.drag-over]="dragTarget() === col.iso"
           [attr.data-week-day]="col.iso"
           (dragover)="onDragOver($event, col.iso)"
-          (dragleave)="onDragLeave(col.iso)"
+          (dragleave)="onDragLeave($event, col.iso)"
           (drop)="onDrop($event, col.iso)"
         >
           <div class="flex items-center justify-between gap-1 whitespace-nowrap">
@@ -224,12 +232,15 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
           @if (addingDay() === col.iso) {
             <form class="flex gap-1 pt-1" (submit)="addDayTask($event, col.iso)">
               <input
+                #dayAddInput
                 type="text"
                 class="input input-bordered input-xs flex-1 min-h-8"
                 placeholder="Task title…"
                 [attr.aria-label]="'Add task on ' + col.label"
                 [value]="dayDrafts()[col.iso] ?? ''"
                 (input)="setDayDraft(col.iso, asValue($event))"
+                (keydown.escape)="cancelAddingDay()"
+                (blur)="onDayInputBlur(col.iso)"
               />
             </form>
           } @else {
@@ -237,7 +248,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
               type="button"
               class="btn btn-ghost btn-xs justify-start opacity-65 hover:opacity-100 mt-auto"
               [attr.aria-label]="'Add task on ' + col.label"
-              (click)="addingDay.set(col.iso)"
+              (click)="startAddingDay(col.iso)"
             >
               + Add
             </button>
@@ -250,6 +261,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 export class WeekPageComponent {
   readonly state = inject(PlannerStateService);
   private readonly router = inject(Router);
+  private readonly dayAddInputRef = viewChild<ElementRef<HTMLInputElement>>('dayAddInput');
 
   readonly goalDraft = signal('');
   readonly dayDrafts = signal<Record<string, string>>({});
@@ -329,6 +341,21 @@ export class WeekPageComponent {
     this.goalDraft.set('');
   }
 
+  startAddingDay(iso: string): void {
+    this.addingDay.set(iso);
+    setTimeout(() => this.dayAddInputRef()?.nativeElement.focus(), 0);
+  }
+
+  cancelAddingDay(): void {
+    this.addingDay.set(null);
+  }
+
+  onDayInputBlur(iso: string): void {
+    if (this.addingDay() === iso && !(this.dayDrafts()[iso] ?? '').trim()) {
+      this.addingDay.set(null);
+    }
+  }
+
   setDayDraft(iso: string, val: string): void {
     this.dayDrafts.update(m => ({ ...m, [iso]: val }));
   }
@@ -369,7 +396,10 @@ export class WeekPageComponent {
     this.dragTarget.set(iso);
   }
 
-  onDragLeave(iso: string): void {
+  onDragLeave(event: DragEvent, iso: string): void {
+    const current = event.currentTarget as HTMLElement | null;
+    const related = event.relatedTarget as Node | null;
+    if (current && related && current.contains(related)) return;
     if (this.dragTarget() === iso) this.dragTarget.set(null);
   }
 

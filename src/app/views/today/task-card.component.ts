@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { shortDate } from '../../kit/dates';
-import { addDays, formatDuration, nextMonday } from '../../domain/logic';
+import { addDays, formatDuration, isoDateOfTimestamp, nextMonday } from '../../domain/logic';
 import {
   CATEGORIES,
   type CategoryId,
@@ -123,9 +123,9 @@ import { PlannerStateService } from '../../services/planner-state.service';
 
             <span class="badge badge-ghost badge-xs">{{ formatDur(task().durationMin) }}</span>
 
-            @if (task().done && task().completedAt; as doneIso) {
+            @if (task().done && completedDate(); as doneDate) {
               <span class="badge badge-success badge-outline badge-xs" data-testid="completed-badge">
-                Done {{ formatShort(doneIso.slice(0, 10)) }}
+                Done {{ formatShort(doneDate) }}
               </span>
             }
 
@@ -211,12 +211,12 @@ import { PlannerStateService } from '../../services/planner-state.service';
                     [value]="editDate()"
                     (input)="editDate.set(asValue($event))"
                   />
-                  @if (editDate()) {
+                  @if (editDate() && !task().sourceTaskId) {
                     <button
                       type="button"
                       class="btn btn-ghost btn-xs"
                       aria-label="Clear task date"
-                      (click)="editDate.set('')"
+                      (click)="clearEditDate()"
                     >
                       Clear
                     </button>
@@ -243,7 +243,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                   [value]="'' + editDuration()"
                   (change)="editDuration.set(+asValue($event))"
                 >
-                  @for (m of durations; track m) {
+                  @for (m of durationOptions(); track m) {
                     <option [value]="m" [selected]="m === editDuration()">{{ formatDur(m) }}</option>
                   }
                 </select>
@@ -402,6 +402,16 @@ export class TaskCardComponent {
   readonly isFocusing = computed(
     () => this.focusTimer.running() && this.focusTimer.activeTaskId() === this.task().id,
   );
+  readonly completedDate = computed(() => isoDateOfTimestamp(this.task().completedAt));
+  readonly durationOptions = computed(() => {
+    const cur = this.editDuration();
+    const list: number[] = [...this.durations];
+    if (!list.includes(cur)) {
+      list.push(cur);
+      list.sort((a, b) => a - b);
+    }
+    return list;
+  });
   readonly tomorrowIso = computed(() => addDays(this.state.today(), 1));
   readonly nextMonIso = computed(() => nextMonday(addDays(this.state.today(), 1)));
 
@@ -428,6 +438,11 @@ export class TaskCardComponent {
     this.editing.set(next);
   }
 
+  clearEditDate(): void {
+    this.editDate.set('');
+    this.editTime.set('');
+  }
+
   asValue(event: Event): string {
     return (event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
   }
@@ -441,10 +456,13 @@ export class TaskCardComponent {
   }
 
   async saveEdits(): Promise<void> {
+    const rawDate = this.editDate() || null;
+    const rawTime = this.editTime() || null;
+    const resolvedDate = rawDate ?? (this.task().sourceTaskId ? this.task().date : null);
     const ok = await this.state.updateTask(this.task().id, {
       title: this.editTitle(),
-      date: this.editDate() || null,
-      startTime: this.editTime() || null,
+      date: resolvedDate,
+      startTime: resolvedDate ? rawTime : null,
       durationMin: this.editDuration(),
       category: this.editCategory(),
       priority: this.editPriority(),

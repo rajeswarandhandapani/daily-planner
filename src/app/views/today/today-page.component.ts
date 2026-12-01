@@ -12,6 +12,7 @@ import { RouterLink } from '@angular/router';
 import { dayLetter, longDate, shortDate } from '../../kit/dates';
 import {
   addDays,
+  dayLoad,
   dayStatus,
   detectConflicts,
   formatDuration,
@@ -63,7 +64,7 @@ import { TaskCardComponent } from './task-card.component';
           <button
             type="button"
             class="link text-xs opacity-80"
-            (click)="state.openDate(state.today())"
+            (click)="selectDate(state.today())"
           >
             Back to today →
           </button>
@@ -81,7 +82,7 @@ import { TaskCardComponent } from './task-card.component';
             [class.is-today]="d.iso === state.today()"
             [class.selected]="d.iso === state.selectedDate()"
             [attr.aria-label]="d.label"
-            (click)="state.openDate(d.iso)"
+            (click)="selectDate(d.iso)"
           >
             <span class="flex flex-col items-center leading-tight">
               <span class="text-[10px] opacity-75">{{ d.letter }}</span>
@@ -152,9 +153,23 @@ import { TaskCardComponent } from './task-card.component';
           <div class="card-body p-3 sm:p-4 gap-3">
             <!-- Daily Plan Header -->
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="text-sm sm:text-base font-bold m-0">
-                {{ state.todayMode() === 'grouped' && top3Tasks().length > 0 ? 'Remaining plan' : 'Daily plan' }}
-              </h2>
+              <div class="flex flex-col gap-0.5 min-w-0">
+                <h2 class="text-sm sm:text-base font-bold m-0">
+                  {{ state.todayMode() === 'grouped' && top3Tasks().length > 0 ? 'Remaining plan' : 'Daily plan' }}
+                </h2>
+                @if (load().totalCount > 0 || load().focusedMin > 0) {
+                  <span class="text-xs opacity-75" data-testid="today-capacity-summary">
+                    {{ load().doneCount }}/{{ load().totalCount }} done ·
+                    <span [class.text-warning]="load().overCapacity" [class.font-semibold]="load().overCapacity">
+                      {{ formatDur(load().plannedMin) }}
+                    </span>
+                    / {{ formatDur(state.settings().dailyCapacityMin) }}
+                    @if (load().focusedMin > 0) {
+                      · {{ formatDur(load().focusedMin) }} focused
+                    }
+                  </span>
+                }
+              </div>
               <div class="seg" role="group" aria-label="Schedule view">
                 <button
                   type="button"
@@ -172,6 +187,17 @@ import { TaskCardComponent } from './task-card.component';
                 </button>
               </div>
             </div>
+
+            @if (load().totalCount > 0) {
+              <progress
+                class="progress w-full h-1.5"
+                [class.progress-warning]="load().overCapacity"
+                [class.progress-primary]="!load().overCapacity"
+                [value]="load().plannedMin"
+                [max]="state.settings().dailyCapacityMin"
+                aria-label="Daily planned capacity"
+              ></progress>
+            }
 
             @if (visibleTasks().length === 0) {
               <div class="py-4 text-center text-sm opacity-75">
@@ -332,6 +358,16 @@ import { TaskCardComponent } from './task-card.component';
                                 @if (t.subtasks.length > 0) {
                                   <span>{{ doneSubCount(t) }}/{{ t.subtasks.length }} steps</span>
                                 }
+                                @if (daysWorkedOf(t.id) > 0) {
+                                  <span class="badge badge-ghost badge-xs" data-testid="bucket-days-worked">
+                                    {{ daysWorkedOf(t.id) }}d worked
+                                  </span>
+                                }
+                                @if (doneOnSelectedDate().has(t.id)) {
+                                  <span class="badge badge-success badge-outline badge-xs" data-testid="done-today-badge">
+                                    {{ state.selectedDate() === state.today() ? 'Done today ✓' : 'Done ✓' }}
+                                  </span>
+                                }
                                 @if (focusedOf(t.id) > 0) {
                                   <span class="badge badge-primary badge-outline badge-xs" data-testid="bucket-focused-badge">
                                     {{ focusedOf(t.id) }}m focused
@@ -341,7 +377,7 @@ import { TaskCardComponent } from './task-card.component';
                             </div>
                           </div>
 
-                          <div class="flex items-center gap-1.5 flex-none">
+                          <div class="flex items-center gap-1 flex-none">
                             @if (pulledOnSelectedDate().has(t.id)) {
                               <span class="badge badge-success badge-outline badge-xs" data-testid="in-plan-badge">
                                 In plan
@@ -356,6 +392,15 @@ import { TaskCardComponent } from './task-card.component';
                                 + Pull
                               </button>
                             }
+                            <button
+                              type="button"
+                              class="btn btn-ghost btn-xs min-h-8 px-1.5 text-success"
+                              title="Finish task in Bucket"
+                              [attr.aria-label]="'Finish ' + t.title + ' in bucket'"
+                              (click)="state.toggleDone(t.id)"
+                            >
+                              ✓
+                            </button>
                             <button
                               type="button"
                               class="btn btn-outline btn-xs min-h-8"
@@ -456,6 +501,7 @@ export class TodayPageComponent {
 
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private noteDate = '';
+  private loadedRevision = -1;
 
   readonly eyebrow = computed(() => {
     const iso = this.state.selectedDate();
@@ -493,6 +539,14 @@ export class TodayPageComponent {
     sortTasksByPriority(tasksForDayView(this.state.tasks(), this.state.selectedDate())),
   );
 
+  readonly load = computed(() =>
+    dayLoad(
+      this.visibleTasks(),
+      this.state.days()[this.state.selectedDate()],
+      this.state.settings().dailyCapacityMin,
+    ),
+  );
+
   readonly top3Tasks = computed(() => this.visibleTasks().filter(t => t.top3));
   readonly top3DoneCount = computed(() => this.top3Tasks().filter(t => t.done).length);
   readonly remainingCategoryGroups = computed(() =>
@@ -503,6 +557,14 @@ export class TodayPageComponent {
     const ids = new Set<string>();
     for (const t of this.visibleTasks()) {
       if (!t.done && t.sourceTaskId) ids.add(t.sourceTaskId);
+    }
+    return ids;
+  });
+
+  readonly doneOnSelectedDate = computed(() => {
+    const ids = new Set<string>();
+    for (const t of this.visibleTasks()) {
+      if (t.done && t.sourceTaskId) ids.add(t.sourceTaskId);
     }
     return ids;
   });
@@ -565,9 +627,14 @@ export class TodayPageComponent {
   constructor() {
     effect(() => {
       const iso = this.state.selectedDate();
+      const rev = this.state.dataRevision();
       const saved = this.state.days()[iso]?.note ?? '';
-      if (iso !== this.noteDate) {
+      if (iso !== this.noteDate || rev !== this.loadedRevision) {
+        if (this.noteDate && iso !== this.noteDate) {
+          this.flushNote();
+        }
         this.noteDate = iso;
+        this.loadedRevision = rev;
         this.noteDraft.set(saved);
         this.noteStatus.set('');
       }
@@ -585,8 +652,10 @@ export class TodayPageComponent {
       document.addEventListener('keydown', onKey);
       this.destroyRef.onDestroy(() => {
         document.removeEventListener('keydown', onKey);
-        if (this.noteTimer) clearTimeout(this.noteTimer);
+        this.flushNote();
       });
+    } else {
+      this.destroyRef.onDestroy(() => this.flushNote());
     }
   }
 
@@ -600,6 +669,10 @@ export class TodayPageComponent {
 
   focusedOf(taskId: string): number {
     return this.state.focusMinutesByTask()[taskId] ?? 0;
+  }
+
+  daysWorkedOf(taskId: string): number {
+    return this.state.bucketStats()[taskId]?.daysWorked ?? 0;
   }
 
   toggleBucket(): void {
@@ -642,9 +715,13 @@ export class TodayPageComponent {
     void this.state.pullManyToDate(ids, this.state.selectedDate());
   }
 
-  shiftDay(delta: number): void {
+  selectDate(iso: string): void {
     this.flushNote();
-    this.state.openDate(addDays(this.state.selectedDate(), delta));
+    this.state.openDate(iso);
+  }
+
+  shiftDay(delta: number): void {
+    this.selectDate(addDays(this.state.selectedDate(), delta));
   }
 
   onNoteInput(event: Event): void {
@@ -655,7 +732,9 @@ export class TodayPageComponent {
     const date = this.state.selectedDate();
     this.noteTimer = setTimeout(() => {
       this.noteTimer = null;
-      void this.state.saveDayNote(date, val).then(() => this.noteStatus.set('Saved'));
+      void this.state.saveDayNote(date, val).then(() => {
+        if (this.noteDate === date) this.noteStatus.set('Saved');
+      });
     }, 400);
   }
 
@@ -664,6 +743,9 @@ export class TodayPageComponent {
     clearTimeout(this.noteTimer);
     this.noteTimer = null;
     const date = this.noteDate || this.state.selectedDate();
-    void this.state.saveDayNote(date, this.noteDraft()).then(() => this.noteStatus.set('Saved'));
+    const draft = this.noteDraft();
+    void this.state.saveDayNote(date, draft).then(() => {
+      if (this.noteDate === date) this.noteStatus.set('Saved');
+    });
   }
 }

@@ -301,6 +301,7 @@ export class ReviewPageComponent {
 
   private reflTimer: ReturnType<typeof setTimeout> | null = null;
   private loadedPlanId = '';
+  private loadedRevision = -1;
 
   readonly planId = computed(() => weekPlanId(this.state.weekMonday()));
   readonly weekRangeLabel = computed(() => {
@@ -319,9 +320,12 @@ export class ReviewPageComponent {
     ),
   );
 
-  readonly series = computed(() =>
-    focusSeries(this.state.days(), this.state.tasks(), this.state.today(), 14),
-  );
+  readonly series = computed(() => {
+    const weekEnd = addDays(this.state.weekMonday(), 6);
+    const today = this.state.today();
+    const endIso = weekEnd < today ? weekEnd : today;
+    return focusSeries(this.state.days(), this.state.tasks(), endIso, 14);
+  });
 
   readonly scale = computed(() => {
     const cap = this.state.settings().dailyCapacityMin;
@@ -379,9 +383,14 @@ export class ReviewPageComponent {
   constructor() {
     effect(() => {
       const id = this.planId();
+      const rev = this.state.dataRevision();
       const refl = this.state.plans()[id]?.reflection;
-      if (id !== this.loadedPlanId) {
+      if (id !== this.loadedPlanId || rev !== this.loadedRevision) {
+        if (this.loadedPlanId && id !== this.loadedPlanId) {
+          this.flushRefl();
+        }
         this.loadedPlanId = id;
+        this.loadedRevision = rev;
         this.wins.set(refl?.wins ?? '');
         this.slipped.set(refl?.slipped ?? '');
         this.nextFocus.set(refl?.nextFocus ?? '');
@@ -390,7 +399,7 @@ export class ReviewPageComponent {
     });
 
     this.destroyRef.onDestroy(() => {
-      if (this.reflTimer) clearTimeout(this.reflTimer);
+      this.flushRefl();
     });
   }
 
@@ -455,7 +464,9 @@ export class ReviewPageComponent {
           slipped: this.slipped(),
           nextFocus: this.nextFocus(),
         })
-        .then(() => this.reflStatus.set('Saved'));
+        .then(() => {
+          if (this.loadedPlanId === id) this.reflStatus.set('Saved');
+        });
     }, 400);
   }
 
@@ -464,12 +475,13 @@ export class ReviewPageComponent {
     clearTimeout(this.reflTimer);
     this.reflTimer = null;
     const id = this.loadedPlanId || this.planId();
-    void this.state
-      .saveReflection(id, {
-        wins: this.wins(),
-        slipped: this.slipped(),
-        nextFocus: this.nextFocus(),
-      })
-      .then(() => this.reflStatus.set('Saved'));
+    const payload = {
+      wins: this.wins(),
+      slipped: this.slipped(),
+      nextFocus: this.nextFocus(),
+    };
+    void this.state.saveReflection(id, payload).then(() => {
+      if (this.loadedPlanId === id) this.reflStatus.set('Saved');
+    });
   }
 }

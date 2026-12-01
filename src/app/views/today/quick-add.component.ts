@@ -137,7 +137,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                   [value]="'' + durationMin()"
                   (change)="durationMin.set(+asValue($event))"
                 >
-                  @for (m of durations; track m) {
+                  @for (m of durationOptions(); track m) {
                     <option [value]="m" [selected]="m === durationMin()">{{ formatDur(m) }}</option>
                   }
                 </select>
@@ -311,6 +311,16 @@ export class QuickAddComponent {
     const id = this.editingTaskId();
     if (!id) return null;
     return this.state.tasks().find(t => t.id === id) ?? null;
+  });
+
+  readonly durationOptions = computed(() => {
+    const cur = this.durationMin();
+    const list: number[] = [...this.durations];
+    if (!list.includes(cur)) {
+      list.push(cur);
+      list.sort((a, b) => a - b);
+    }
+    return list;
   });
 
   readonly destinationHint = computed(() => {

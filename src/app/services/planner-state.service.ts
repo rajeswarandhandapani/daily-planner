@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { shortDate } from '../kit/dates';
 import { ToastService } from '../kit/toast.service';
 import {
+  bucketProgress,
   bucketTasks,
   carryForwardPending,
   cleanSettings,
@@ -76,6 +77,8 @@ export class PlannerStateService {
   readonly settings = signal<PlannerSettings>({ ...DEFAULT_SETTINGS });
   readonly lastBackup = signal<string | null>(null);
   readonly lastReminder = signal<string | null>(null);
+  /** Incremented whenever all data is replaced (backup restore or erase) so drafts & timers reset. */
+  readonly dataRevision = signal(0);
 
   readonly tasksByDate = computed(() => {
     const map: Record<string, TaskItem[]> = {};
@@ -88,6 +91,7 @@ export class PlannerStateService {
 
   readonly undatedTasks = computed(() => this.tasks().filter(t => t.date === null));
   readonly bucket = computed(() => bucketTasks(this.tasks()));
+  readonly bucketStats = computed(() => bucketProgress(this.tasks()));
   readonly overdue = computed(() => overdueTasks(this.tasks(), this.today()));
   readonly focusMinutesByTask = computed(() => focusByTask(this.days(), this.tasks()));
   readonly activeHabits = computed(() => this.settings().habits.filter(h => !h.archived));
@@ -278,13 +282,10 @@ export class PlannerStateService {
 
     if (current.date === null && done) {
       const completedDate = this.today();
-      const prevTasks = this.tasks().map(t => ({ ...t, subtasks: t.subtasks.map(s => ({ ...s })) }));
-      const prevDays = Object.fromEntries(
-        Object.entries(this.days()).map(([k, d]) => [
-          k,
-          { date: d.date, habits: { ...d.habits }, note: d.note, sessions: d.sessions.map(s => ({ ...s })) },
-        ]),
-      );
+      const prevParent: TaskItem = {
+        ...current,
+        subtasks: current.subtasks.map(s => ({ ...s })),
+      };
 
       const keepTop3 = current.top3 && top3CountOnScope(this.tasks(), completedDate, id) < MAX_TOP3;
       const updated: TaskItem = {
@@ -295,23 +296,34 @@ export class PlannerStateService {
         completedAt: new Date().toISOString(),
       };
 
-      // Deduplicate any linked daily copy already on today so Today shows a single completed card.
-      const dupIds = new Set(
-        this.tasks()
-          .filter(t => t.date === completedDate && t.sourceTaskId === current.id)
-          .map(t => t.id),
-      );
+      // Deduplicate any linked daily copy on today and remove incomplete future copies;
+      // keep past completed daily slices intact as historical proof of multi-day work.
+      const removedCopies = this.tasks()
+        .filter(
+          t =>
+            t.sourceTaskId === current.id &&
+            (t.date === completedDate || (!t.done && t.date !== null && t.date > completedDate)),
+        )
+        .map(t => ({ ...t, subtasks: t.subtasks.map(s => ({ ...s })) }));
+      const dupIds = new Set(removedCopies.map(t => t.id));
 
       const nextTasks = this.tasks()
         .filter(t => !dupIds.has(t.id))
         .map(t => (t.id === id ? updated : t));
       this.tasks.set(nextTasks);
 
+      const prevChangedDays: DayRecord[] = [];
       const changedDays: DayRecord[] = [];
       if (dupIds.size > 0) {
         const nextDays = { ...this.days() };
         for (const [dKey, day] of Object.entries(nextDays)) {
           if (!day.sessions.some(s => s.taskId && dupIds.has(s.taskId))) continue;
+          prevChangedDays.push({
+            date: day.date,
+            habits: { ...day.habits },
+            note: day.note,
+            sessions: day.sessions.map(s => ({ ...s })),
+          });
           const patched: DayRecord = {
             ...day,
             sessions: day.sessions.map(s =>
@@ -331,11 +343,20 @@ export class PlannerStateService {
       this.toast.show(`Completed “${current.title}” — saved on ${shortDate(completedDate)}.`, {
         label: 'Undo',
         run: () => {
-          this.tasks.set(prevTasks);
-          this.days.set(prevDays);
+          this.tasks.update(list => [
+            ...list.map(t => (t.id === id ? prevParent : t)),
+            ...removedCopies.filter(c => !list.some(t => t.id === c.id)),
+          ]);
+          if (prevChangedDays.length > 0) {
+            this.days.update(map => {
+              const next = { ...map };
+              for (const day of prevChangedDays) next[day.date] = day;
+              return next;
+            });
+          }
           void (async () => {
-            await this.store.putTasks(prevTasks);
-            for (const day of Object.values(prevDays)) await this.store.putDay(day);
+            await this.store.putTasks([prevParent, ...removedCopies]);
+            for (const day of prevChangedDays) await this.store.putDay(day);
           })();
         },
       });
@@ -349,6 +370,19 @@ export class PlannerStateService {
     };
     this.tasks.update(list => list.map(t => (t.id === id ? updated : t)));
     await this.store.putTask(updated);
+
+    // When finishing a daily slice of a multi-day Bucket task, offer 1-tap completion of the parent.
+    if (done && current.sourceTaskId) {
+      const parent = this.tasks().find(
+        t => t.id === current.sourceTaskId && t.date === null && !t.done,
+      );
+      if (parent) {
+        this.toast.show(`Done for today · “${current.title}”.`, {
+          label: 'Finish in Bucket',
+          run: () => void this.toggleDone(parent.id),
+        });
+      }
+    }
   }
 
   async toggleTop3(id: string): Promise<void> {
@@ -454,7 +488,7 @@ export class PlannerStateService {
         priority: src.priority,
         top3: wantTop3,
         category: src.category,
-        subtasks: src.subtasks.map(s => ({ id: uid('sub'), title: s.title, done: s.done })),
+        subtasks: src.subtasks.map(s => ({ ...s })),
         notes: src.notes,
         done: false,
         completedAt: null,
@@ -536,27 +570,55 @@ export class PlannerStateService {
     });
   }
 
+  private async syncSubtasks(taskId: string, nextSubtasks: Subtask[]): Promise<void> {
+    const current = this.tasks().find(t => t.id === taskId);
+    if (!current) return;
+    const capped = nextSubtasks.slice(0, MAX_SUBTASKS);
+    const parentId = current.sourceTaskId ?? (current.date === null ? current.id : null);
+
+    if (!parentId) {
+      await this.updateTask(taskId, { subtasks: capped });
+      return;
+    }
+
+    const modified: TaskItem[] = [];
+    this.tasks.update(list =>
+      list.map(t => {
+        const isTarget = t.id === taskId;
+        const isParent = t.id === parentId && t.date === null && !t.done;
+        const isActiveSibling = t.sourceTaskId === parentId && !t.done;
+        if (!isTarget && !isParent && !isActiveSibling) return t;
+        const next: TaskItem = { ...t, subtasks: capped.map(s => ({ ...s })) };
+        modified.push(next);
+        return next;
+      }),
+    );
+    if (modified.length > 0) {
+      await this.store.putTasks(modified);
+    }
+  }
+
   async addSubtask(taskId: string, title: string): Promise<void> {
     const clean = title.trim();
     if (!clean) return;
     const current = this.tasks().find(t => t.id === taskId);
     if (!current || current.subtasks.length >= MAX_SUBTASKS) return;
     const nextSub: Subtask = { id: uid('sub'), title: clean.slice(0, 180), done: false };
-    await this.updateTask(taskId, { subtasks: [...current.subtasks, nextSub] });
+    await this.syncSubtasks(taskId, [...current.subtasks, nextSub]);
   }
 
   async toggleSubtask(taskId: string, subId: string): Promise<void> {
     const current = this.tasks().find(t => t.id === taskId);
     if (!current) return;
     const subtasks = current.subtasks.map(s => (s.id === subId ? { ...s, done: !s.done } : s));
-    await this.updateTask(taskId, { subtasks });
+    await this.syncSubtasks(taskId, subtasks);
   }
 
   async deleteSubtask(taskId: string, subId: string): Promise<void> {
     const current = this.tasks().find(t => t.id === taskId);
     if (!current) return;
     const subtasks = current.subtasks.filter(s => s.id !== subId);
-    await this.updateTask(taskId, { subtasks });
+    await this.syncSubtasks(taskId, subtasks);
   }
 
   // --- Day Records (Habits, Notes, Focus Sessions) ---
@@ -770,6 +832,7 @@ export class PlannerStateService {
     this.settings.set(data.settings);
     this.lastBackup.set(null);
     this.lastReminder.set(null);
+    this.dataRevision.update(n => n + 1);
     this.toast.show('Backup restored.');
   }
 
@@ -781,6 +844,7 @@ export class PlannerStateService {
     this.settings.set(cleanSettings({}));
     this.lastBackup.set(null);
     this.lastReminder.set(null);
+    this.dataRevision.update(n => n + 1);
     this.toast.show('All data erased.');
   }
 }

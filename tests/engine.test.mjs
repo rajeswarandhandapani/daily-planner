@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDays,
+  bucketProgress,
   bucketTasks,
   carryForwardPending,
   cleanSettings,
@@ -15,6 +16,7 @@ import {
   habitHasHistory,
   habitStreak,
   isIsoDate,
+  isoDateOfTimestamp,
   makeBackup,
   monthGridDates,
   monthKey,
@@ -315,3 +317,50 @@ test('backups round-trip undated & dated tasks cleanly, refuse bad files, and sa
   assert.equal(sanitized.days[0].sessions.length, 0);
   assert.equal(addDays('2026-11-25', 1), '2026-11-26');
 });
+
+test('bucketProgress counts unique completed days worked per Bucket parent', () => {
+  const items = [
+    task({ id: 'p1', date: null, title: 'Multi-day project' }),
+    task({ id: 's1', sourceTaskId: 'p1', date: '2026-11-23', done: true }),
+    task({ id: 's2', sourceTaskId: 'p1', date: '2026-11-23', done: true }),
+    task({ id: 's3', sourceTaskId: 'p1', date: '2026-11-25', done: true }),
+    task({ id: 's4', sourceTaskId: 'p1', date: '2026-11-26', done: false }),
+  ];
+  assert.deepEqual(bucketProgress(items), {
+    p1: { daysWorked: 2, lastWorked: '2026-11-25' },
+  });
+});
+
+test('weeklyReview attributes focus sessions to categories even if task rolled over to another week', () => {
+  const days = {
+    '2026-11-27': {
+      date: '2026-11-27',
+      habits: {},
+      note: '',
+      sessions: [{ id: 's1', taskId: 'rolled', kind: 'focus', minutes: 45, endedAt: '2026-11-27T15:00:00Z' }],
+    },
+  };
+  const tasks = [
+    task({ id: 'rolled', date: '2026-11-30', category: 'finance', done: false }),
+  ];
+  const review = weeklyReview(tasks, days, '2026-11-23', []);
+  assert.equal(review.focusedMin, 45);
+  const finCat = review.categories.find(c => c.id === 'finance');
+  assert.ok(finCat, 'finance category appears in breakdown');
+  assert.equal(finCat.focusedMin, 45);
+});
+
+test('isoDateOfTimestamp converts timestamps safely and makeReminderIcs uses generic recurring text', () => {
+  assert.equal(isoDateOfTimestamp('2026-11-25'), '2026-11-25');
+  assert.equal(isoDateOfTimestamp('invalid'), null);
+  assert.equal(isoDateOfTimestamp(null), null);
+  const localTs = new Date(2026, 10, 25, 22, 30, 0).toISOString();
+  assert.equal(isoDateOfTimestamp(localTs), '2026-11-25');
+
+  const ics = makeReminderIcs(DEFAULT_SETTINGS, '2026-11-25', [
+    task({ id: 't1', title: 'One-off task today', date: '2026-11-25', top3: true }),
+  ]);
+  assert.match(ics, /SUMMARY:Plan your day/);
+  assert.doesNotMatch(ics, /One-off task today/);
+});
+

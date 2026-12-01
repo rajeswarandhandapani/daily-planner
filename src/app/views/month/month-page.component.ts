@@ -108,7 +108,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
             [attr.aria-label]="c.ariaLabel"
             (click)="selectDay(c.iso)"
             (dragover)="onDragOver($event, c.iso)"
-            (dragleave)="onDragLeave(c.iso)"
+            (dragleave)="onDragLeave($event, c.iso)"
             (drop)="onDrop($event, c.iso)"
           >
             <div class="flex items-center justify-between w-full gap-1">
@@ -351,7 +351,10 @@ export class MonthPageComponent {
     this.dragTarget.set(iso);
   }
 
-  onDragLeave(iso: string): void {
+  onDragLeave(event: DragEvent, iso: string): void {
+    const current = event.currentTarget as HTMLElement | null;
+    const related = event.relatedTarget as Node | null;
+    if (current && related && current.contains(related)) return;
     if (this.dragTarget() === iso) this.dragTarget.set(null);
   }
 

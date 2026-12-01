@@ -68,6 +68,15 @@ export function isIsoDate(value: unknown): value is string {
   return !Number.isNaN(d.getTime()) && toIso(d) === value;
 }
 
+/** Converts an ISO timestamp (or YYYY-MM-DD) to a local YYYY-MM-DD date string. */
+export function isoDateOfTimestamp(value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (isIsoDate(value)) return value;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return toIso(d);
+}
+
 export function isTime(value: unknown): value is string {
   return typeof value === 'string' && TIME_RE.test(value);
 }
@@ -189,6 +198,36 @@ export function tasksForDayView(
 /** Returns incomplete undated tasks in the Unfinished Bucket, sorted by priority. */
 export function bucketTasks(allTasks: readonly TaskItem[]): TaskItem[] {
   return sortTasksByPriority(allTasks.filter(t => t.date === null && !t.done));
+}
+
+export interface BucketProgress {
+  daysWorked: number;
+  lastWorked: string | null;
+}
+
+/**
+ * Computes multi-day progress for Bucket tasks from their completed linked daily slices.
+ */
+export function bucketProgress(allTasks: readonly TaskItem[]): Record<string, BucketProgress> {
+  const datesByParent = new Map<string, Set<string>>();
+  for (const t of allTasks) {
+    if (!t.sourceTaskId || !t.done || !t.date) continue;
+    let set = datesByParent.get(t.sourceTaskId);
+    if (!set) {
+      set = new Set<string>();
+      datesByParent.set(t.sourceTaskId, set);
+    }
+    set.add(t.date);
+  }
+  const result: Record<string, BucketProgress> = {};
+  for (const [parentId, dateSet] of datesByParent.entries()) {
+    const sorted = [...dateSet].sort();
+    result[parentId] = {
+      daysWorked: sorted.length,
+      lastWorked: sorted.at(-1) ?? null,
+    };
+  }
+  return result;
 }
 
 export interface TimelineRange {
@@ -437,7 +476,7 @@ export function planningStreak(tasks: readonly TaskItem[], todayIso: string): nu
   const completedDates = new Set<string>();
   for (const t of tasks) {
     if (!t.done) continue;
-    const d = t.date ?? (t.completedAt ? t.completedAt.slice(0, 10) : null);
+    const d = t.date ?? isoDateOfTimestamp(t.completedAt);
     if (d && isIsoDate(d)) completedDates.add(d);
   }
   let cursor = todayIso;
@@ -500,8 +539,11 @@ export function weeklyReview(
   let plannedMin = 0;
   for (const t of weekTasks) plannedMin += t.durationMin;
 
+  const taskById = new Map<string, TaskItem>();
+  for (const t of tasks) taskById.set(t.id, t);
+
   let focusedMin = 0;
-  const taskFocusInWeek: Record<string, number> = {};
+  const catFocusInWeek = new Map<CategoryId, number>();
   for (const d of dates) {
     const rec = days[d];
     if (!rec?.sessions) continue;
@@ -509,7 +551,10 @@ export function weeklyReview(
       if (s.kind !== 'focus' || s.minutes <= 0) continue;
       focusedMin += s.minutes;
       if (s.taskId) {
-        taskFocusInWeek[s.taskId] = (taskFocusInWeek[s.taskId] ?? 0) + s.minutes;
+        const linked = taskById.get(s.taskId);
+        if (linked) {
+          catFocusInWeek.set(linked.category, (catFocusInWeek.get(linked.category) ?? 0) + s.minutes);
+        }
       }
     }
   }
@@ -524,7 +569,7 @@ export function weeklyReview(
       doneTasks: 0,
       completionPct: 0,
       plannedMin: 0,
-      focusedMin: 0,
+      focusedMin: catFocusInWeek.get(c.id) ?? 0,
     });
   }
   for (const t of weekTasks) {
@@ -533,7 +578,6 @@ export function weeklyReview(
     row.totalTasks += 1;
     if (t.done) row.doneTasks += 1;
     row.plannedMin += t.durationMin;
-    row.focusedMin += taskFocusInWeek[t.id] ?? 0;
   }
   const categories = [...catMap.values()]
     .filter(c => c.totalTasks > 0 || c.focusedMin > 0)

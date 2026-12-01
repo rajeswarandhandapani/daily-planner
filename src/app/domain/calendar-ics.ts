@@ -2,7 +2,7 @@
 // Implements RFC 5545 text escaping and 75-octet line folding.
 
 import { makeCalendar } from '../kit/ics';
-import { isTime, reminderSummary } from './logic';
+import { isTime } from './logic';
 import type { PlannerSettings, TaskItem } from './models';
 
 export function escapeIcsText(text: string): string {
@@ -40,9 +40,8 @@ export function foldIcsLine(line: string): string {
 export function makeReminderIcs(
   settings: PlannerSettings,
   todayIso: string,
-  tasks: readonly TaskItem[] = [],
+  _tasks: readonly TaskItem[] = [],
 ): string {
-  const summary = reminderSummary(tasks, todayIso);
   const raw = makeCalendar({
     prodId: '-//Daily Planner//EN',
     uidPrefix: 'daily-planner-reminder',
@@ -52,8 +51,8 @@ export function makeReminderIcs(
     days: settings.reminder.days.length ? settings.reminder.days : [1, 2, 3, 4, 5],
     weeks: 12,
     eventFor: () => ({
-      title: escapeIcsText(summary.title),
-      body: escapeIcsText(summary.body),
+      title: escapeIcsText('Plan your day'),
+      body: escapeIcsText('Pick your Top 3 priorities and pull tasks from your Bucket.'),
     }),
   });
   return raw

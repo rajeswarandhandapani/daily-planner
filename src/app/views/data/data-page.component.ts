@@ -12,6 +12,7 @@ import {
   formatDuration,
   fromIso,
   habitHasHistory,
+  isoDateOfTimestamp,
   makeBackup,
   reminderSummary,
 } from '../../domain/logic';
@@ -232,7 +233,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
         </p>
         <p class="text-xs opacity-75 m-0">
           @if (state.lastBackup(); as ts) {
-            Last backup: {{ formatShort(ts.slice(0, 10)) }}
+            Last backup: {{ formatTimestampDate(ts) }}
           } @else {
             No backup yet.
           }
@@ -303,6 +304,11 @@ export class DataPageComponent {
 
   formatShort(iso: string): string {
     return shortDate(iso);
+  }
+
+  formatTimestampDate(ts: string): string {
+    const iso = isoDateOfTimestamp(ts);
+    return iso ? shortDate(iso) : ts.slice(0, 10);
   }
 
   asValue(event: Event): string {

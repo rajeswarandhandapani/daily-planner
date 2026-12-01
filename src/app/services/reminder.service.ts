@@ -28,7 +28,10 @@ export class ReminderService {
       void this.check();
     };
     document.addEventListener('visibilitychange', onVis);
-    this.timer = setInterval(() => void this.check(), 30_000);
+    this.timer = setInterval(() => {
+      this.state.refreshTodayIfChanged();
+      void this.check();
+    }, 30_000);
     this.destroyRef.onDestroy(() => {
       document.removeEventListener('visibilitychange', onVis);
       if (this.timer) {
