@@ -3,6 +3,7 @@
 
 :root {
   --dp-cat-work: #3b82f6;
+  --dp-cat-career: #6366f1;
   --dp-cat-personal: #8b5cf6;
   --dp-cat-household: #f97316;
   --dp-cat-family: #ec4899;
@@ -195,6 +196,7 @@ dp-habit-strip {
 
 /* Sticky-note paper tints per category */
 [data-cat="work"] { --cat-color: var(--dp-cat-work); }
+[data-cat="career"] { --cat-color: var(--dp-cat-career); }
 [data-cat="personal"] { --cat-color: var(--dp-cat-personal); }
 [data-cat="household"] { --cat-color: var(--dp-cat-household); }
 [data-cat="family"] { --cat-color: var(--dp-cat-family); }

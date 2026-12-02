@@ -53,12 +53,13 @@ const task = (overrides = {}) => ({
   ...overrides,
 });
 
-test('categories include household, family, and children', () => {
+test('categories include career, household, family, and children', () => {
   const ids = CATEGORIES.map(c => c.id);
+  assert.ok(ids.includes('career'));
   assert.ok(ids.includes('household'));
   assert.ok(ids.includes('family'));
   assert.ok(ids.includes('children'));
-  assert.equal(ids.length, 8);
+  assert.equal(ids.length, 9);
 });
 
 test('month grid covers Monday to Sunday across DST and year boundaries', () => {
