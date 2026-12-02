@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDays,
+  addMonthsIso,
+  applyMonthPrefix,
   bucketProgress,
   bucketTasks,
   carryForwardPending,
@@ -20,6 +22,7 @@ import {
   makeBackup,
   monthGridDates,
   monthKey,
+  nextMonthlyTask,
   niceHourScale,
   overdueTasks,
   parseBackup,
@@ -27,6 +30,7 @@ import {
   reminderSummary,
   shiftMonth,
   sortTasksByPriority,
+  stripMonthPrefix,
   tasksForDayView,
   timelineRange,
   weeklyReview,
@@ -364,4 +368,42 @@ test('isoDateOfTimestamp converts timestamps safely and makeReminderIcs uses gen
   assert.match(ics, /SUMMARY:Plan your day/);
   assert.doesNotMatch(ics, /One-off task today/);
 });
+
+test('monthly recurring tasks prefix month cleanly, clamp end-of-month dates, spawn next month, and round-trip in backups', () => {
+  assert.equal(applyMonthPrefix('Pay rent', '2026-12-02'), 'Dec - Pay rent');
+  assert.equal(applyMonthPrefix('Dec - Pay rent', '2027-01-02'), 'Jan - Pay rent');
+  assert.equal(stripMonthPrefix('Dec - Pay rent'), 'Pay rent');
+
+  assert.equal(addMonthsIso('2026-12-05', 1), '2027-01-05');
+  assert.equal(addMonthsIso('2026-01-31', 1), '2026-02-28');
+  assert.equal(addMonthsIso('2028-01-31', 1), '2028-02-29');
+
+  const dated = task({
+    id: 'm1',
+    title: 'Dec - Pay rent',
+    date: '2026-12-05',
+    recurrence: 'monthly',
+    subtasks: [{ id: 's1', title: 'Check balance', done: true }],
+  });
+  const nextDated = nextMonthlyTask(dated, '2026-12-05', 'm2', 1);
+  assert.equal(nextDated.title, 'Jan - Pay rent');
+  assert.equal(nextDated.date, '2027-01-05');
+  assert.equal(nextDated.recurrence, 'monthly');
+  assert.equal(nextDated.subtasks[0].done, false);
+
+  const bucket = task({
+    id: 'b1',
+    title: 'Dec - Review investments',
+    date: null,
+    recurrence: 'monthly',
+  });
+  const nextBucket = nextMonthlyTask(bucket, '2026-12-10', 'b2', 2);
+  assert.equal(nextBucket.title, 'Jan - Review investments');
+  assert.equal(nextBucket.date, null);
+  assert.equal(nextBucket.recurrence, 'monthly');
+
+  const roundTrip = parseBackup(makeBackup([dated], [], [], DEFAULT_SETTINGS));
+  assert.equal(roundTrip.tasks[0].recurrence, 'monthly');
+});
+
 

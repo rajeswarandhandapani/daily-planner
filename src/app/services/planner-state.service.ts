@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { shortDate } from '../kit/dates';
 import { ToastService } from '../kit/toast.service';
 import {
+  applyMonthPrefix,
   bucketProgress,
   bucketTasks,
   carryForwardPending,
@@ -11,9 +12,11 @@ import {
   localToday,
   mondayOf,
   monthKey,
+  nextMonthlyTask,
   overdueTasks,
   parseBackup,
   rolloverTo,
+  stripMonthPrefix,
   tasksForDayView,
   top3CountOnScope,
 } from '../domain/logic';
@@ -32,6 +35,7 @@ import {
   type PeriodPlan,
   type PlannerSettings,
   type Priority,
+  type Recurrence,
   type Subtask,
   type TaskItem,
   type WeeklyReflection,
@@ -49,6 +53,7 @@ export interface NewTaskInput {
   top3?: boolean;
   category?: CategoryId;
   notes?: string;
+  recurrence?: Recurrence;
 }
 
 const MODE_KEY = 'dp-today-mode';
@@ -204,8 +209,8 @@ export class PlannerStateService {
   // --- Tasks ---
 
   async addTask(input: NewTaskInput): Promise<TaskItem | null> {
-    const title = input.title.trim();
-    if (!title) {
+    const rawTitle = input.title.trim();
+    if (!rawTitle) {
       this.toast.show('Enter a task title.');
       return null;
     }
@@ -217,11 +222,16 @@ export class PlannerStateService {
       return null;
     }
 
+    const isMonthly = input.recurrence === 'monthly';
+    const finalTitle = isMonthly
+      ? applyMonthPrefix(rawTitle, targetDate ?? this.today())
+      : rawTitle;
+
     const existingInScope = targetDate ? (this.tasksByDate()[targetDate] ?? []) : this.undatedTasks();
     const maxOrder = existingInScope.reduce((m, t) => Math.max(m, t.order), -1);
     const created: TaskItem = {
       id: uid('t'),
-      title: title.slice(0, 180),
+      title: finalTitle.slice(0, 180),
       date: targetDate,
       startTime: input.startTime || null,
       durationMin: Math.max(5, Math.min(480, Math.round(input.durationMin ?? 30))),
@@ -235,6 +245,7 @@ export class PlannerStateService {
       rolloverCount: 0,
       order: maxOrder + 1,
       createdAt: new Date().toISOString(),
+      ...(isMonthly ? { recurrence: 'monthly' as const } : {}),
     };
 
     this.tasks.update(list => [...list, created]);
@@ -260,19 +271,47 @@ export class PlannerStateService {
       return false;
     }
 
+    const nextRecurrence = patch.recurrence !== undefined ? patch.recurrence : current.recurrence;
+    const isMonthly = nextRecurrence === 'monthly';
+    let nextTitle = (patch.title ?? current.title).trim() || current.title;
+    if (isMonthly) {
+      nextTitle = applyMonthPrefix(nextTitle, targetDate ?? this.today());
+    } else if (current.recurrence === 'monthly' && patch.recurrence === 'none') {
+      nextTitle = stripMonthPrefix(nextTitle) || nextTitle;
+    }
+
     const updated: TaskItem = {
       ...current,
       ...patch,
       date: targetDate,
-      title: (patch.title ?? current.title).trim().slice(0, 180) || current.title,
+      title: nextTitle.slice(0, 180) || current.title,
       durationMin: Math.max(5, Math.min(480, Math.round(patch.durationMin ?? current.durationMin))),
       notes: (patch.notes ?? current.notes).slice(0, 2000),
       subtasks: (patch.subtasks ?? current.subtasks).slice(0, MAX_SUBTASKS),
     };
+    if (isMonthly) updated.recurrence = 'monthly';
+    else delete updated.recurrence;
 
     this.tasks.update(list => list.map(t => (t.id === id ? updated : t)));
     await this.store.putTask(updated);
     return true;
+  }
+
+  private async spawnNextMonthlyOccurrence(source: TaskItem): Promise<TaskItem | null> {
+    if (source.recurrence !== 'monthly') return null;
+    const nextScope = source.date ? null : this.undatedTasks();
+    const probe = nextMonthlyTask(source, this.today(), uid('t'), 0);
+    const exists = this.tasks().some(
+      t => !t.done && t.recurrence === 'monthly' && t.date === probe.date && t.title === probe.title,
+    );
+    if (exists) return null;
+
+    const existingInScope = probe.date ? (this.tasksByDate()[probe.date] ?? []) : (nextScope ?? []);
+    const maxOrder = existingInScope.reduce((m, t) => Math.max(m, t.order), -1);
+    const created: TaskItem = { ...probe, order: maxOrder + 1 };
+    this.tasks.update(list => [...list, created]);
+    await this.store.putTask(created);
+    return created;
   }
 
   async toggleDone(id: string): Promise<void> {
@@ -340,11 +379,18 @@ export class PlannerStateService {
       for (const dupId of dupIds) await this.store.deleteTask(dupId);
       for (const day of changedDays) await this.store.putDay(day);
 
-      this.toast.show(`Completed “${current.title}” — saved on ${shortDate(completedDate)}.`, {
+      const spawned = await this.spawnNextMonthlyOccurrence(current);
+
+      const msg = spawned
+        ? `Completed “${current.title}” — next month “${spawned.title}” added to Bucket.`
+        : `Completed “${current.title}” — saved on ${shortDate(completedDate)}.`;
+      this.toast.show(msg, {
         label: 'Undo',
         run: () => {
           this.tasks.update(list => [
-            ...list.map(t => (t.id === id ? prevParent : t)),
+            ...list
+              .filter(t => !spawned || t.id !== spawned.id)
+              .map(t => (t.id === id ? prevParent : t)),
             ...removedCopies.filter(c => !list.some(t => t.id === c.id)),
           ]);
           if (prevChangedDays.length > 0) {
@@ -355,6 +401,7 @@ export class PlannerStateService {
             });
           }
           void (async () => {
+            if (spawned) await this.store.deleteTask(spawned.id);
             await this.store.putTasks([prevParent, ...removedCopies]);
             for (const day of prevChangedDays) await this.store.putDay(day);
           })();
@@ -380,6 +427,22 @@ export class PlannerStateService {
         this.toast.show(`Done for today · “${current.title}”.`, {
           label: 'Finish in Bucket',
           run: () => void this.toggleDone(parent.id),
+        });
+        return;
+      }
+    }
+
+    // When completing a monthly recurring dated task, schedule next month's occurrence automatically.
+    if (done && current.recurrence === 'monthly') {
+      const spawned = await this.spawnNextMonthlyOccurrence(current);
+      if (spawned) {
+        const dest = spawned.date ? shortDate(spawned.date) : 'Bucket';
+        this.toast.show(`Next monthly task created: “${spawned.title}” (${dest}).`, {
+          label: 'Undo',
+          run: () => {
+            this.tasks.update(list => list.filter(t => t.id !== spawned.id));
+            void this.store.deleteTask(spawned.id);
+          },
         });
       }
     }

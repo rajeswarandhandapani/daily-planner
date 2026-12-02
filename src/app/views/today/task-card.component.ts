@@ -111,6 +111,10 @@ import { PlannerStateService } from '../../services/planner-state.service';
               <span class="badge badge-ghost badge-xs" data-testid="from-bucket-badge">From bucket</span>
             }
 
+            @if (task().recurrence === 'monthly') {
+              <span class="badge badge-info badge-outline badge-xs" data-testid="monthly-badge">↻ Monthly</span>
+            }
+
             @if (task().date === null) {
               <span class="badge badge-ghost badge-xs" data-testid="undated-badge">Anytime</span>
             } @else if (task().date !== state.selectedDate()) {
@@ -275,6 +279,19 @@ import { PlannerStateService } from '../../services/planner-state.service';
                   <option value="high" [selected]="editPriority() === 'high'">High</option>
                 </select>
               </label>
+
+              @if (!task().sourceTaskId) {
+                <label class="flex items-center gap-1.5 self-end min-h-8 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-xs checkbox-primary"
+                    aria-label="Repeat monthly"
+                    [checked]="editMonthly()"
+                    (change)="editMonthly.set(asChecked($event))"
+                  />
+                  <span class="text-xs">↻ Monthly</span>
+                </label>
+              }
             </div>
 
             <label class="flex flex-col gap-1">
@@ -391,6 +408,7 @@ export class TaskCardComponent {
   readonly editDuration = signal(30);
   readonly editCategory = signal<CategoryId>('work');
   readonly editPriority = signal<Priority>('normal');
+  readonly editMonthly = signal(false);
   readonly editNotes = signal('');
   readonly newSubtask = signal('');
 
@@ -433,6 +451,7 @@ export class TaskCardComponent {
       this.editDuration.set(t.durationMin);
       this.editCategory.set(t.category);
       this.editPriority.set(t.priority);
+      this.editMonthly.set(t.recurrence === 'monthly');
       this.editNotes.set(t.notes);
     }
     this.editing.set(next);
@@ -445,6 +464,10 @@ export class TaskCardComponent {
 
   asValue(event: Event): string {
     return (event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
+  }
+
+  asChecked(event: Event): boolean {
+    return (event.target as HTMLInputElement).checked;
   }
 
   asCategory(event: Event): CategoryId {
@@ -467,6 +490,7 @@ export class TaskCardComponent {
       category: this.editCategory(),
       priority: this.editPriority(),
       notes: this.editNotes(),
+      recurrence: this.task().sourceTaskId ? 'none' : this.editMonthly() ? 'monthly' : 'none',
     });
     if (ok) this.editing.set(false);
   }

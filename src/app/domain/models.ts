@@ -1,6 +1,7 @@
 import type { ReminderConfig } from '../kit/ics';
 
 export type Priority = 'normal' | 'high';
+export type Recurrence = 'none' | 'monthly';
 export type CategoryId =
   | 'work'
   | 'career'
@@ -71,6 +72,7 @@ export interface TaskItem {
   rolloverCount: number;
   order: number;
   createdAt: string;
+  recurrence?: Recurrence;
 }
 
 export interface FocusSession {

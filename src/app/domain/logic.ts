@@ -111,6 +111,66 @@ export function shiftMonth(ym: string, delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/** Advances an ISO date by `months`, clamping the day to the target month's last day (DST-safe). */
+export function addMonthsIso(iso: string, months: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const totalMonths = y * 12 + (m - 1) + months;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = ((totalMonths % 12) + 12) % 12;
+  const maxDay = new Date(targetYear, targetMonth + 1, 0, 12).getDate();
+  const clampedDay = Math.min(d, maxDay);
+  return `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+}
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+const MONTH_PREFIX_RE = /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:\s+\d{4})?\s*[-–:]\s*/i;
+
+export function stripMonthPrefix(title: string): string {
+  return title.replace(MONTH_PREFIX_RE, '').trim();
+}
+
+export function monthPrefixFor(isoDate: string): string {
+  const m = Number(isoDate.slice(5, 7));
+  return MONTH_SHORT[(m - 1 + 12) % 12] ?? 'Jan';
+}
+
+export function applyMonthPrefix(title: string, isoDate: string): string {
+  const base = stripMonthPrefix(title);
+  if (!base) return title.trim();
+  return `${monthPrefixFor(isoDate)} - ${base}`;
+}
+
+/** Creates the next month's occurrence for a completed monthly recurring task. */
+export function nextMonthlyTask(
+  task: TaskItem,
+  todayIso: string,
+  nextId: string,
+  nextOrder: number,
+  createdAt = new Date().toISOString(),
+): TaskItem {
+  const anchorIso = task.date ?? todayIso;
+  const nextAnchor = addMonthsIso(anchorIso, 1);
+  const nextDate = task.date ? nextAnchor : null;
+  return {
+    id: nextId,
+    title: applyMonthPrefix(task.title, nextAnchor).slice(0, MAX_TITLE_LEN),
+    date: nextDate,
+    startTime: nextDate ? task.startTime : null,
+    durationMin: task.durationMin,
+    priority: task.priority,
+    top3: false,
+    category: task.category,
+    subtasks: task.subtasks.map(s => ({ ...s, done: false })),
+    notes: task.notes,
+    done: false,
+    completedAt: null,
+    rolloverCount: 0,
+    order: nextOrder,
+    createdAt,
+    recurrence: 'monthly',
+  };
+}
+
 /** Returns 35 or 42 Monday-to-Sunday ISO dates covering the entire month grid. */
 export function monthGridDates(ym: string): string[] {
   const [y, m] = ym.split('-').map(Number);
@@ -833,6 +893,7 @@ function cleanTask(raw: unknown): TaskItem | null {
     createdAt,
   };
   if (sourceTaskId) cleaned.sourceTaskId = sourceTaskId;
+  if (t['recurrence'] === 'monthly') cleaned.recurrence = 'monthly';
   return cleaned;
 }
 

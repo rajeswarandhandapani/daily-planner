@@ -354,6 +354,9 @@ import { TaskCardComponent } from './task-card.component';
                                 @if (t.priority === 'high') {
                                   <span class="badge badge-error badge-outline badge-xs">High</span>
                                 }
+                                @if (t.recurrence === 'monthly') {
+                                  <span class="badge badge-info badge-outline badge-xs" data-testid="bucket-monthly-badge">↻ Monthly</span>
+                                }
                                 <span class="badge badge-ghost badge-xs">{{ formatDur(t.durationMin) }}</span>
                                 @if (t.subtasks.length > 0) {
                                   <span>{{ doneSubCount(t) }}/{{ t.subtasks.length }} steps</span>

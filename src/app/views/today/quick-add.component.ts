@@ -17,7 +17,7 @@ import {
   type Priority,
   type TaskItem,
 } from '../../domain/models';
-import { formatDuration } from '../../domain/logic';
+import { applyMonthPrefix, formatDuration } from '../../domain/logic';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 @Component({
@@ -162,7 +162,26 @@ import { PlannerStateService } from '../../services/planner-state.service';
               >
                 ★ Top 3
               </button>
+
+              @if (!editingTask()?.sourceTaskId) {
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline chip-btn min-h-9"
+                  aria-label="Repeat monthly"
+                  data-testid="monthly-toggle-btn"
+                  [attr.aria-pressed]="'' + monthly()"
+                  (click)="monthly.set(!monthly())"
+                >
+                  ↻ Monthly
+                </button>
+              }
             </div>
+
+            @if (monthly()) {
+              <span class="text-xs opacity-75" data-testid="monthly-preview">
+                {{ monthlyPreview() }}
+              </span>
+            }
 
             <!-- Subtasks (when editing an existing task) -->
             @if (editingTask(); as t) {
@@ -304,6 +323,7 @@ export class QuickAddComponent {
   readonly category = signal<CategoryId>('work');
   readonly priority = signal<Priority>('normal');
   readonly top3 = signal(false);
+  readonly monthly = signal(false);
   readonly notes = signal('');
   readonly newSubtask = signal('');
 
@@ -332,6 +352,12 @@ export class QuickAddComponent {
     }
     if (resolved === this.state.today()) return 'Will be scheduled on Today’s plan.';
     return `Will be scheduled on ${shortDate(resolved)}.`;
+  });
+
+  readonly monthlyPreview = computed(() => {
+    const anchor = this.taskDate() || (this.startTime() ? this.selectedDate() : this.state.today());
+    const sample = applyMonthPrefix(this.title().trim() || 'Task title', anchor);
+    return `Saves as “${sample}” · auto-creates next month when completed.`;
   });
 
   constructor() {
@@ -367,6 +393,7 @@ export class QuickAddComponent {
     this.category.set(task.category);
     this.priority.set(task.priority);
     this.top3.set(task.top3);
+    this.monthly.set(task.recurrence === 'monthly');
     this.notes.set(task.notes);
     this.newSubtask.set('');
     this.open.set(true);
@@ -449,6 +476,7 @@ export class QuickAddComponent {
         top3: this.top3(),
         category: this.category(),
         notes: this.notes(),
+        recurrence: editing.sourceTaskId ? 'none' : this.monthly() ? 'monthly' : 'none',
       });
       if (ok) this.closeModal();
       return;
@@ -463,6 +491,7 @@ export class QuickAddComponent {
       top3: this.top3(),
       category: this.category(),
       notes: this.notes(),
+      recurrence: this.monthly() ? 'monthly' : 'none',
     });
     if (!created) return;
 
@@ -481,6 +510,7 @@ export class QuickAddComponent {
     this.startTime.set('');
     this.priority.set('normal');
     this.top3.set(false);
+    this.monthly.set(false);
     this.notes.set('');
     this.newSubtask.set('');
   }
