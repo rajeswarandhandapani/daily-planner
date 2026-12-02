@@ -24,7 +24,7 @@ import {
   weekDates,
   weekPlanId,
 } from '../../domain/logic';
-import { MAX_TOP3, type TaskItem } from '../../domain/models';
+import type { TaskItem } from '../../domain/models';
 import { PlannerStateService } from '../../services/planner-state.service';
 import { HabitStripComponent } from './habit-strip.component';
 import { QuickAddComponent } from './quick-add.component';
@@ -113,38 +113,6 @@ import { TaskCardComponent } from './task-card.component';
       </button>
     </header>
 
-    <!-- ★ Top 3 Priorities Spotlight (shown in By Category mode when pinned tasks exist) -->
-    @if (state.todayMode() === 'grouped' && top3Tasks().length > 0) {
-      <section
-        class="card bg-base-100 border border-base-300 shadow-xs"
-        data-testid="top3-spotlight"
-        aria-label="Top 3 priorities"
-      >
-        <div class="card-body p-3 sm:p-4 gap-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <h2 class="text-sm sm:text-base font-bold m-0 flex items-center gap-1.5">
-                <span class="text-warning" aria-hidden="true">★</span>
-                <span>Top 3 priorities</span>
-              </h2>
-              <span class="badge badge-warning badge-outline badge-xs">
-                {{ top3Tasks().length }}/{{ maxTop3 }}
-              </span>
-            </div>
-            <span class="text-xs opacity-70">
-              {{ top3DoneCount() }}/{{ top3Tasks().length }} completed
-            </span>
-          </div>
-
-          <div class="top3-grid">
-            @for (t of top3Tasks(); track t.id) {
-              <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" [spotlight]="true" />
-            }
-          </div>
-        </div>
-      </section>
-    }
-
     <!-- Main 2-Column Split Workspace -->
     <div class="today-grid">
       <!-- Primary Left Column: Daily Plan -->
@@ -154,16 +122,10 @@ import { TaskCardComponent } from './task-card.component';
             <!-- Daily Plan Header -->
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-col gap-0.5 min-w-0">
-                <h2 class="text-sm sm:text-base font-bold m-0">
-                  {{ state.todayMode() === 'grouped' && top3Tasks().length > 0 ? 'Remaining plan' : 'Daily plan' }}
-                </h2>
+                <h2 class="text-sm sm:text-base font-bold m-0">Daily plan</h2>
                 @if (load().totalCount > 0 || load().focusedMin > 0) {
-                  <span class="text-xs opacity-75" data-testid="today-capacity-summary">
-                    {{ load().doneCount }}/{{ load().totalCount }} done ·
-                    <span [class.text-warning]="load().overCapacity" [class.font-semibold]="load().overCapacity">
-                      {{ formatDur(load().plannedMin) }}
-                    </span>
-                    / {{ formatDur(state.settings().dailyCapacityMin) }}
+                  <span class="text-xs opacity-75" data-testid="today-progress-summary">
+                    {{ load().doneCount }}/{{ load().totalCount }} done
                     @if (load().focusedMin > 0) {
                       · {{ formatDur(load().focusedMin) }} focused
                     }
@@ -190,12 +152,10 @@ import { TaskCardComponent } from './task-card.component';
 
             @if (load().totalCount > 0) {
               <progress
-                class="progress w-full h-1.5"
-                [class.progress-warning]="load().overCapacity"
-                [class.progress-primary]="!load().overCapacity"
-                [value]="load().plannedMin"
-                [max]="state.settings().dailyCapacityMin"
-                aria-label="Daily planned capacity"
+                class="progress progress-primary w-full h-1.5"
+                [value]="load().doneCount"
+                [max]="load().totalCount"
+                aria-label="Daily task completion"
               ></progress>
             }
 
@@ -208,28 +168,22 @@ import { TaskCardComponent } from './task-card.component';
                 }
               </div>
             } @else if (state.todayMode() === 'grouped') {
-              @if (remainingCategoryGroups().length === 0) {
-                <div class="py-3 text-center text-xs sm:text-sm opacity-75">
-                  All planned tasks for {{ pullTargetLabel() }} are pinned in your Top 3 spotlight above.
-                </div>
-              } @else {
-                <div class="flex flex-col gap-3">
-                  @for (group of remainingCategoryGroups(); track group.category.id) {
-                    <section class="flex flex-col gap-2" [attr.data-category]="group.category.id">
-                      <div class="flex items-center justify-between gap-2">
-                        <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0">
-                          <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
-                          <span>{{ group.category.label }}</span>
-                        </h3>
-                        <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
-                      </div>
-                      @for (t of group.tasks; track t.id) {
-                        <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" />
-                      }
-                    </section>
-                  }
-                </div>
-              }
+              <div class="flex flex-col gap-3">
+                @for (group of categoryGroups(); track group.category.id) {
+                  <section class="flex flex-col gap-2" [attr.data-category]="group.category.id">
+                    <div class="flex items-center justify-between gap-2">
+                      <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0">
+                        <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
+                        <span>{{ group.category.label }}</span>
+                      </h3>
+                      <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
+                    </div>
+                    @for (t of group.tasks; track t.id) {
+                      <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" />
+                    }
+                  </section>
+                }
+              </div>
             } @else {
               <!-- Adaptive Timeline View -->
               <div class="flex flex-col gap-0" data-testid="timeline-view">
@@ -348,16 +302,12 @@ import { TaskCardComponent } from './task-card.component';
                                 {{ t.title }}
                               </button>
                               <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs opacity-80">
-                                @if (t.top3) {
-                                  <span class="badge badge-warning badge-xs">Top 3</span>
-                                }
                                 @if (t.priority === 'high') {
                                   <span class="badge badge-error badge-outline badge-xs">High</span>
                                 }
                                 @if (t.recurrence === 'monthly') {
                                   <span class="badge badge-info badge-outline badge-xs" data-testid="bucket-monthly-badge">↻ Monthly</span>
                                 }
-                                <span class="badge badge-ghost badge-xs">{{ formatDur(t.durationMin) }}</span>
                                 @if (t.subtasks.length > 0) {
                                   <span>{{ doneSubCount(t) }}/{{ t.subtasks.length }} steps</span>
                                 }
@@ -495,8 +445,6 @@ export class TodayPageComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly quickAddRef = viewChild<QuickAddComponent>('quickAdd');
 
-  readonly maxTop3 = MAX_TOP3;
-
   readonly noteDraft = signal('');
   readonly noteStatus = signal('');
   readonly isBucketExpanded = signal(true);
@@ -550,11 +498,7 @@ export class TodayPageComponent {
     ),
   );
 
-  readonly top3Tasks = computed(() => this.visibleTasks().filter(t => t.top3));
-  readonly top3DoneCount = computed(() => this.top3Tasks().filter(t => t.done).length);
-  readonly remainingCategoryGroups = computed(() =>
-    groupTasksByCategory(this.visibleTasks().filter(t => !t.top3)),
-  );
+  readonly categoryGroups = computed(() => groupTasksByCategory(this.visibleTasks()));
 
   readonly pulledOnSelectedDate = computed(() => {
     const ids = new Set<string>();

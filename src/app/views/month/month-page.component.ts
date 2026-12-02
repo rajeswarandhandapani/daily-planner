@@ -114,9 +114,6 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
             <div class="flex items-center justify-between w-full gap-1">
               <span class="text-xs font-bold">{{ c.dayNum }}</span>
               <div class="flex items-center gap-0.5 text-[10px]">
-                @if (c.hasTop3) {
-                  <span class="text-warning">★</span>
-                }
                 @if (c.hasHabits) {
                   <span class="text-success">●</span>
                 }
@@ -179,15 +176,11 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                       (change)="state.toggleDone(t.id)"
                     />
                     <span class="text-sm break-words flex-1" [class.line-through]="t.done" [class.is-done-text]="t.done">
-                      @if (t.top3) {
-                        <span class="text-warning">★ </span>
-                      }
                       {{ t.title }}
                     </span>
                   </div>
 
                   <div class="flex items-center gap-1.5 flex-none">
-                    <span class="text-xs opacity-65">{{ formatDur(t.durationMin) }}</span>
                     <button
                       type="button"
                       class="btn btn-outline btn-xs"

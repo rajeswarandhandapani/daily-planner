@@ -9,7 +9,6 @@ import { makeReminderIcs, makeScheduleIcs } from '../../domain/calendar-ics';
 import {
   addDays,
   cleanSettings,
-  formatDuration,
   fromIso,
   habitHasHistory,
   isoDateOfTimestamp,
@@ -18,7 +17,6 @@ import {
 } from '../../domain/logic';
 import {
   BREAK_PRESETS,
-  CAPACITY_PRESETS,
   FOCUS_PRESETS,
   type HabitDef,
 } from '../../domain/models';
@@ -57,26 +55,10 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
       </div>
     </section>
 
-    <!-- Planner & Focus Settings -->
+    <!-- Focus Timer Settings -->
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-3">
-        <h2 class="text-base font-bold m-0">Planner &amp; focus timer</h2>
-
-        <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <span class="text-sm opacity-80">Daily capacity</span>
-          <select
-            class="select select-bordered w-full sm:w-56 min-h-11"
-            aria-label="Daily capacity"
-            [value]="'' + state.settings().dailyCapacityMin"
-            (change)="onCapacityChange($event)"
-          >
-            @for (c of capacityPresets; track c) {
-              <option [value]="c" [selected]="c === state.settings().dailyCapacityMin">
-                {{ formatDur(c) }} per day
-              </option>
-            }
-          </select>
-        </label>
+        <h2 class="text-base font-bold m-0">Focus timer</h2>
 
         <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <span class="text-sm opacity-80">Focus session length</span>
@@ -279,7 +261,6 @@ export class DataPageComponent {
   private readonly router = inject(Router);
 
   readonly themes = KIT_THEMES;
-  readonly capacityPresets = CAPACITY_PRESETS;
   readonly focusPresets = FOCUS_PRESETS;
   readonly breakPresets = BREAK_PRESETS;
   readonly newHabit = signal('');
@@ -297,10 +278,6 @@ export class DataPageComponent {
     const s = reminderSummary(this.state.tasks(), this.state.today());
     return `${s.title} — ${s.body}`;
   });
-
-  formatDur(min: number): string {
-    return formatDuration(min);
-  }
 
   formatShort(iso: string): string {
     return shortDate(iso);
@@ -321,11 +298,6 @@ export class DataPageComponent {
 
   onThemeChange(event: Event): void {
     this.themeSvc.setTheme((event.target as HTMLSelectElement).value);
-  }
-
-  onCapacityChange(event: Event): void {
-    const dailyCapacityMin = Number((event.target as HTMLSelectElement).value);
-    void this.state.updateSettings(prev => ({ ...prev, dailyCapacityMin }));
   }
 
   onFocusChange(event: Event): void {

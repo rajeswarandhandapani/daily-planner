@@ -1,10 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { shortDate } from '../../kit/dates';
-import { addDays, formatDuration, isoDateOfTimestamp, nextMonday } from '../../domain/logic';
+import { addDays, isoDateOfTimestamp, nextMonday } from '../../domain/logic';
 import {
   CATEGORIES,
   type CategoryId,
-  DURATION_PRESETS,
   type Priority,
   type TaskItem,
 } from '../../domain/models';
@@ -19,8 +18,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
     <article
       class="task-card"
       [class.is-done]="task().done"
-      [class.is-top3]="task().top3"
-      [class.is-spotlight]="spotlight()"
       [class.is-conflict]="conflict()"
       [attr.data-task]="task().id"
       [attr.data-cat]="task().category"
@@ -51,17 +48,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
             </button>
 
             <div class="flex items-center gap-1 flex-none">
-              <button
-                type="button"
-                class="btn btn-ghost btn-xs px-1.5"
-                [class.text-warning]="task().top3"
-                [attr.aria-pressed]="'' + task().top3"
-                [attr.aria-label]="(task().top3 ? 'Unpin Top 3: ' : 'Pin Top 3: ') + task().title"
-                (click)="state.toggleTop3(task().id)"
-              >
-                {{ task().top3 ? '★' : '☆' }}
-              </button>
-              @if (!spotlight() && !task().done) {
+              @if (!task().done) {
                 @if (task().date !== null && !task().sourceTaskId) {
                   <button
                     type="button"
@@ -94,15 +81,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
           </div>
 
           <div class="flex flex-wrap items-center gap-1.5 mt-1 text-xs opacity-80">
-            @if (spotlight()) {
-              <span class="badge badge-ghost badge-xs gap-1">
-                <i class="cat-dot" [style.background]="'var(' + categoryMeta().colorVar + ')'"></i>
-                {{ categoryMeta().label }}
-              </span>
-            } @else if (task().top3) {
-              <span class="badge badge-warning badge-xs">Top 3</span>
-            }
-
             @if (task().priority === 'high') {
               <span class="badge badge-error badge-outline badge-xs">High</span>
             }
@@ -124,8 +102,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
             @if (task().startTime; as st) {
               <span class="badge badge-ghost badge-xs font-mono">{{ st }}</span>
             }
-
-            <span class="badge badge-ghost badge-xs">{{ formatDur(task().durationMin) }}</span>
 
             @if (task().done && completedDate(); as doneDate) {
               <span class="badge badge-success badge-outline badge-xs" data-testid="completed-badge">
@@ -157,38 +133,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
           </div>
         </div>
       </div>
-
-      @if (spotlight() && !task().done) {
-        <div class="flex items-center justify-end gap-1.5 pt-2 border-t border-base-300/60">
-          @if (task().date !== null && !task().sourceTaskId) {
-            <button
-              type="button"
-              class="btn btn-ghost btn-xs px-1.5 gap-1"
-              [attr.aria-label]="'Return ' + task().title + ' to bucket'"
-              title="Return to Bucket"
-              (click)="state.returnToBucket(task().id)"
-            >
-              <svg class="w-3 h-3 fill-none stroke-current" viewBox="0 0 16 16" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M5 4L2 7l3 3" />
-                <path d="M2 7h8a4 4 0 0 1 0 8H7" />
-              </svg>
-              Bucket
-            </button>
-          }
-          <button
-            type="button"
-            class="btn btn-outline btn-xs gap-1"
-            [class.btn-primary]="isFocusing()"
-            [attr.aria-label]="'Focus on ' + task().title"
-            (click)="focusTimer.startFocus(task())"
-          >
-            <svg class="w-2.5 h-2.5 fill-current" viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M2.5 1.5L10.5 6L2.5 10.5Z" />
-            </svg>
-            Focus
-          </button>
-        </div>
-      }
 
       @if (editing()) {
         <div class="border-t border-base-300 pt-2.5 flex flex-col gap-2.5" data-testid="task-editor">
@@ -237,20 +181,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
                   [value]="editTime()"
                   (input)="editTime.set(asValue($event))"
                 />
-              </label>
-
-              <label class="flex flex-col gap-1">
-                <span class="text-xs opacity-70">Duration</span>
-                <select
-                  class="select select-bordered select-sm w-auto"
-                  aria-label="Edit duration"
-                  [value]="'' + editDuration()"
-                  (change)="editDuration.set(+asValue($event))"
-                >
-                  @for (m of durationOptions(); track m) {
-                    <option [value]="m" [selected]="m === editDuration()">{{ formatDur(m) }}</option>
-                  }
-                </select>
               </label>
 
               <label class="flex flex-col gap-1">
@@ -393,49 +323,30 @@ import { PlannerStateService } from '../../services/planner-state.service';
 export class TaskCardComponent {
   readonly task = input.required<TaskItem>();
   readonly conflict = input(false);
-  readonly spotlight = input(false);
 
   readonly state = inject(PlannerStateService);
   readonly focusTimer = inject(FocusTimerService);
 
   readonly categories = CATEGORIES;
-  readonly durations = DURATION_PRESETS;
 
   readonly editing = signal(false);
   readonly editTitle = signal('');
   readonly editDate = signal('');
   readonly editTime = signal('');
-  readonly editDuration = signal(30);
   readonly editCategory = signal<CategoryId>('work');
   readonly editPriority = signal<Priority>('normal');
   readonly editMonthly = signal(false);
   readonly editNotes = signal('');
   readonly newSubtask = signal('');
 
-  readonly categoryMeta = computed(
-    () => CATEGORIES.find(c => c.id === this.task().category) ?? CATEGORIES[0],
-  );
   readonly focusedMin = computed(() => this.state.focusMinutesByTask()[this.task().id] ?? 0);
   readonly doneSubtasks = computed(() => this.task().subtasks.filter(s => s.done).length);
   readonly isFocusing = computed(
     () => this.focusTimer.running() && this.focusTimer.activeTaskId() === this.task().id,
   );
   readonly completedDate = computed(() => isoDateOfTimestamp(this.task().completedAt));
-  readonly durationOptions = computed(() => {
-    const cur = this.editDuration();
-    const list: number[] = [...this.durations];
-    if (!list.includes(cur)) {
-      list.push(cur);
-      list.sort((a, b) => a - b);
-    }
-    return list;
-  });
   readonly tomorrowIso = computed(() => addDays(this.state.today(), 1));
   readonly nextMonIso = computed(() => nextMonday(addDays(this.state.today(), 1)));
-
-  formatDur(min: number): string {
-    return formatDuration(min);
-  }
 
   formatShort(iso: string): string {
     return shortDate(iso);
@@ -448,7 +359,6 @@ export class TaskCardComponent {
       this.editTitle.set(t.title);
       this.editDate.set(t.date ?? '');
       this.editTime.set(t.startTime ?? '');
-      this.editDuration.set(t.durationMin);
       this.editCategory.set(t.category);
       this.editPriority.set(t.priority);
       this.editMonthly.set(t.recurrence === 'monthly');
@@ -486,7 +396,6 @@ export class TaskCardComponent {
       title: this.editTitle(),
       date: resolvedDate,
       startTime: resolvedDate ? rawTime : null,
-      durationMin: this.editDuration(),
       category: this.editCategory(),
       priority: this.editPriority(),
       notes: this.editNotes(),

@@ -13,11 +13,10 @@ import { shortDate } from '../../kit/dates';
 import {
   CATEGORIES,
   type CategoryId,
-  DURATION_PRESETS,
   type Priority,
   type TaskItem,
 } from '../../domain/models';
-import { applyMonthPrefix, formatDuration } from '../../domain/logic';
+import { applyMonthPrefix } from '../../domain/logic';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 @Component({
@@ -113,7 +112,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
               <span class="text-xs opacity-65">{{ destinationHint() }}</span>
             </div>
 
-            <!-- Category, Duration & Priority -->
+            <!-- Category, Priority & Recurrence -->
             <div class="flex flex-wrap items-end gap-2 text-xs">
               <label class="flex flex-col gap-1">
                 <span class="opacity-75">Category</span>
@@ -129,20 +128,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 </select>
               </label>
 
-              <label class="flex flex-col gap-1">
-                <span class="opacity-75">Duration</span>
-                <select
-                  class="select select-bordered select-sm min-h-9 w-auto"
-                  aria-label="Task duration"
-                  [value]="'' + durationMin()"
-                  (change)="durationMin.set(+asValue($event))"
-                >
-                  @for (m of durationOptions(); track m) {
-                    <option [value]="m" [selected]="m === durationMin()">{{ formatDur(m) }}</option>
-                  }
-                </select>
-              </label>
-
               <button
                 type="button"
                 class="btn btn-sm btn-outline chip-btn min-h-9"
@@ -151,16 +136,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 (click)="toggleHigh()"
               >
                 ! High
-              </button>
-
-              <button
-                type="button"
-                class="btn btn-sm btn-outline chip-btn min-h-9"
-                aria-label="Pin as Top 3"
-                [attr.aria-pressed]="'' + top3()"
-                (click)="top3.set(!top3())"
-              >
-                ★ Top 3
               </button>
 
               @if (!editingTask()?.sourceTaskId) {
@@ -312,17 +287,14 @@ export class QuickAddComponent {
   private readonly inputRef = viewChild<ElementRef<HTMLInputElement>>('titleInput');
 
   readonly categories = CATEGORIES;
-  readonly durations = DURATION_PRESETS;
 
   readonly open = signal(false);
   readonly editingTaskId = signal<string | null>(null);
   readonly title = signal('');
   readonly taskDate = signal('');
   readonly startTime = signal('');
-  readonly durationMin = signal(30);
   readonly category = signal<CategoryId>('work');
   readonly priority = signal<Priority>('normal');
-  readonly top3 = signal(false);
   readonly monthly = signal(false);
   readonly notes = signal('');
   readonly newSubtask = signal('');
@@ -331,16 +303,6 @@ export class QuickAddComponent {
     const id = this.editingTaskId();
     if (!id) return null;
     return this.state.tasks().find(t => t.id === id) ?? null;
-  });
-
-  readonly durationOptions = computed(() => {
-    const cur = this.durationMin();
-    const list: number[] = [...this.durations];
-    if (!list.includes(cur)) {
-      list.push(cur);
-      list.sort((a, b) => a - b);
-    }
-    return list;
   });
 
   readonly destinationHint = computed(() => {
@@ -373,10 +335,6 @@ export class QuickAddComponent {
     }
   }
 
-  formatDur(min: number): string {
-    return formatDuration(min);
-  }
-
   openModal(): void {
     this.editingTaskId.set(null);
     this.resetFields();
@@ -389,10 +347,8 @@ export class QuickAddComponent {
     this.title.set(task.title);
     this.taskDate.set(task.date ?? '');
     this.startTime.set(task.startTime ?? '');
-    this.durationMin.set(task.durationMin);
     this.category.set(task.category);
     this.priority.set(task.priority);
-    this.top3.set(task.top3);
     this.monthly.set(task.recurrence === 'monthly');
     this.notes.set(task.notes);
     this.newSubtask.set('');
@@ -471,9 +427,7 @@ export class QuickAddComponent {
         title: this.title(),
         date: resolvedDate,
         startTime: resolvedDate ? rawTime : null,
-        durationMin: this.durationMin(),
         priority: this.priority(),
-        top3: this.top3(),
         category: this.category(),
         notes: this.notes(),
         recurrence: editing.sourceTaskId ? 'none' : this.monthly() ? 'monthly' : 'none',
@@ -486,9 +440,7 @@ export class QuickAddComponent {
       title: this.title(),
       date: resolvedDate,
       startTime: rawTime,
-      durationMin: this.durationMin(),
       priority: this.priority(),
-      top3: this.top3(),
       category: this.category(),
       notes: this.notes(),
       recurrence: this.monthly() ? 'monthly' : 'none',
@@ -509,7 +461,6 @@ export class QuickAddComponent {
     this.taskDate.set('');
     this.startTime.set('');
     this.priority.set('normal');
-    this.top3.set(false);
     this.monthly.set(false);
     this.notes.set('');
     this.newSubtask.set('');

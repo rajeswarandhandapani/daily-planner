@@ -61,8 +61,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold m-0">Weekly goals</h2>
           <span class="text-xs opacity-75">
-            {{ weekTotals().done }}/{{ weekTotals().total }} tasks ·
-            {{ formatDur(weekTotals().planned) }} planned
+            {{ weekTotals().done }}/{{ weekTotals().total }} tasks
           </span>
         </div>
 
@@ -154,22 +153,17 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
             >
               {{ col.label }}
             </button>
-            <span
-              class="text-xs flex-none"
-              [class.text-warning]="col.load.overCapacity"
-              [class.font-semibold]="col.load.overCapacity"
-              [class.opacity-70]="!col.load.overCapacity"
-            >
-              {{ formatDur(col.load.plannedMin) }}
-            </span>
+            @if (col.load.totalCount > 0) {
+              <span class="text-xs flex-none opacity-70">
+                {{ col.load.doneCount }}/{{ col.load.totalCount }}
+              </span>
+            }
           </div>
 
           <progress
-            class="progress w-full h-1.5"
-            [class.progress-warning]="col.load.overCapacity"
-            [class.progress-primary]="!col.load.overCapacity"
-            [value]="col.load.plannedMin"
-            [max]="state.settings().dailyCapacityMin"
+            class="progress progress-primary w-full h-1.5"
+            [value]="col.load.doneCount"
+            [max]="col.load.totalCount || 1"
           ></progress>
 
           <div class="flex flex-col gap-1.5 flex-1">
@@ -192,9 +186,6 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
                     (change)="state.toggleDone(t.id)"
                   />
                   <span class="flex-1 break-words font-medium" [class.line-through]="t.done" [class.is-done-text]="t.done">
-                    @if (t.top3) {
-                      <span class="text-warning">★ </span>
-                    }
                     {{ t.title }}
                   </span>
                 </div>
@@ -202,9 +193,8 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
                 <div class="flex items-center justify-between gap-1 opacity-75 text-[11px]">
                   <span class="whitespace-nowrap">
                     @if (t.startTime) {
-                      {{ t.startTime }} ·
+                      {{ t.startTime }}
                     }
-                    {{ formatDur(t.durationMin) }}
                   </span>
                   <div class="flex items-center flex-none">
                     <button

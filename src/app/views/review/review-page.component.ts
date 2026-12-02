@@ -77,21 +77,14 @@ import { PlannerStateService } from '../../services/planner-state.service';
       </div>
     </div>
 
-    <!-- 14-Day SVG Focus vs Planned Chart -->
+    <!-- 14-Day SVG Focus Chart -->
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-base font-bold m-0">14-day focus &amp; load</h2>
+          <h2 class="text-base font-bold m-0">14-day focus</h2>
           <div class="flex flex-wrap items-center gap-3 text-xs opacity-75">
             <span class="inline-flex items-center gap-1">
-              <i class="cat-dot" style="background: var(--dp-planned)"></i> Planned
-            </span>
-            <span class="inline-flex items-center gap-1">
               <i class="cat-dot" style="background: var(--dp-focus)"></i> Focused
-            </span>
-            <span class="inline-flex items-center gap-1">
-              <span class="w-3 border-t-2 border-dashed border-base-content/60 inline-block"></span>
-              Capacity
             </span>
           </div>
         </div>
@@ -100,7 +93,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
           <svg
             [attr.viewBox]="'0 0 ' + chartW + ' ' + chartH"
             role="img"
-            aria-label="14-day focus and planned minutes bar chart"
+            aria-label="14-day focus minutes bar chart"
             (pointermove)="onChartPointer($event)"
           >
             @for (tick of chartTicks(); track tick.y) {
@@ -110,14 +103,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
               </text>
             }
 
-            @if (capacityY(); as cy) {
-              <line class="goal-line" [attr.x1]="padL" [attr.x2]="chartW - padR" [attr.y1]="cy" [attr.y2]="cy" />
-            }
-
             @for (bar of chartBars(); track bar.date) {
-              @if (bar.plannedPath) {
-                <path class="bar-planned" [attr.d]="bar.plannedPath" />
-              }
               @if (bar.focusPath) {
                 <path class="bar-focus" [attr.d]="bar.focusPath" />
               }
@@ -132,7 +118,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
           @if (tip(); as t) {
             <div class="chart-tip" [style.left.px]="t.x" [style.top.px]="t.y">
               <b>{{ t.label }}</b><br />
-              Focused {{ formatDur(t.focusedMin) }} · Planned {{ formatDur(t.plannedMin) }}
+              Focused {{ formatDur(t.focusedMin) }} · {{ t.doneCount }} {{ t.doneCount === 1 ? 'task' : 'tasks' }} done
             </div>
           }
         </div>
@@ -152,7 +138,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                   {{ cat.label }}
                 </span>
                 <span class="opacity-75">
-                  {{ cat.doneTasks }}/{{ cat.totalTasks }} done ({{ cat.completionPct }}%) · {{ formatDur(cat.plannedMin) }}
+                  {{ cat.doneTasks }}/{{ cat.totalTasks }} done ({{ cat.completionPct }}%)
                   @if (cat.focusedMin > 0) {
                     · {{ formatDur(cat.focusedMin) }} focused
                   }
@@ -293,7 +279,7 @@ export class ReviewPageComponent {
   readonly padT = 14;
   readonly padB = 24;
 
-  readonly tip = signal<{ x: number; y: number; label: string; focusedMin: number; plannedMin: number } | null>(null);
+  readonly tip = signal<{ x: number; y: number; label: string; focusedMin: number; doneCount: number } | null>(null);
   readonly wins = signal('');
   readonly slipped = signal('');
   readonly nextFocus = signal('');
@@ -328,10 +314,9 @@ export class ReviewPageComponent {
   });
 
   readonly scale = computed(() => {
-    const cap = this.state.settings().dailyCapacityMin;
-    let peak = Math.max(60, cap);
+    let peak = 120;
     for (const p of this.series()) {
-      peak = Math.max(peak, p.plannedMin, p.focusedMin);
+      peak = Math.max(peak, p.focusedMin);
     }
     return niceHourScale(peak);
   });
@@ -347,14 +332,6 @@ export class ReviewPageComponent {
     return ticks;
   });
 
-  readonly capacityY = computed(() => {
-    const cap = this.state.settings().dailyCapacityMin;
-    const { top } = this.scale();
-    if (cap > top) return null;
-    const plotH = this.chartH - this.padT - this.padB;
-    return this.padT + plotH * (1 - cap / top);
-  });
-
   readonly chartBars = computed(() => {
     const pts = this.series();
     const { top } = this.scale();
@@ -367,14 +344,12 @@ export class ReviewPageComponent {
     return pts.map((p, idx) => {
       const cx = this.padL + slotW * (idx + 0.5);
       const x = cx - barW / 2;
-      const plannedY = base - (p.plannedMin / top) * plotH;
       const focusY = base - (p.focusedMin / top) * plotH;
       return {
         ...p,
         cx,
         label: shortDate(p.date).replace(/\s+/, ' '),
         showLabel: idx === 0 || idx === 6 || idx === pts.length - 1,
-        plannedPath: p.plannedMin > 0 ? barPath(x, base, plannedY, barW, 3) : '',
         focusPath: p.focusedMin > 0 ? barPath(x, base, focusY, barW, 3) : '',
       };
     });
@@ -444,7 +419,7 @@ export class ReviewPageComponent {
       y: 8,
       label: shortDate(pt.date),
       focusedMin: pt.focusedMin,
-      plannedMin: pt.plannedMin,
+      doneCount: pt.doneCount,
     });
   }
 
