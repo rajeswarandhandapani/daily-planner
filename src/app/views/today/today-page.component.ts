@@ -457,10 +457,7 @@ export class TodayPageComponent {
   readonly eyebrow = computed(() => {
     const iso = this.state.selectedDate();
     if (iso !== this.state.today()) return 'Daily command center';
-    const hour = new Date().getHours();
-    const part = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-    const weekday = longDate(iso).split(',')[0] ?? '';
-    return weekday ? `${part} · ${weekday}` : part;
+    return longDate(iso).split(',')[0] || 'Daily command center';
   });
 
   readonly heading = computed(() => {

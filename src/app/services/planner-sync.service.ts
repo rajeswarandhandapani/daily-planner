@@ -38,6 +38,7 @@ export class PlannerSyncService {
       appId: 'daily-planner',
       exportChunks: chunkIds => this.exportChunks(chunkIds),
       mergeChunks: chunks => this.mergeChunks(chunks),
+      clearLocalData: () => this.state.clearLocalOnSignOut(),
     });
   }
 

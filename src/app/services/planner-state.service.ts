@@ -919,7 +919,7 @@ export class PlannerStateService {
     this.toast.show('Backup restored.');
   }
 
-  async eraseAllData(): Promise<void> {
+  async clearLocalOnSignOut(): Promise<void> {
     await this.store.eraseAll();
     this.tasks.set([]);
     this.days.set({});
@@ -928,6 +928,10 @@ export class PlannerStateService {
     this.lastBackup.set(null);
     this.lastReminder.set(null);
     this.dataRevision.update(n => n + 1);
+  }
+
+  async eraseAllData(): Promise<void> {
+    await this.clearLocalOnSignOut();
     this.toast.show('All data erased.');
   }
 }

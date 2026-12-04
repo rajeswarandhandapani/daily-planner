@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { FocusBarComponent } from './components/focus-bar.component';
 import { AppShellComponent, type KitNavItem } from './kit/app-shell.component';
+import { CloudSyncService } from './kit/cloud-sync.service';
 import { PlannerStateService } from './services/planner-state.service';
 
 @Component({
@@ -10,14 +11,22 @@ import { PlannerStateService } from './services/planner-state.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AppShellComponent, RouterOutlet, FocusBarComponent],
   template: `
-    <kit-app-shell brand="Daily Planner" [navItems]="navItems" (click)="onShellClick($event)">
+    <kit-app-shell
+      brand="Daily Planner"
+      [navItems]="navItems"
+      [requireAuth]="true"
+      (click)="onShellClick($event)"
+    >
       <router-outlet />
     </kit-app-shell>
-    <dp-focus-bar />
+    @if (sync.signedIn()) {
+      <dp-focus-bar />
+    }
   `,
 })
 export class App {
   private readonly state = inject(PlannerStateService);
+  readonly sync = inject(CloudSyncService);
 
   readonly navItems: KitNavItem[] = [
     { label: 'Today', path: '/', exact: true },
