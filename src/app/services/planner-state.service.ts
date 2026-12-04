@@ -156,6 +156,26 @@ export class PlannerStateService {
     await this.autoCarryForward(now);
   }
 
+  async reloadFromStore(): Promise<void> {
+    const [tasks, dayList, planList, rawSettings] = await Promise.all([
+      this.store.getAllTasks(),
+      this.store.getAllDays(),
+      this.store.getAllPlans(),
+      this.store.getKv<PlannerSettings>('settings'),
+    ]);
+    this.tasks.set(tasks);
+    const dayMap: Record<string, DayRecord> = {};
+    for (const d of dayList) dayMap[d.date] = d;
+    this.days.set(dayMap);
+
+    const planMap: Record<string, PeriodPlan> = {};
+    for (const p of planList) planMap[p.id] = p;
+    this.plans.set(planMap);
+
+    this.settings.set(cleanSettings(rawSettings));
+    this.dataRevision.update(n => n + 1);
+  }
+
   refreshTodayIfChanged(): void {
     const now = localToday();
     if (now !== this.today()) {

@@ -10,6 +10,7 @@ import { provideServiceWorker } from '@angular/service-worker';
 import { routes } from './app.routes';
 import { ThemeService } from './kit/theme.service';
 import { PlannerStateService } from './services/planner-state.service';
+import { PlannerSyncService } from './services/planner-sync.service';
 import { ReminderService } from './services/reminder.service';
 
 export const appConfig: ApplicationConfig = {
@@ -27,8 +28,10 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(async () => {
       inject(ThemeService);
       const state = inject(PlannerStateService);
+      const sync = inject(PlannerSyncService);
       const reminder = inject(ReminderService);
       await state.init();
+      sync.start();
       reminder.start();
     }),
   ],

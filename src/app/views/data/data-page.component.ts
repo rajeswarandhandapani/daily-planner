@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { CloudSyncCardComponent } from '../../kit/cloud-sync-card.component';
 import { ConfirmDialogService } from '../../kit/confirm-dialog.service';
 import { shortDate } from '../../kit/dates';
 import { downloadFile } from '../../kit/storage-utils';
@@ -31,9 +32,13 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 @Component({
   selector: 'dp-data-page',
   standalone: true,
+  imports: [CloudSyncCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1 class="text-2xl font-bold tracking-tight">Data</h1>
+
+    <!-- Cloud Sync -->
+    <kit-cloud-sync-card />
 
     <!-- Appearance -->
     <section class="card bg-base-100 border border-base-300 shadow-xs">

@@ -37,6 +37,12 @@ import {
 } from '../src/app/domain/logic.ts';
 import { escapeIcsText, foldIcsLine, makeReminderIcs, makeScheduleIcs } from '../src/app/domain/calendar-ics.ts';
 import { CATEGORIES, DEFAULT_SETTINGS } from '../src/app/domain/models.ts';
+import {
+  buildPlannerChunks,
+  emptySyncLedger,
+  mergePlannerChunks,
+  taskChunkId,
+} from '../src/app/domain/sync-merge.ts';
 
 const task = (overrides = {}) => ({
   id: 't1',
@@ -404,6 +410,115 @@ test('monthly recurring tasks prefix month cleanly, clamp end-of-month dates, sp
 
   const roundTrip = parseBackup(makeBackup([dated], [], [], DEFAULT_SETTINGS));
   assert.equal(roundTrip.tasks[0].recurrence, 'monthly');
+});
+
+test('sync-merge.ts: exports immutable chunks including rolled-over tasks, days, plans, and settings', () => {
+  const bucketTask = task({
+    id: 't-bucket',
+    date: null,
+    createdAt: '2026-11-25T20:22:20.860Z',
+    title: 'Car Service',
+  });
+  const rolledOverTask = task({
+    id: 't-rolled',
+    date: '2026-12-03',
+    createdAt: '2026-11-30T13:04:45.643Z',
+    title: 'Portfolio Rebalancing',
+    rolloverCount: 3,
+  });
+  assert.equal(taskChunkId(bucketTask), 'tasks-2026-11');
+  assert.equal(taskChunkId(rolledOverTask), 'tasks-2026-11');
+
+  const ledger = emptySyncLedger();
+  ledger.tasks['t-bucket'] = 1000;
+  ledger.tasks['t-rolled'] = 2000;
+  ledger.days['2026-11-29'] = 3000;
+  ledger.plans['W:2026-11-23'] = 4000;
+  ledger.settingsUpdatedAt = 5000;
+
+  const chunks = buildPlannerChunks({
+    tasks: [bucketTask, rolledOverTask],
+    days: [{ date: '2026-11-29', habits: { h1: true }, note: '', sessions: [] }],
+    plans: [{ id: 'W:2026-11-23', goals: [{ id: 'g1', title: 'Ship sync', done: false }] }],
+    settings: DEFAULT_SETTINGS,
+    ledger,
+  });
+
+  const ids = chunks.map(c => c.chunkId).sort();
+  assert.deepEqual(ids, ['days-2026-11', 'plans', 'settings', 'tasks-2026-11']);
+});
+
+test('sync-merge.ts: merges multi-device task edits, deletion tombstones, and newer settings', () => {
+  const t1Local = task({
+    id: 't1',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    date: '2026-12-03',
+    done: true,
+    completedAt: '2026-12-03T12:00:00.000Z',
+    title: 'Completed on laptop',
+  });
+  const t2Local = task({
+    id: 't2',
+    createdAt: '2026-12-02T10:00:00.000Z',
+    title: 'To be deleted on phone',
+  });
+  const localLedger = emptySyncLedger();
+  localLedger.tasks = { t1: 500, t2: 100 };
+  localLedger.settingsUpdatedAt = 200;
+
+  const t1RemoteOlder = { ...t1Local, done: false, completedAt: null };
+  const t3RemoteNew = task({
+    id: 't3',
+    createdAt: '2026-12-03T09:00:00.000Z',
+    title: 'Added on phone',
+  });
+
+  const merged = mergePlannerChunks(
+    {
+      tasks: [t1Local, t2Local],
+      days: [],
+      plans: [],
+      settings: DEFAULT_SETTINGS,
+      ledger: localLedger,
+    },
+    [
+      {
+        chunkId: 'tasks-2026-12',
+        updatedAt: 900,
+        deleted: false,
+        data: {
+          v: 1,
+          kind: 'tasks',
+          records: {
+            t1: { item: t1RemoteOlder, _updatedAt: 100 },
+            t2: { _deleted: true, _updatedAt: 600 },
+            t3: { item: t3RemoteNew, _updatedAt: 700 },
+          },
+        },
+      },
+      {
+        chunkId: 'settings',
+        updatedAt: 900,
+        deleted: false,
+        data: {
+          v: 1,
+          kind: 'settings',
+          value: { ...DEFAULT_SETTINGS, focusMinutes: 45, dailyCapacityMin: 99999 },
+          _updatedAt: 800,
+        },
+      },
+    ],
+  );
+
+  assert.equal(merged.changed, true);
+  assert.deepEqual(merged.localWinsChunks, ['tasks-2026-12']);
+  assert.equal(merged.tasks.length, 2);
+  assert.equal(merged.tasks.find(t => t.id === 't1')?.done, true);
+  assert.equal(merged.tasks.find(t => t.id === 't2'), undefined);
+  assert.equal(merged.ledger.deletedTasks['t2']?.chunkId, 'tasks-2026-12');
+  assert.equal(merged.tasks.find(t => t.id === 't3')?.title, 'Added on phone');
+  assert.equal(merged.settings.focusMinutes, 45);
+  assert.equal(merged.settings.dailyCapacityMin, 600);
 });
 
 
