@@ -264,8 +264,6 @@ import { TaskCardComponent } from './task-card.component';
                     >
                       + Pull selected ({{ selectedBucketCount() }})
                     </button>
-                  } @else {
-                    <span class="text-xs opacity-65">Pull into {{ pullTargetLabel() }}</span>
                   }
                 </div>
               </div>
@@ -365,30 +363,13 @@ import { TaskCardComponent } from './task-card.component';
                             } @else {
                               <button
                                 type="button"
-                                class="btn btn-primary btn-xs min-h-8"
+                                class="btn btn-primary btn-xs min-h-8 whitespace-nowrap"
                                 [attr.aria-label]="'Pull ' + t.title + ' into plan'"
                                 (click)="pullOne(t.id)"
                               >
-                                + Pull
+                                Pull into {{ pullTargetLabel() }}
                               </button>
                             }
-                            <button
-                              type="button"
-                              class="btn btn-ghost btn-xs min-h-8 px-1.5 text-success"
-                              title="Finish task in Bucket"
-                              [attr.aria-label]="'Finish ' + t.title + ' in bucket'"
-                              (click)="state.toggleDone(t.id)"
-                            >
-                              ✓
-                            </button>
-                            <button
-                              type="button"
-                              class="btn btn-outline btn-xs min-h-8"
-                              [attr.aria-label]="'Edit ' + t.title + ' in bucket'"
-                              (click)="quickAdd.openEdit(t)"
-                            >
-                              Edit
-                            </button>
                           </div>
                         </div>
                       }

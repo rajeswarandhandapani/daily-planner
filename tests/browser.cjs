@@ -241,10 +241,14 @@ async function noOverflow(page, label) {
     .evaluate(el => getComputedStyle(el).textDecorationLine);
   assert.match(strikeCss, /line-through/, 'completed task title is visibly struck out');
   // Parent still exists in bucket and is now eligible to pull again (no longer In plan)
-  await page.getByRole('button', { name: 'Pull Fix kitchen hinge into plan' }).waitFor();
+  const pullHingeBtn = page.getByRole('button', { name: 'Pull Fix kitchen hinge into plan' });
+  await pullHingeBtn.waitFor();
+  assert.equal((await pullHingeBtn.innerText()).trim(), 'Pull into Today');
+  assert.equal(await page.locator('[data-bucket-task] button[aria-label*="Finish "]').count(), 0, 'no Finish tick button in bucket');
+  assert.equal(await page.locator('[data-bucket-task] button[aria-label*="Edit "]').count(), 0, 'no Edit button in bucket');
 
-  // Completing the parent via Bucket Edit modal records it as done on Today (deduplicating the linked copy)
-  await page.getByRole('button', { name: 'Edit Fix kitchen hinge in bucket' }).click();
+  // Completing the parent by clicking its bucket title modal records it as done on Today (deduplicating the linked copy)
+  await page.locator('[data-bucket-category="household"]').getByRole('button', { name: 'Fix kitchen hinge', exact: true }).click();
   await addDialog.waitFor();
   await addDialog.locator('[data-testid="modal-complete-btn"]').click();
   await addDialog.waitFor({ state: 'hidden' });
@@ -253,7 +257,7 @@ async function noOverflow(page, label) {
   assert.equal(await page.locator('[data-category="household"] dp-task-card').count(), 1, 'no duplicate cards on Today');
   await page.locator('[data-category="household"] [data-testid="completed-badge"]', { hasText: 'Done Nov 25' }).waitFor();
 
-  // Editing, marking complete (with Undo), and deleting an unpulled bucket task via the Edit modal
+  // Editing, marking complete (with Undo), and deleting an unpulled bucket task via clicking its title
   await openAddPopup();
   await titleInput.fill('Clean pantry');
   await catSelect.selectOption('household');
@@ -261,14 +265,14 @@ async function noOverflow(page, label) {
   await addDialog.waitFor({ state: 'hidden' });
   await page.locator('[data-bucket-category="household"]').getByText('Clean pantry').waitFor();
 
-  await page.getByRole('button', { name: 'Edit Clean pantry in bucket' }).click();
+  await page.locator('[data-bucket-category="household"]').getByRole('button', { name: 'Clean pantry', exact: true }).click();
   await addDialog.waitFor();
   await addDialog.getByRole('textbox', { name: 'Edit task title' }).fill('Clean pantry shelf');
   await addDialog.locator('[data-testid="modal-save-btn"]').click();
   await addDialog.waitFor({ state: 'hidden' });
   await page.locator('[data-bucket-category="household"]').getByText('Clean pantry shelf').waitFor();
 
-  await page.getByRole('button', { name: 'Edit Clean pantry shelf in bucket' }).click();
+  await page.locator('[data-bucket-category="household"]').getByRole('button', { name: 'Clean pantry shelf', exact: true }).click();
   await addDialog.waitFor();
   await addDialog.locator('[data-testid="modal-complete-btn"]').click();
   await addDialog.waitFor({ state: 'hidden' });
@@ -277,7 +281,7 @@ async function noOverflow(page, label) {
   await page.locator('#toast button', { hasText: 'Undo' }).click();
   await page.locator('[data-bucket-category="household"]').getByText('Clean pantry shelf').waitFor();
 
-  await page.getByRole('button', { name: 'Edit Clean pantry shelf in bucket' }).click();
+  await page.locator('[data-bucket-category="household"]').getByRole('button', { name: 'Clean pantry shelf', exact: true }).click();
   await addDialog.waitFor();
   await addDialog.locator('[data-testid="modal-delete-btn"]').click();
   await addDialog.waitFor({ state: 'hidden' });
