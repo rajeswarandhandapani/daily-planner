@@ -19,10 +19,11 @@ import { PlannerStateService } from '../../services/planner-state.service';
       class="task-card"
       [class.is-done]="task().done"
       [class.is-conflict]="conflict()"
+      [class.is-editing]="editing()"
       [attr.data-task]="task().id"
       [attr.data-cat]="task().category"
     >
-      <div class="flex items-start gap-2.5">
+      <div class="task-card-body flex items-start gap-2.5">
         <button
           type="button"
           class="tick"
@@ -33,8 +34,8 @@ import { PlannerStateService } from '../../services/planner-state.service';
           {{ task().done ? '✓' : '' }}
         </button>
 
-        <div class="flex-1 min-w-0">
-          <div class="flex items-start justify-between gap-2">
+        <div class="task-card-content flex-1 min-w-0">
+          <div class="task-card-head flex items-start justify-between gap-2">
             <button
               type="button"
               class="task-title text-left font-semibold text-sm leading-snug bg-transparent border-0 p-0 cursor-pointer break-words"
@@ -47,7 +48,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
               {{ task().title }}
             </button>
 
-            <div class="flex items-center gap-1 flex-none">
+            <div class="task-card-actions flex items-center gap-1 flex-none">
               @if (!task().done) {
                 @if (task().date !== null && !task().sourceTaskId) {
                   <button
@@ -80,7 +81,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-1.5 mt-1 text-xs opacity-80">
+          <div class="task-card-meta flex flex-wrap items-center gap-1.5 mt-1 text-xs opacity-80">
             @if (task().priority === 'high') {
               <span class="badge badge-error badge-outline badge-xs">High</span>
             }
@@ -131,6 +132,12 @@ import { PlannerStateService } from '../../services/planner-state.service';
               </span>
             }
           </div>
+
+          @if (!editing() && task().notes.trim()) {
+            <p class="task-card-notes hidden m-0 text-xs opacity-75 break-words">
+              {{ task().notes }}
+            </p>
+          }
         </div>
       </div>
 

@@ -40,6 +40,13 @@ body:has(dp-month-page) .app-header-inner {
   max-width: 1080px;
 }
 
+@media (min-width: 960px) {
+  .app-main:has(dp-today-page),
+  body:has(dp-today-page) .app-header-inner {
+    max-width: 1360px;
+  }
+}
+
 /* Daily Command Center layout */
 .today-header {
   display: grid;
@@ -113,6 +120,13 @@ body:has(dp-month-page) .app-header-inner {
   .today-grid {
     grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
     gap: 16px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .today-grid {
+    grid-template-columns: minmax(0, 1.9fr) minmax(300px, 360px);
+    gap: 20px;
   }
 }
 
@@ -245,6 +259,165 @@ dp-habit-strip {
 .task-card.is-spotlight {
   height: 100%;
   justify-content: space-between;
+}
+
+/* Mobile keeps stacked list; desktop (>= 960px) turns Daily plan into a sticky-note pinboard */
+.sticky-board-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (min-width: 960px) {
+  .sticky-board-panel {
+    background-image: radial-gradient(
+      color-mix(in oklab, var(--color-base-content) 8%, transparent) 1px,
+      transparent 1px
+    );
+    background-size: 18px 18px;
+  }
+
+  .sticky-board-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .sticky-board-grid dp-task-card:has(.task-card.is-editing) {
+    grid-column: 1 / -1;
+  }
+
+  .sticky-board-grid .task-card {
+    position: relative;
+    height: 100%;
+    min-height: 158px;
+    padding: 14px 14px 12px;
+    border-radius: 3px 3px 14px 3px;
+    box-shadow:
+      0 3px 10px rgba(0, 0, 0, 0.08),
+      0 1px 2px rgba(0, 0, 0, 0.06);
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  .sticky-board-grid .task-card[data-cat] {
+    background: linear-gradient(
+      165deg,
+      color-mix(in oklab, var(--cat-color) 24%, var(--color-base-100)) 0%,
+      color-mix(in oklab, var(--cat-color) 14%, var(--color-base-100)) 100%
+    );
+    border: 1px solid color-mix(in oklab, var(--cat-color) 34%, var(--color-base-300));
+    border-top: 5px solid var(--cat-color);
+  }
+
+  .sticky-board-grid .task-card:not(.is-editing)::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+    background: linear-gradient(
+      135deg,
+      color-mix(in oklab, var(--cat-color, var(--color-base-content)) 30%, var(--color-base-100)) 50%,
+      var(--color-base-100) 50%
+    );
+    border-top-left-radius: 4px;
+    box-shadow: -1px -1px 2px rgba(0, 0, 0, 0.06);
+  }
+
+  .sticky-board-grid dp-task-card:nth-child(3n + 1) .task-card:not(.is-done):not(.is-editing) {
+    transform: rotate(-0.55deg);
+  }
+
+  .sticky-board-grid dp-task-card:nth-child(3n + 2) .task-card:not(.is-done):not(.is-editing) {
+    transform: rotate(0.45deg);
+  }
+
+  .sticky-board-grid dp-task-card:nth-child(3n) .task-card:not(.is-done):not(.is-editing) {
+    transform: rotate(-0.25deg);
+  }
+
+  .sticky-board-grid .task-card:hover {
+    transform: translateY(-3px) rotate(0deg);
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.13);
+    z-index: 2;
+  }
+
+  .sticky-board-grid .task-card.is-editing {
+    min-height: auto;
+    transform: none;
+    border-radius: 0.75rem;
+  }
+
+  .sticky-board-grid .task-card.is-done {
+    transform: none;
+  }
+
+  .sticky-board-grid .task-card:not(.is-editing) .task-card-body {
+    flex: 1;
+    height: 100%;
+    align-items: stretch;
+  }
+
+  .sticky-board-grid .task-card:not(.is-editing) .task-card-content {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    gap: 6px;
+  }
+
+  .sticky-board-grid .task-card:not(.is-editing) .task-card-head {
+    display: contents;
+  }
+
+  .sticky-board-grid .task-card:not(.is-editing) .task-title {
+    order: 1;
+    font-size: 0.92rem;
+  }
+
+  .sticky-board-grid .task-card:not(.is-editing) .task-card-notes {
+    order: 2;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.35;
+  }
+
+  .sticky-board-grid .task-card:not(.is-editing) .task-card-meta {
+    order: 3;
+    margin-top: 2px;
+  }
+
+  .sticky-board-grid .task-card:not(.is-editing) .task-card-actions {
+    order: 4;
+    margin-top: auto;
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .sticky-board-grid .task-card:not(.is-editing) .task-card-actions:not(:empty) {
+    padding-top: 8px;
+    border-top: 1px dashed color-mix(in oklab, var(--cat-color, var(--color-base-content)) 35%, var(--color-base-300));
+  }
+
+  .sticky-board-grid .task-card:not(.is-editing) .tick {
+    width: 28px;
+    height: 28px;
+    font-size: 0.85rem;
+  }
+
+  [data-bucket-task] {
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+    transition: transform 0.14s ease, box-shadow 0.14s ease;
+  }
+
+  [data-bucket-task]:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.09);
+  }
 }
 
 .tick {

@@ -117,7 +117,7 @@ import { TaskCardComponent } from './task-card.component';
     <div class="today-grid">
       <!-- Primary Left Column: Daily Plan -->
       <div class="today-main">
-        <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="daily-plan-panel">
+        <section class="card bg-base-100 border border-base-300 shadow-xs sticky-board-panel" data-testid="daily-plan-panel">
           <div class="card-body p-3 sm:p-4 gap-3">
             <!-- Daily Plan Header -->
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -178,9 +178,11 @@ import { TaskCardComponent } from './task-card.component';
                       </h3>
                       <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
                     </div>
-                    @for (t of group.tasks; track t.id) {
-                      <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" />
-                    }
+                    <div class="sticky-board-grid">
+                      @for (t of group.tasks; track t.id) {
+                        <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" />
+                      }
+                    </div>
                   </section>
                 }
               </div>
@@ -211,9 +213,11 @@ import { TaskCardComponent } from './task-card.component';
                         </h4>
                         <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
                       </div>
-                      @for (t of group.tasks; track t.id) {
-                        <dp-task-card [task]="t" [conflict]="false" />
-                      }
+                      <div class="sticky-board-grid">
+                        @for (t of group.tasks; track t.id) {
+                          <dp-task-card [task]="t" [conflict]="false" />
+                        }
+                      </div>
                     </section>
                   }
                 </div>
