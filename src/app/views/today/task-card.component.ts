@@ -20,6 +20,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
       [class.is-done]="task().done"
       [class.is-conflict]="conflict()"
       [class.is-editing]="editing()"
+      [class.is-focusing]="isFocusing()"
       [attr.data-task]="task().id"
       [attr.data-cat]="task().category"
     >
@@ -65,18 +66,34 @@ import { PlannerStateService } from '../../services/planner-state.service';
                     Bucket
                   </button>
                 }
-                <button
-                  type="button"
-                  class="btn btn-outline btn-xs gap-1"
-                  [class.btn-primary]="isFocusing()"
-                  [attr.aria-label]="'Focus on ' + task().title"
-                  (click)="focusTimer.startFocus(task())"
-                >
-                  <svg class="w-2.5 h-2.5 fill-current" viewBox="0 0 12 12" aria-hidden="true">
-                    <path d="M2.5 1.5L10.5 6L2.5 10.5Z" />
-                  </svg>
-                  Focus
-                </button>
+                @if (isFocusing()) {
+                  <span
+                    class="badge badge-primary badge-sm font-mono font-bold gap-1"
+                    data-testid="card-focus-countdown"
+                  >
+                    {{ focusTimer.formattedTime() }}
+                  </span>
+                  <button
+                    type="button"
+                    class="btn btn-error btn-outline btn-xs"
+                    [attr.aria-label]="'Stop focus on ' + task().title"
+                    (click)="focusTimer.stop()"
+                  >
+                    Stop
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-xs gap-1"
+                    [attr.aria-label]="'Focus on ' + task().title"
+                    (click)="focusTimer.startFocus(task())"
+                  >
+                    <svg class="w-2.5 h-2.5 fill-current" viewBox="0 0 12 12" aria-hidden="true">
+                      <path d="M2.5 1.5L10.5 6L2.5 10.5Z" />
+                    </svg>
+                    Focus
+                  </button>
+                }
               }
             </div>
           </div>
@@ -120,7 +137,30 @@ import { PlannerStateService } from '../../services/planner-state.service';
               </span>
             }
 
-            @if (focusedMin() > 0) {
+            @if (pomodoroCount() > 0) {
+              <span
+                class="inline-flex flex-wrap items-center gap-1"
+                data-testid="pomodoro-badges"
+                [title]="focusedMin() + 'm focused'"
+              >
+                @for (n of visiblePomodoros(); track n) {
+                  <span
+                    class="badge badge-primary badge-xs font-mono font-bold"
+                    data-testid="pomodoro-pill"
+                  >
+                    P{{ n }}
+                  </span>
+                }
+                @if (extraPomodoros() > 0) {
+                  <span
+                    class="badge badge-primary badge-outline badge-xs font-mono"
+                    data-testid="pomodoro-overflow"
+                  >
+                    +{{ extraPomodoros() }}
+                  </span>
+                }
+              </span>
+            } @else if (focusedMin() > 0) {
               <span class="badge badge-primary badge-outline badge-xs" data-testid="focused-badge">
                 {{ focusedMin() }}m focused
               </span>
@@ -324,6 +364,11 @@ import { PlannerStateService } from '../../services/planner-state.service';
           </div>
         </div>
       }
+      @if (isFocusing()) {
+        <div class="task-card-focus-track" aria-hidden="true">
+          <i class="task-card-focus-fill" [style.width.%]="focusTimer.progressPct()"></i>
+        </div>
+      }
     </article>
   `,
 })
@@ -347,6 +392,11 @@ export class TaskCardComponent {
   readonly newSubtask = signal('');
 
   readonly focusedMin = computed(() => this.state.focusMinutesByTask()[this.task().id] ?? 0);
+  readonly pomodoroCount = computed(() => this.state.pomodorosByTask()[this.task().id] ?? 0);
+  readonly visiblePomodoros = computed(() =>
+    Array.from({ length: Math.min(this.pomodoroCount(), 4) }, (_, i) => i + 1),
+  );
+  readonly extraPomodoros = computed(() => Math.max(0, this.pomodoroCount() - 4));
   readonly doneSubtasks = computed(() => this.task().subtasks.filter(s => s.done).length);
   readonly isFocusing = computed(
     () => this.focusTimer.running() && this.focusTimer.activeTaskId() === this.task().id,

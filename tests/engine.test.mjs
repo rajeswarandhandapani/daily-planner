@@ -18,6 +18,7 @@ import {
   habitHasHistory,
   habitStreak,
   isIsoDate,
+  isPomodoroSession,
   isoDateOfTimestamp,
   makeBackup,
   monthGridDates,
@@ -27,6 +28,7 @@ import {
   overdueTasks,
   parseBackup,
   planningStreak,
+  pomodorosByTask,
   reminderSummary,
   shiftMonth,
   sortTasksByPriority,
@@ -559,6 +561,110 @@ test('sync-merge.ts: exports and merges uiPrefs (theme and todayMode) inside set
   );
   assert.equal(merged.changed, true);
   assert.deepEqual(merged.uiPrefs, { theme: 'dim', todayMode: 'timeline' });
+});
+
+test('isPomodoroSession and pomodorosByTask count completed or >=15m focus sessions and roll up bucket tasks', () => {
+  assert.equal(isPomodoroSession({ kind: 'focus', minutes: 25, completed: true }), true);
+  assert.equal(isPomodoroSession({ kind: 'focus', minutes: 10, completed: true }), true);
+  assert.equal(isPomodoroSession({ kind: 'focus', minutes: 15, completed: false }), true);
+  assert.equal(isPomodoroSession({ kind: 'focus', minutes: 14, completed: false }), false);
+  assert.equal(isPomodoroSession({ kind: 'focus', minutes: 25 }), true);
+  assert.equal(isPomodoroSession({ kind: 'break', minutes: 25, completed: true }), false);
+
+  const days = {
+    '2026-11-25': {
+      date: '2026-11-25',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 's1', taskId: 'child', kind: 'focus', minutes: 25, endedAt: '2026-11-25T09:30:00Z', completed: true },
+        { id: 's2', taskId: 'child', kind: 'focus', minutes: 15, endedAt: '2026-11-25T10:00:00Z', completed: false },
+        { id: 's3', taskId: 'child', kind: 'focus', minutes: 14, endedAt: '2026-11-25T10:30:00Z', completed: false },
+        { id: 's4', taskId: 'child', kind: 'focus', minutes: 10, endedAt: '2026-11-25T11:00:00Z', completed: true },
+        { id: 's5', taskId: 'child', kind: 'break', minutes: 25, endedAt: '2026-11-25T11:30:00Z', completed: true },
+        { id: 's6', taskId: 'other', kind: 'focus', minutes: 7, endedAt: '2026-11-25T12:00:00Z', completed: false },
+      ],
+    },
+  };
+  const linkedTasks = [
+    task({ id: 'parent', date: null }),
+    task({ id: 'child', date: '2026-11-25', sourceTaskId: 'parent' }),
+    task({ id: 'other', date: '2026-11-25' }),
+  ];
+
+  assert.deepEqual(pomodorosByTask(days, linkedTasks), {
+    child: 3,
+    parent: 3,
+  });
+
+  // cleanDay via parseBackup preserves completed boolean when present
+  const parsed = parseBackup(
+    JSON.stringify({
+      app: 'daily-planner',
+      version: 1,
+      exportedAt: '2026-11-25T12:00:00Z',
+      tasks: [],
+      days: Object.values(days),
+      plans: [],
+      settings: DEFAULT_SETTINGS,
+    }),
+  );
+  assert.equal(parsed.days[0].sessions[0].completed, true);
+  assert.equal(parsed.days[0].sessions[1].completed, false);
+});
+
+test('sync-merge.ts: unions DayRecord.sessions across devices without dropping sessions', () => {
+  const localLedger = emptySyncLedger();
+  localLedger.days['2026-12-04'] = 1000;
+
+  const localDay = {
+    date: '2026-12-04',
+    habits: {},
+    note: '',
+    sessions: [
+      { id: 'fs-laptop', taskId: 't1', kind: 'focus', minutes: 25, endedAt: '2026-12-04T09:30:00.000Z', completed: true },
+    ],
+  };
+  const remoteDay = {
+    date: '2026-12-04',
+    habits: {},
+    note: '',
+    sessions: [
+      { id: 'fs-phone', taskId: 't1', kind: 'focus', minutes: 25, endedAt: '2026-12-04T10:30:00.000Z', completed: true },
+    ],
+  };
+
+  const merged = mergePlannerChunks(
+    {
+      tasks: [],
+      days: [localDay],
+      plans: [],
+      settings: DEFAULT_SETTINGS,
+      ledger: localLedger,
+    },
+    [
+      {
+        chunkId: 'days-2026-12',
+        updatedAt: 2000,
+        deleted: false,
+        data: {
+          v: 1,
+          kind: 'days',
+          records: {
+            '2026-12-04': { item: remoteDay, _updatedAt: 2000 },
+          },
+        },
+      },
+    ],
+  );
+
+  assert.equal(merged.changed, true);
+  assert.deepEqual(merged.localWinsChunks, ['days-2026-12']);
+  assert.equal(merged.days.length, 1);
+  assert.deepEqual(
+    merged.days[0].sessions.map(s => s.id),
+    ['fs-laptop', 'fs-phone'],
+  );
 });
 
 

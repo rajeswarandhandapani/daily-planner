@@ -221,6 +221,7 @@ dp-habit-strip {
 
 /* Task cards & tick checkbox */
 .task-card {
+  position: relative;
   background: var(--color-base-100);
   border: 1px solid var(--color-base-300);
   border-radius: 0.75rem;
@@ -228,6 +229,30 @@ dp-habit-strip {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.task-card.is-focusing {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 35%, transparent);
+}
+
+.task-card-focus-track {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--color-primary) 20%, transparent);
+  pointer-events: none;
+}
+
+.task-card-focus-fill {
+  display: block;
+  height: 100%;
+  background: var(--color-primary);
+  transition: width 0.25s linear;
 }
 
 .task-card[data-cat],
@@ -353,6 +378,18 @@ dp-habit-strip {
 
   .sticky-board-grid .task-card.is-done {
     transform: none;
+  }
+
+  .sticky-board-grid .task-card.is-focusing {
+    transform: none;
+    border-color: var(--color-primary);
+    box-shadow:
+      0 0 0 2px color-mix(in oklab, var(--color-primary) 40%, transparent),
+      0 8px 20px rgba(0, 0, 0, 0.14);
+  }
+
+  .sticky-board-grid .task-card:not(.is-editing) .task-card-focus-track {
+    right: 18px;
   }
 
   .sticky-board-grid .task-card:not(.is-editing) .task-card-body {
@@ -603,6 +640,11 @@ dp-habit-strip {
 /* Add Task popup modal layer (below #toast z-40) */
 .add-task-modal {
   z-index: 32;
+}
+
+/* Pomodoro completion modal layer (above #focus z-35, below #toast z-40) */
+.pomodoro-modal {
+  z-index: 38;
 }
 
 /* Floating focus timer bar (#focus) */

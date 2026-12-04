@@ -7,6 +7,7 @@ const { DIST_ROOT, start } = require('../scripts/serve-dist.cjs');
 
 const PORT = Number(process.env.PORT) || 4184;
 const URL = `http://127.0.0.1:${PORT}/`;
+const SYNC_URL = 'https://sync.rajeswarandhandapani.com';
 const OUT = path.join(__dirname, '..', 'test-output');
 const WEDNESDAY = new Date('2026-11-25T09:00:00');
 
@@ -39,14 +40,121 @@ async function noOverflow(page, label) {
     }
   });
   context.on('request', r => {
-    if (!r.url().startsWith(URL) && !r.url().startsWith('blob:') && !r.url().startsWith('data:')) {
+    if (
+      !r.url().startsWith(URL) &&
+      !r.url().startsWith(SYNC_URL) &&
+      !r.url().startsWith('blob:') &&
+      !r.url().startsWith('data:')
+    ) {
       external.push(r.url());
     }
   });
-  await page.clock.install({ time: WEDNESDAY });
 
-  // 1. Load Today
+  const mockChunks = new Map();
+  const putLog = [];
+  let serverSeq = 1000;
+
+  await context.route(`${SYNC_URL}/**`, async route => {
+    const req = route.request();
+    const url = req.url();
+    const method = req.method();
+
+    if (url.endsWith('/auth/login') && method === 'POST') {
+      const loginPayload = req.postDataJSON();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          token: 'mock-jwt',
+          userId: loginPayload.userId,
+          expiresAt: Math.max(Date.now(), WEDNESDAY.getTime()) + 90 * 86400_000,
+        }),
+      });
+    }
+
+    if (url.includes('/sync/daily-planner/chunks') && method === 'GET') {
+      const parsed = new globalThis.URL(url);
+      const since = Number(parsed.searchParams.get('since') || '0');
+      const rows = [];
+      for (const c of mockChunks.values()) {
+        if (c.updatedAt > since) rows.push(c);
+      }
+      rows.sort((a, b) => a.updatedAt - b.updatedAt);
+      const cursor = rows.length ? rows[rows.length - 1].updatedAt : since;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          appId: 'daily-planner',
+          serverTime: ++serverSeq,
+          cursor,
+          chunks: rows,
+        }),
+      });
+    }
+
+    if (url.endsWith('/sync/daily-planner/chunks') && method === 'PUT') {
+      const body = req.postDataJSON();
+      const seq = ++serverSeq;
+      for (const item of body.chunks) {
+        mockChunks.set(item.chunkId, {
+          chunkId: item.chunkId,
+          payload: item.payload,
+          encrypted: Boolean(item.encrypted),
+          updatedAt: seq,
+          deleted: Boolean(item.deleted),
+        });
+      }
+      putLog.push({
+        chunkIds: body.chunks.map(c => c.chunkId),
+        payloads: body.chunks.map(c => c.payload),
+      });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          appId: 'daily-planner',
+          serverTime: seq,
+          saved: body.chunks.length,
+        }),
+      });
+    }
+
+    if (url.endsWith('/sync/daily-planner') && method === 'DELETE') {
+      mockChunks.clear();
+      return route.fulfill({ status: 200, body: '{"appId":"daily-planner","deleted":true}' });
+    }
+
+    return route.fulfill({ status: 404, body: '{"error":"Not found"}' });
+  });
+
+  await page.clock.install({ time: WEDNESDAY });
+  await page.addInitScript(() => {
+    window.__notifications = [];
+    class MockNotification {
+      static permission = 'granted';
+      static async requestPermission() {
+        return 'granted';
+      }
+      constructor(title, options) {
+        window.__notifications.push({ title, body: options?.body ?? '' });
+      }
+      close() {}
+    }
+    window.Notification = MockNotification;
+    if (typeof ServiceWorkerRegistration !== 'undefined') {
+      ServiceWorkerRegistration.prototype.showNotification = async function (title, options) {
+        window.__notifications.push({ title, body: options?.body ?? '' });
+      };
+    }
+  });
+
+  // 1. Sign in and load Today
   await page.goto(URL);
+  await page.locator('[data-testid="auth-gate"]').waitFor();
+  await page.getByLabel('User ID').fill('alex');
+  await page.getByLabel('Password').fill('test-pass');
+  await page.locator('kit-cloud-sync-card button[type="submit"]').click();
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
   await noOverflow(page, 'Today empty (390px)');
 
@@ -64,10 +172,8 @@ async function noOverflow(page, label) {
   const titleInput = addDialog.getByRole('textbox', { name: 'New task title' });
   const dateInput = addDialog.getByLabel('Task date');
   const timeInput = addDialog.getByLabel('Task start time');
-  const durSelect = addDialog.getByRole('combobox', { name: 'Task duration' });
   const catSelect = addDialog.getByRole('combobox', { name: 'Task category' });
   const highBtn = addDialog.getByRole('button', { name: 'Mark as High priority' });
-  const top3Btn = addDialog.getByRole('button', { name: 'Pin as Top 3' });
   const addAnotherBtn = addDialog.locator('[data-testid="add-another-btn"]');
   const addBtn = addDialog.locator('button[type="submit"]');
 
@@ -177,43 +283,34 @@ async function noOverflow(page, label) {
   await addDialog.waitFor({ state: 'hidden' });
   await page.locator('[data-bucket-category="household"]').waitFor({ state: 'hidden' });
 
-  // Task 3: Children dated task (Today + Top 3 -> spotlighted in Top 3 panel)
+  // Task 3: Children dated task (Today)
   await openAddPopup();
   await titleInput.fill('Pack school snacks');
   await catSelect.selectOption('children');
   await addDialog.getByRole('button', { name: 'Set date to selected day' }).click();
   await page.waitForFunction(() => document.querySelector('input[aria-label="Task date"]')?.value === '2026-11-25');
-  await top3Btn.click();
   await addAnotherBtn.click();
-  await page.locator('[data-testid="top3-spotlight"] [data-cat="children"]').getByText('Pack school snacks').waitFor();
+  await page.locator('[data-category="children"]').getByText('Pack school snacks').waitFor();
 
-  // Task 4: Work timed Top 3 + High (09:00 60m -> auto-tags selected date, appears in Top 3 spotlight only once)
+  // Task 4: Work timed + High (09:00 -> auto-tags selected date)
   await titleInput.fill('Ship Q4; budget, plan');
   await catSelect.selectOption('work');
   await timeInput.fill('09:00');
-  await durSelect.selectOption('60');
   await highBtn.click();
-  await top3Btn.click();
   await addAnotherBtn.click();
-  await page.locator('[data-testid="top3-spotlight"] [data-cat="work"]').getByText('Ship Q4; budget, plan').waitFor();
+  await page.locator('[data-category="work"]').getByText('Ship Q4; budget, plan').waitFor();
   assert.equal(await page.locator('dp-task-card', { hasText: 'Ship Q4; budget, plan' }).count(), 1);
 
-  // Task 5: Work overlapping timed Top 3 (09:30 30m)
+  // Task 5: Work overlapping timed task (09:15 overlaps default 30m block at 09:00)
   await titleInput.fill('Design sync');
   await catSelect.selectOption('work');
-  await timeInput.fill('09:30');
-  await durSelect.selectOption('30');
-  await top3Btn.click();
+  await timeInput.fill('09:15');
   await addAnotherBtn.click();
   await page.locator('[data-testid="conflict-badge"]').first().waitFor();
 
-  // Task 6: 4th Top 3 dated task refused with toast (popup stays open so user can adjust)
+  // Task 6: Dated task edited & moved later
   await titleInput.fill('Fourth priority');
   await addDialog.getByRole('button', { name: 'Set date to selected day' }).click();
-  await top3Btn.click();
-  await addBtn.click();
-  await page.locator('#toast', { hasText: 'already have 3 Top 3' }).waitFor();
-  await top3Btn.click();
   await addBtn.click();
   await addDialog.waitFor({ state: 'hidden' });
   await page.getByText('Fourth priority').waitFor();
@@ -237,6 +334,7 @@ async function noOverflow(page, label) {
   await page.locator('#focus').waitFor({ state: 'hidden' });
   await page.locator('[data-category="family"] [data-testid="focused-badge"]', { hasText: '7m focused' }).waitFor();
   await page.locator('[data-bucket-category="family"] [data-testid="bucket-focused-badge"]', { hasText: '7m focused' }).waitFor();
+  assert.equal(await page.locator('[data-category="family"] [data-testid="pomodoro-pill"]').count(), 0, '7m focus does not earn P1');
 
   // Return standalone task "Fix garage door" to bucket & verify it leaves Tomorrow
   await page.getByRole('button', { name: 'Return Fix garage door to bucket' }).click();
@@ -254,15 +352,56 @@ async function noOverflow(page, label) {
   await page.getByRole('button', { name: 'By Category' }).click();
   await page.locator('[data-testid="timeline-view"]').waitFor({ state: 'hidden' });
 
-  // 5. Focus timer completion + break toast
+  // 5. Pomodoro 25m completion: inline countdown, tab title, OS notification, P1/P2 badges & >=15m partial stop
+  const designCard = page.locator('dp-task-card', { hasText: 'Design sync' });
   await page.getByRole('button', { name: 'Focus on Design sync' }).click();
   await page.locator('#focus').waitFor({ state: 'visible' });
+  await designCard.locator('[data-testid="card-focus-countdown"]').waitFor({ state: 'visible' });
+  assert.match(await page.title(), /\d+:\d{2} · Design sync/, 'Tab title shows live countdown');
   assert.equal(await page.locator('#timer-bar').isVisible(), false, 'kit timer bar must stay hidden');
+
+  putLog.length = 0;
   await page.clock.fastForward(25 * 60 * 1000 + 1000);
   await page.locator('#focus').waitFor({ state: 'hidden' });
-  await page.locator('#toast', { hasText: '25m focused' }).waitFor();
-  assert.ok(await page.locator('#toast button', { hasText: 'Start 5m break' }).isVisible());
-  await page.locator('[data-testid="focused-badge"]', { hasText: '25m focused' }).waitFor();
+  const completeDialog = page.locator('[data-testid="pomodoro-complete-dialog"]');
+  await completeDialog.waitFor({ state: 'visible' });
+  await completeDialog.getByRole('heading', { name: 'Pomodoro P1 complete!' }).waitFor();
+  await designCard.locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
+  await page.waitForFunction(
+    () => window.__notifications.some(n => n.title === 'Pomodoro P1 complete!'),
+    { timeout: 4000 },
+  );
+
+  const syncDeadline = Date.now() + 4000;
+  while (Date.now() < syncDeadline && !putLog.some(p => p.chunkIds.includes('days-2026-11'))) {
+    await new Promise(r => setTimeout(r, 50));
+  }
+  const dayPut = putLog.find(p => p.chunkIds.includes('days-2026-11'));
+  assert.ok(dayPut, 'days-2026-11 pushed immediately on Pomodoro completion');
+  assert.ok(
+    dayPut.payloads.some(pl => pl.includes('"completed":true')),
+    'Synced day payload marks completed Pomodoro session',
+  );
+
+  await completeDialog.getByRole('button', { name: 'Start P2' }).click();
+  await completeDialog.waitFor({ state: 'hidden' });
+  await page.locator('#focus').waitFor({ state: 'visible' });
+  await page.clock.fastForward(25 * 60 * 1000 + 1000);
+  await completeDialog.waitFor({ state: 'visible' });
+  await completeDialog.getByRole('heading', { name: 'Pomodoro P2 complete!' }).waitFor();
+  await completeDialog.getByRole('button', { name: 'Dismiss' }).click();
+  await completeDialog.waitFor({ state: 'hidden' });
+  await designCard.locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
+  await designCard.locator('[data-testid="pomodoro-pill"]', { hasText: 'P2' }).waitFor();
+
+  // Stopping after >= 15m elapsed (16m) also earns a P badge on Book family flight & rolls up to Bucket
+  await page.locator('[data-category="family"]').getByRole('button', { name: 'Focus on Book family flight' }).click();
+  await page.locator('#focus').waitFor({ state: 'visible' });
+  await page.clock.fastForward(16 * 60 * 1000 + 5000);
+  await page.locator('#focus button', { hasText: 'Stop' }).click();
+  await page.locator('#focus').waitFor({ state: 'hidden' });
+  await page.locator('[data-category="family"] [data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
+  await page.locator('[data-bucket-category="family"] [data-testid="bucket-pomodoro-pill"]', { hasText: 'P1' }).waitFor();
 
   // 6. Automatic daily carry-forward: create pending task on Yesterday, reload, assert auto-carried to Today with ↻ 1
   await page.getByRole('button', { name: 'Previous day' }).click();
@@ -302,7 +441,8 @@ async function noOverflow(page, label) {
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
   assert.equal(await page.getByRole('textbox', { name: 'Note for this day' }).inputValue(), '<img src=x onerror="window.__xss=1">');
   assert.equal(await page.evaluate(() => window.__xss), undefined);
-  await page.locator('[data-testid="focused-badge"]', { hasText: '25m focused' }).waitFor();
+  await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
+  await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P2' }).waitFor();
 
   // 8. Week view: Unfinished bucket tray, add goal, move task with arrow button, check overflow
   await nav(page, 'Week');
@@ -369,7 +509,7 @@ async function noOverflow(page, label) {
   await schedDl.saveAs(schedPath);
   const schedText = fs.readFileSync(schedPath, 'utf8');
   assert.match(schedText, /DTSTART:20261125T090000/);
-  assert.match(schedText, /SUMMARY:★ Ship Q4\\; budget\\, plan/);
+  assert.match(schedText, /SUMMARY:Ship Q4\\; budget\\, plan/);
 
   const [bakDl] = await Promise.all([
     page.waitForEvent('download'),
@@ -405,7 +545,9 @@ async function noOverflow(page, label) {
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await nav(page, 'Today');
-  await page.locator('[data-testid="top3-spotlight"]').waitFor();
+  await page.locator('.sticky-board-grid').first().waitFor();
+  await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
+  await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P2' }).waitFor();
   await page.locator('[data-testid="today-week-goals"]').getByText('Finish Q4 launch').waitFor();
   await noOverflow(page, 'Today Desktop (1280px)');
   await page.screenshot({ path: path.join(OUT, 'today-desktop.png'), fullPage: true });

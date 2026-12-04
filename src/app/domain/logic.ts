@@ -36,6 +36,7 @@ import {
   MAX_TITLE_LEN,
   MAX_TOP3,
   MIN_DURATION_MIN,
+  MIN_POMODORO_MINUTES,
   type PeriodPlan,
   type PlannerSettings,
   type Priority,
@@ -367,6 +368,45 @@ export function focusByTask(
     }
   }
   return totals;
+}
+
+/**
+ * Returns true if a session counts as a completed Pomodoro (`P1`, `P2`, ...):
+ * any focus session finished naturally (`completed === true`) or stopped after >= 15 minutes.
+ */
+export function isPomodoroSession(
+  session: Pick<FocusSession, 'kind' | 'minutes' | 'completed'>,
+): boolean {
+  return (
+    session.kind === 'focus' &&
+    (session.completed === true || session.minutes >= MIN_POMODORO_MINUTES)
+  );
+}
+
+/**
+ * Counts completed Pomodoros per task from DayRecord focus sessions.
+ * Rolls up Pomodoros from linked daily tasks (`sourceTaskId`) onto their parent bucket task ID.
+ */
+export function pomodorosByTask(
+  days: Record<string, DayRecord>,
+  tasks: readonly TaskItem[] = [],
+): Record<string, number> {
+  const sourceByTask = new Map<string, string>();
+  for (const t of tasks) {
+    if (t.sourceTaskId) sourceByTask.set(t.id, t.sourceTaskId);
+  }
+  const counts: Record<string, number> = {};
+  for (const day of Object.values(days)) {
+    for (const s of day.sessions ?? []) {
+      if (!s.taskId || !isPomodoroSession(s)) continue;
+      counts[s.taskId] = (counts[s.taskId] ?? 0) + 1;
+      const parentId = sourceByTask.get(s.taskId);
+      if (parentId) {
+        counts[parentId] = (counts[parentId] ?? 0) + 1;
+      }
+    }
+  }
+  return counts;
 }
 
 export function dayFocusMinutes(day: DayRecord | undefined): number {
@@ -926,7 +966,12 @@ function cleanDayRecord(raw: unknown): DayRecord | null {
       const kind = s['kind'] === 'break' ? 'break' : 'focus';
       const taskId = typeof s['taskId'] === 'string' && s['taskId'].trim() ? s['taskId'].trim().slice(0, 64) : null;
       const endedAt = typeof s['endedAt'] === 'string' && s['endedAt'] ? s['endedAt'].slice(0, 40) : `${d['date']}T12:00:00.000Z`;
-      sessions.push({ id: sid, taskId, kind, minutes, endedAt });
+      const completed = typeof s['completed'] === 'boolean' ? s['completed'] : undefined;
+      sessions.push(
+        completed !== undefined
+          ? { id: sid, taskId, kind, minutes, endedAt, completed }
+          : { id: sid, taskId, kind, minutes, endedAt },
+      );
     }
   }
 

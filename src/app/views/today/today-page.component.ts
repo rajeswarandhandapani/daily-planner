@@ -325,7 +325,30 @@ import { TaskCardComponent } from './task-card.component';
                                     {{ state.selectedDate() === state.today() ? 'Done today ✓' : 'Done ✓' }}
                                   </span>
                                 }
-                                @if (focusedOf(t.id) > 0) {
+                                @if (pomodorosOf(t.id) > 0) {
+                                  <span
+                                    class="inline-flex flex-wrap items-center gap-1"
+                                    data-testid="bucket-pomodoro-badges"
+                                    [title]="focusedOf(t.id) + 'm focused'"
+                                  >
+                                    @for (n of visiblePomodorosOf(t.id); track n) {
+                                      <span
+                                        class="badge badge-primary badge-xs font-mono font-bold"
+                                        data-testid="bucket-pomodoro-pill"
+                                      >
+                                        P{{ n }}
+                                      </span>
+                                    }
+                                    @if (extraPomodorosOf(t.id) > 0) {
+                                      <span
+                                        class="badge badge-primary badge-outline badge-xs font-mono"
+                                        data-testid="bucket-pomodoro-overflow"
+                                      >
+                                        +{{ extraPomodorosOf(t.id) }}
+                                      </span>
+                                    }
+                                  </span>
+                                } @else if (focusedOf(t.id) > 0) {
                                   <span class="badge badge-primary badge-outline badge-xs" data-testid="bucket-focused-badge">
                                     {{ focusedOf(t.id) }}m focused
                                   </span>
@@ -617,6 +640,18 @@ export class TodayPageComponent {
 
   focusedOf(taskId: string): number {
     return this.state.focusMinutesByTask()[taskId] ?? 0;
+  }
+
+  pomodorosOf(taskId: string): number {
+    return this.state.pomodorosByTask()[taskId] ?? 0;
+  }
+
+  visiblePomodorosOf(taskId: string): number[] {
+    return Array.from({ length: Math.min(this.pomodorosOf(taskId), 4) }, (_, i) => i + 1);
+  }
+
+  extraPomodorosOf(taskId: string): number {
+    return Math.max(0, this.pomodorosOf(taskId) - 4);
   }
 
   daysWorkedOf(taskId: string): number {

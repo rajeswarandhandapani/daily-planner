@@ -15,6 +15,7 @@ import {
   nextMonthlyTask,
   overdueTasks,
   parseBackup,
+  pomodorosByTask,
   rolloverTo,
   stripMonthPrefix,
   tasksForDayView,
@@ -99,6 +100,7 @@ export class PlannerStateService {
   readonly bucketStats = computed(() => bucketProgress(this.tasks()));
   readonly overdue = computed(() => overdueTasks(this.tasks(), this.today()));
   readonly focusMinutesByTask = computed(() => focusByTask(this.days(), this.tasks()));
+  readonly pomodorosByTask = computed(() => pomodorosByTask(this.days(), this.tasks()));
   readonly activeHabits = computed(() => this.settings().habits.filter(h => !h.archived));
   readonly pendingTodayCount = computed(
     () => tasksForDayView(this.tasks(), this.today()).filter(t => !t.done).length,
@@ -157,7 +159,7 @@ export class PlannerStateService {
     await this.autoCarryForward(now);
   }
 
-  async reloadFromStore(): Promise<void> {
+  async reloadFromStore(opts?: { resetEphemeral?: boolean }): Promise<void> {
     const [tasks, dayList, planList, rawSettings] = await Promise.all([
       this.store.getAllTasks(),
       this.store.getAllDays(),
@@ -174,7 +176,9 @@ export class PlannerStateService {
     this.plans.set(planMap);
 
     this.settings.set(cleanSettings(rawSettings));
-    this.dataRevision.update(n => n + 1);
+    if (opts?.resetEphemeral !== false) {
+      this.dataRevision.update(n => n + 1);
+    }
   }
 
   refreshTodayIfChanged(): void {
@@ -758,6 +762,7 @@ export class PlannerStateService {
     taskId: string | null,
     kind: 'focus' | 'break',
     minutes: number,
+    completed?: boolean,
   ): Promise<void> {
     const mins = Math.max(1, Math.min(480, Math.round(minutes)));
     const day = this.getOrCreateDay(date);
@@ -767,6 +772,7 @@ export class PlannerStateService {
       kind,
       minutes: mins,
       endedAt: new Date().toISOString(),
+      ...(typeof completed === 'boolean' ? { completed } : {}),
     };
     day.sessions.push(session);
     await this.saveDay(day);

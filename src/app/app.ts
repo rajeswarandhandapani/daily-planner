@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { FocusBarComponent } from './components/focus-bar.component';
+import { FocusCompleteModalComponent } from './components/focus-complete-modal.component';
 import { AppShellComponent, type KitNavItem } from './kit/app-shell.component';
 import { CloudSyncService } from './kit/cloud-sync.service';
 import { PlannerStateService } from './services/planner-state.service';
@@ -9,7 +10,7 @@ import { PlannerStateService } from './services/planner-state.service';
   selector: 'app-root',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AppShellComponent, RouterOutlet, FocusBarComponent],
+  imports: [AppShellComponent, RouterOutlet, FocusBarComponent, FocusCompleteModalComponent],
   template: `
     <kit-app-shell
       brand="Daily Planner"
@@ -21,6 +22,7 @@ import { PlannerStateService } from './services/planner-state.service';
     </kit-app-shell>
     @if (sync.signedIn()) {
       <dp-focus-bar />
+      <dp-focus-complete-modal />
     }
   `,
 })

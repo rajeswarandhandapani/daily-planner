@@ -1,10 +1,19 @@
 // App-specific Pomodoro focus timer service with Wake Lock, WebAudio chime,
-// single-path session logging (both completion and partial stop), and break offers.
+// OS notifications, completion dialog state, single-path session logging, and immediate cloud sync.
 
 import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
+import { CloudSyncService } from '../kit/cloud-sync.service';
 import { ToastService } from '../kit/toast.service';
-import type { TaskItem } from '../domain/models';
+import { MIN_POMODORO_MINUTES, type TaskItem } from '../domain/models';
 import { PlannerStateService } from './planner-state.service';
+
+export interface FocusCompletionAlert {
+  taskId: string | null;
+  taskTitle: string;
+  pomodoroNumber: number;
+  minutes: number;
+  breakMinutes: number;
+}
 
 const formatStamp = (sec: number): string =>
   `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -14,6 +23,10 @@ export class FocusTimerService {
   private readonly destroyRef = inject(DestroyRef);
   private readonly state = inject(PlannerStateService);
   private readonly toast = inject(ToastService);
+  private readonly cloudSync = inject(CloudSyncService);
+
+  private readonly baseTitle =
+    typeof document !== 'undefined' && document.title ? document.title : 'Daily Planner';
 
   readonly running = signal(false);
   readonly kind = signal<'focus' | 'break'>('focus');
@@ -22,6 +35,7 @@ export class FocusTimerService {
   readonly remainingSec = signal(0);
   readonly progressPct = signal(100);
   readonly formattedTime = computed(() => formatStamp(this.remainingSec()));
+  readonly completionAlert = signal<FocusCompletionAlert | null>(null);
 
   private sessionDate = '';
   private startedAt = 0;
@@ -41,6 +55,16 @@ export class FocusTimerService {
       }
     });
 
+    effect(() => {
+      if (typeof document === 'undefined') return;
+      if (this.running()) {
+        const prefix = this.kind() === 'break' ? 'Break' : this.label();
+        document.title = `${this.formattedTime()} · ${prefix} — ${this.baseTitle}`;
+      } else {
+        document.title = this.baseTitle;
+      }
+    });
+
     if (typeof document !== 'undefined') {
       const onVis = () => {
         if (!document.hidden && this.running()) {
@@ -51,6 +75,7 @@ export class FocusTimerService {
       document.addEventListener('visibilitychange', onVis);
       this.destroyRef.onDestroy(() => {
         document.removeEventListener('visibilitychange', onVis);
+        document.title = this.baseTitle;
         this.clearTicker();
         void this.keepAwake(false);
       });
@@ -58,6 +83,12 @@ export class FocusTimerService {
   }
 
   startFocus(task: TaskItem): void {
+    this.completionAlert.set(null);
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try {
+        void Notification.requestPermission().catch(() => {});
+      } catch {}
+    }
     if (this.running()) this.finish('stopped');
     const minutes = this.state.settings().focusMinutes;
     this.startCountdown({
@@ -70,6 +101,7 @@ export class FocusTimerService {
   }
 
   startBreak(minutes: number): void {
+    this.completionAlert.set(null);
     if (this.running()) this.finish('stopped');
     this.startCountdown({
       kind: 'break',
@@ -78,6 +110,35 @@ export class FocusTimerService {
       date: this.state.today(),
       label: `${minutes}-min break`,
     });
+  }
+
+  dismissCompletionAlert(): void {
+    this.completionAlert.set(null);
+  }
+
+  startBreakFromAlert(minutes: number): void {
+    this.completionAlert.set(null);
+    this.startBreak(minutes);
+  }
+
+  startNextPomodoroFromAlert(): void {
+    const alert = this.completionAlert();
+    this.completionAlert.set(null);
+    if (!alert?.taskId) return;
+    const task = this.state.tasks().find(t => t.id === alert.taskId);
+    if (task && !task.done) {
+      this.startFocus(task);
+    }
+  }
+
+  markTaskDoneFromAlert(): void {
+    const alert = this.completionAlert();
+    this.completionAlert.set(null);
+    if (!alert?.taskId) return;
+    const task = this.state.tasks().find(t => t.id === alert.taskId);
+    if (task && !task.done) {
+      void this.state.toggleDone(task.id);
+    }
   }
 
   adjust(deltaMin: number): void {
@@ -101,6 +162,7 @@ export class FocusTimerService {
     this.adjusted = false;
     this.running.set(false);
     this.activeTaskId.set(null);
+    this.completionAlert.set(null);
     void this.keepAwake(false);
   }
 
@@ -144,11 +206,13 @@ export class FocusTimerService {
       return;
     }
     this.remainingSec.set(left);
-    this.progressPct.set(this.plannedMs > 0 ? Math.max(0, Math.min(100, (rem / this.plannedMs) * 100)) : 0);
+    this.progressPct.set(
+      this.plannedMs > 0 ? Math.max(0, Math.min(100, (rem / this.plannedMs) * 100)) : 0,
+    );
   }
 
-  /** Single logging path for both natural completion and manual Stop. */
-  private finish(reason: 'completed' | 'stopped', overshootMs = 0): void {
+  /** Single logging & immediate cloud sync path for both completion and manual Stop. */
+  private finish(reason: 'completed' | 'stopped', _overshootMs = 0): void {
     const currentKind = this.kind();
     const taskId = this.activeTaskId();
     const currentLabel = this.label();
@@ -165,25 +229,45 @@ export class FocusTimerService {
     void this.keepAwake(false);
 
     if (reason === 'completed') {
-      if (overshootMs > -3000) {
-        this.playChime();
-        try {
-          navigator?.vibrate?.([180, 90, 180]);
-        } catch {}
-      }
+      this.playChime(currentKind);
+      try {
+        navigator?.vibrate?.([200, 90, 200, 90, 250]);
+      } catch {}
+
       const loggedMin = wasAdjusted
         ? Math.max(1, Math.round(elapsedMs / 60_000))
         : plannedMinutes;
-      void this.state.logSession(date, taskId, currentKind, loggedMin);
+      const pomodoroNumber =
+        currentKind === 'focus' && taskId ? (this.state.pomodorosByTask()[taskId] ?? 0) + 1 : 1;
+
+      void this.logAndSync(date, taskId, currentKind, loggedMin, true);
+
       if (currentKind === 'focus') {
         this.completedFocusCount += 1;
         const breakMin =
           this.completedFocusCount % 4 === 0 ? 15 : this.state.settings().breakMinutes;
-        this.toast.show(`${loggedMin}m focused on “${currentLabel}”.`, {
+        this.completionAlert.set({
+          taskId,
+          taskTitle: currentLabel,
+          pomodoroNumber,
+          minutes: loggedMin,
+          breakMinutes: breakMin,
+        });
+        void this.sendNotification(
+          `Pomodoro P${pomodoroNumber} complete!`,
+          `${currentLabel} (${loggedMin}m focused) — time for a ${breakMin}m break.`,
+          'daily-planner-pomodoro',
+        );
+        this.toast.show(`${loggedMin}m focused on “${currentLabel}” (P${pomodoroNumber}).`, {
           label: `Start ${breakMin}m break`,
           run: () => this.startBreak(breakMin),
         });
       } else {
+        void this.sendNotification(
+          'Break complete!',
+          'Ready for your next Pomodoro.',
+          'daily-planner-break',
+        );
         this.toast.show('Break finished. Ready for your next focus block.');
       }
       return;
@@ -192,14 +276,60 @@ export class FocusTimerService {
     // Manual Stop: log whole elapsed minutes if >= 1 minute has passed.
     const elapsedMin = Math.floor(elapsedMs / 60_000);
     if (currentKind === 'focus' && elapsedMin >= 1) {
-      void this.state.logSession(date, taskId, 'focus', elapsedMin);
-      this.toast.show(`Logged ${elapsedMin}m on “${currentLabel}”.`);
+      const earnedPomodoro = elapsedMin >= MIN_POMODORO_MINUTES;
+      const pomodoroNumber =
+        earnedPomodoro && taskId ? (this.state.pomodorosByTask()[taskId] ?? 0) + 1 : 0;
+      void this.logAndSync(date, taskId, 'focus', elapsedMin, false);
+      this.toast.show(
+        earnedPomodoro
+          ? `Logged ${elapsedMin}m on “${currentLabel}” (P${pomodoroNumber}).`
+          : `Logged ${elapsedMin}m on “${currentLabel}”.`,
+      );
     } else if (currentKind === 'break' && elapsedMin >= 1) {
-      void this.state.logSession(date, null, 'break', elapsedMin);
+      void this.logAndSync(date, null, 'break', elapsedMin, false);
       this.toast.show('Break ended.');
     } else {
       this.toast.show(currentKind === 'focus' ? 'Focus timer stopped.' : 'Break stopped.');
     }
+  }
+
+  private async logAndSync(
+    date: string,
+    taskId: string | null,
+    kind: 'focus' | 'break',
+    minutes: number,
+    completed: boolean,
+  ): Promise<void> {
+    await this.state.logSession(date, taskId, kind, minutes, completed);
+    this.cloudSync.flushIfDirty();
+  }
+
+  private async sendNotification(title: string, body: string, tag: string): Promise<void> {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration?.();
+      if (reg?.showNotification) {
+        await reg.showNotification(title, {
+          body,
+          tag,
+          icon: 'icons/icon-192.png',
+          requireInteraction: true,
+        });
+        return;
+      }
+      const n = new Notification(title, {
+        body,
+        tag,
+        icon: 'icons/icon-192.png',
+        requireInteraction: true,
+      });
+      n.onclick = () => {
+        try {
+          window.focus();
+        } catch {}
+        n.close();
+      };
+    } catch {}
   }
 
   private clearTicker(): void {
@@ -209,17 +339,33 @@ export class FocusTimerService {
     }
   }
 
-  private playChime(): void {
+  private playChime(kind: 'focus' | 'break'): void {
     if (!this.state.settings().beep || !this.audio) return;
-    for (const at of [0, 0.25]) {
-      const osc = this.audio.createOscillator();
-      const gain = this.audio.createGain();
-      osc.frequency.value = this.kind() === 'focus' ? 784 : 659;
-      gain.gain.value = 0.14;
-      osc.connect(gain).connect(this.audio.destination);
-      osc.start(this.audio.currentTime + at);
-      osc.stop(this.audio.currentTime + at + 0.16);
-    }
+    try {
+      if (this.audio.state === 'suspended') {
+        void this.audio.resume().catch(() => {});
+      }
+      const notes =
+        kind === 'focus'
+          ? [
+              { freq: 523.25, at: 0, dur: 0.16 },
+              { freq: 659.25, at: 0.18, dur: 0.16 },
+              { freq: 783.99, at: 0.36, dur: 0.28 },
+            ]
+          : [
+              { freq: 659.25, at: 0, dur: 0.18 },
+              { freq: 523.25, at: 0.22, dur: 0.24 },
+            ];
+      for (const note of notes) {
+        const osc = this.audio.createOscillator();
+        const gain = this.audio.createGain();
+        osc.frequency.value = note.freq;
+        gain.gain.value = 0.22;
+        osc.connect(gain).connect(this.audio.destination);
+        osc.start(this.audio.currentTime + note.at);
+        osc.stop(this.audio.currentTime + note.at + note.dur);
+      }
+    } catch {}
   }
 
   private async keepAwake(on: boolean): Promise<void> {

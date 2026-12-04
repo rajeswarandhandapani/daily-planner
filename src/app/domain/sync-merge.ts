@@ -359,10 +359,8 @@ export function mergePlannerChunks(
         }
       }
 
-      const res = mergeRecordMap(
-        localRecs,
-        payload.records as Record<string, SyncRecord<DayRecord>>,
-      );
+      const remoteRecs = payload.records as Record<string, SyncRecord<DayRecord>>;
+      const res = mergeRecordMap(localRecs, remoteRecs);
       if (res.changed) changed = true;
       if (res.localWins.length > 0) localWinsChunks.add(chunk.chunkId);
 
@@ -372,8 +370,34 @@ export function mergePlannerChunks(
           delete ledger.days[date];
           ledger.deletedDays[date] = rec._updatedAt || Date.now();
         } else if (rec.item) {
-          dayMap.set(date, rec.item);
-          ledger.days[date] = rec._updatedAt || 1;
+          let mergedDay = rec.item;
+          let updatedAt = rec._updatedAt || 1;
+          const localDay = localRecs[date]?.item;
+          const remoteDay = remoteRecs[date]?.item;
+          if (localDay && remoteDay) {
+            const sessMap = new Map<string, DayRecord['sessions'][number]>();
+            for (const s of localDay.sessions ?? []) {
+              sessMap.set(s.id, s);
+            }
+            for (const s of remoteDay.sessions ?? []) {
+              if (!sessMap.has(s.id)) {
+                sessMap.set(s.id, s);
+              }
+            }
+            const winnerIds = new Set((mergedDay.sessions ?? []).map(s => s.id));
+            const unionHasExtra = Array.from(sessMap.keys()).some(id => !winnerIds.has(id));
+            if (unionHasExtra) {
+              const unionSessions = Array.from(sessMap.values())
+                .sort((a, b) => a.endedAt.localeCompare(b.endedAt))
+                .slice(0, 200);
+              mergedDay = { ...mergedDay, sessions: unionSessions };
+              updatedAt = Math.max(updatedAt, Date.now());
+              changed = true;
+              localWinsChunks.add(chunk.chunkId);
+            }
+          }
+          dayMap.set(date, mergedDay);
+          ledger.days[date] = updatedAt;
           delete ledger.deletedDays[date];
         }
       }

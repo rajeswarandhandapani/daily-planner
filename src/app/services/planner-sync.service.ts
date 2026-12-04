@@ -183,7 +183,7 @@ export class PlannerSyncService {
       if (res.uiPrefs?.todayMode) {
         this.state.setTodayMode(res.uiPrefs.todayMode, { silent: true });
       }
-      await this.state.reloadFromStore();
+      await this.state.reloadFromStore({ resetEphemeral: false });
     }
     return res.localWinsChunks;
   }
