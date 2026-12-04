@@ -19,8 +19,8 @@ import {
   groupTasksByCategory,
   mondayOf,
   sortTasksByPriority,
+  sortTimedTasks,
   tasksForDayView,
-  timelineRange,
   weekDates,
   weekPlanId,
 } from '../../domain/logic';
@@ -132,22 +132,6 @@ import { TaskCardComponent } from './task-card.component';
                   </span>
                 }
               </div>
-              <div class="seg" role="group" aria-label="Schedule view">
-                <button
-                  type="button"
-                  [attr.aria-pressed]="'' + (state.todayMode() === 'grouped')"
-                  (click)="state.setTodayMode('grouped')"
-                >
-                  By Category
-                </button>
-                <button
-                  type="button"
-                  [attr.aria-pressed]="'' + (state.todayMode() === 'timeline')"
-                  (click)="state.setTodayMode('timeline')"
-                >
-                  Timeline
-                </button>
-              </div>
             </div>
 
             @if (load().totalCount > 0) {
@@ -167,61 +151,50 @@ import { TaskCardComponent } from './task-card.component';
                   No tasks planned for {{ pullTargetLabel() }} yet. Click + Add task (or press N) to add one.
                 }
               </div>
-            } @else if (state.todayMode() === 'grouped') {
+            } @else {
               <div class="flex flex-col gap-3">
-                @for (group of categoryGroups(); track group.category.id) {
-                  <section class="flex flex-col gap-2" [attr.data-category]="group.category.id">
+                @if (scheduledTasks().length > 0) {
+                  <section class="flex flex-col gap-2" data-testid="scheduled-section">
                     <div class="flex items-center justify-between gap-2">
                       <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0">
-                        <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
-                        <span>{{ group.category.label }}</span>
+                        <span>Scheduled</span>
                       </h3>
-                      <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
+                      <span class="text-xs opacity-65">{{ scheduledDoneCount() }}/{{ scheduledTasks().length }}</span>
                     </div>
                     <div class="sticky-board-grid">
-                      @for (t of group.tasks; track t.id) {
-                        <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" />
+                      @for (t of scheduledTasks(); track t.id) {
+                        <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" [showCategory]="true" />
                       }
                     </div>
                   </section>
                 }
-              </div>
-            } @else {
-              <!-- Adaptive Timeline View -->
-              <div class="flex flex-col gap-0" data-testid="timeline-view">
-                @for (slot of timelineHours(); track slot.hour) {
-                  <div class="timeline-row">
-                    <span class="timeline-hour">{{ slot.label }}</span>
-                    <div class="flex flex-col gap-2 min-w-0">
-                      @for (t of slot.tasks; track t.id) {
-                        <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" />
-                      }
-                    </div>
+
+                @if (untimedGroups().length > 0) {
+                  <div
+                    class="flex flex-col gap-3"
+                    [class.pt-2]="scheduledTasks().length > 0"
+                    [class.border-t]="scheduledTasks().length > 0"
+                    [class.border-base-300]="scheduledTasks().length > 0"
+                  >
+                    @for (group of untimedGroups(); track group.category.id) {
+                      <section class="flex flex-col gap-2" [attr.data-category]="group.category.id">
+                        <div class="flex items-center justify-between gap-2">
+                          <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0">
+                            <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
+                            <span>{{ group.category.label }}</span>
+                          </h3>
+                          <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
+                        </div>
+                        <div class="sticky-board-grid">
+                          @for (t of group.tasks; track t.id) {
+                            <dp-task-card [task]="t" [conflict]="false" />
+                          }
+                        </div>
+                      </section>
+                    }
                   </div>
                 }
               </div>
-
-              @if (untimedGroups().length > 0) {
-                <div class="flex flex-col gap-3 pt-2 border-t border-base-300">
-                  <h3 class="text-xs font-bold uppercase tracking-wide opacity-65 m-0">Untimed</h3>
-                  @for (group of untimedGroups(); track group.category.id) {
-                    <section class="flex flex-col gap-2" [attr.data-category]="group.category.id">
-                      <div class="flex items-center justify-between gap-2">
-                        <h4 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0">
-                          <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
-                          <span>{{ group.category.label }}</span>
-                        </h4>
-                        <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
-                      </div>
-                      <div class="sticky-board-grid">
-                        @for (t of group.tasks; track t.id) {
-                          <dp-task-card [task]="t" [conflict]="false" />
-                        }
-                      </div>
-                    </section>
-                  }
-                </div>
-              }
             }
           </div>
         </section>
@@ -503,8 +476,6 @@ export class TodayPageComponent {
     ),
   );
 
-  readonly categoryGroups = computed(() => groupTasksByCategory(this.visibleTasks()));
-
   readonly pulledOnSelectedDate = computed(() => {
     const ids = new Set<string>();
     for (const t of this.visibleTasks()) {
@@ -551,27 +522,12 @@ export class TodayPageComponent {
   readonly weeklyGoals = computed(() => this.state.plans()[this.currentWeekPlanId()]?.goals ?? []);
   readonly weeklyGoalsDone = computed(() => this.weeklyGoals().filter(g => g.done).length);
 
-  readonly timelineHours = computed(() => {
-    const timed = this.visibleTasks().filter(t => t.startTime !== null);
-    const { startHour, endHour } = timelineRange(timed);
-    const byHour = new Map<number, TaskItem[]>();
-    for (const t of timed) {
-      const h = Number((t.startTime as string).slice(0, 2));
-      const list = byHour.get(h) ?? [];
-      list.push(t);
-      byHour.set(h, list);
-    }
-    const rows: { hour: number; label: string; tasks: TaskItem[] }[] = [];
-    for (let h = startHour; h < endHour; h++) {
-      rows.push({
-        hour: h,
-        label: `${String(h).padStart(2, '0')}:00`,
-        tasks: byHour.get(h) ?? [],
-      });
-    }
-    return rows;
-  });
-
+  readonly scheduledTasks = computed(() =>
+    sortTimedTasks(this.visibleTasks().filter(t => t.startTime !== null)),
+  );
+  readonly scheduledDoneCount = computed(
+    () => this.scheduledTasks().filter(t => t.done).length,
+  );
   readonly untimedGroups = computed(() =>
     groupTasksByCategory(this.visibleTasks().filter(t => t.startTime === null)),
   );

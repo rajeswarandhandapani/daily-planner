@@ -26,7 +26,6 @@ export interface SyncLedger {
 
 export interface PlannerUiPrefs {
   theme?: string;
-  todayMode?: 'grouped' | 'timeline';
 }
 
 export interface PlannerSnapshot {
@@ -441,13 +440,8 @@ export function mergePlannerChunks(
         settings = cleanSettings(remotePayload.value);
         if (remotePayload.uiPrefs && typeof remotePayload.uiPrefs === 'object') {
           const p = remotePayload.uiPrefs as Record<string, unknown>;
-          const nextUi: PlannerUiPrefs = {};
-          if (typeof p['theme'] === 'string') nextUi.theme = p['theme'];
-          if (p['todayMode'] === 'grouped' || p['todayMode'] === 'timeline') {
-            nextUi.todayMode = p['todayMode'];
-          }
-          if (nextUi.theme !== undefined || nextUi.todayMode !== undefined) {
-            uiPrefs = nextUi;
+          if (typeof p['theme'] === 'string') {
+            uiPrefs = { theme: p['theme'] };
           }
         }
         ledger.settingsUpdatedAt = remoteTs;

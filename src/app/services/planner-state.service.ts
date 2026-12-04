@@ -43,8 +43,6 @@ import {
 } from '../domain/models';
 import { PlannerStoreService } from './planner-store.service';
 
-export type TodayViewMode = 'grouped' | 'timeline';
-
 export interface NewTaskInput {
   title: string;
   date?: string | null;
@@ -56,8 +54,6 @@ export interface NewTaskInput {
   notes?: string;
   recurrence?: Recurrence;
 }
-
-const MODE_KEY = 'dp-today-mode';
 
 function uid(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -75,7 +71,6 @@ export class PlannerStateService {
   readonly selectedDate = signal(localToday());
   readonly weekMonday = signal(mondayOf(localToday()));
   readonly month = signal(monthKey(localToday()));
-  readonly todayMode = signal<TodayViewMode>(this.readMode());
 
   readonly tasks = signal<TaskItem[]>([]);
   readonly days = signal<Record<string, DayRecord>>({});
@@ -107,7 +102,6 @@ export class PlannerStateService {
   );
 
   private initialized = false;
-  private onTodayModeChange: ((mode: TodayViewMode) => void) | null = null;
 
   constructor() {
     effect(() => {
@@ -214,28 +208,6 @@ export class PlannerStateService {
     this.selectedDate.set(iso);
     this.weekMonday.set(mondayOf(iso));
     this.month.set(monthKey(iso));
-  }
-
-  setTodayModeListener(listener: (mode: TodayViewMode) => void): void {
-    this.onTodayModeChange = listener;
-  }
-
-  setTodayMode(mode: TodayViewMode, opts?: { silent?: boolean }): void {
-    this.todayMode.set(mode);
-    try {
-      localStorage.setItem(MODE_KEY, mode);
-    } catch {}
-    if (!opts?.silent) {
-      this.onTodayModeChange?.(mode);
-    }
-  }
-
-  private readMode(): TodayViewMode {
-    try {
-      return localStorage.getItem(MODE_KEY) === 'timeline' ? 'timeline' : 'grouped';
-    } catch {
-      return 'grouped';
-    }
   }
 
   // --- Tasks ---
@@ -939,9 +911,8 @@ export class PlannerStateService {
     this.days.set({});
     this.plans.set({});
     this.settings.set(cleanSettings({}));
-    this.setTodayMode('grouped', { silent: true });
     try {
-      localStorage.removeItem(MODE_KEY);
+      localStorage.removeItem('dp-today-mode');
     } catch {}
     this.lastBackup.set(null);
     this.lastReminder.set(null);

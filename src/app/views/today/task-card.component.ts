@@ -99,6 +99,22 @@ import { PlannerStateService } from '../../services/planner-state.service';
           </div>
 
           <div class="task-card-meta flex flex-wrap items-center gap-1.5 mt-1 text-xs opacity-80">
+            @if (task().startTime; as st) {
+              <span
+                class="badge badge-info badge-outline badge-xs font-mono font-semibold"
+                data-testid="time-badge"
+              >
+                {{ st }}
+              </span>
+            }
+
+            @if (showCategory() && categoryMeta(); as cat) {
+              <span class="badge badge-ghost badge-xs gap-1" data-testid="card-category-badge">
+                <i class="cat-dot" [style.background]="'var(' + cat.colorVar + ')'"></i>
+                {{ cat.label }}
+              </span>
+            }
+
             @if (task().priority === 'high') {
               <span class="badge badge-error badge-outline badge-xs">High</span>
             }
@@ -115,10 +131,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
               <span class="badge badge-ghost badge-xs" data-testid="undated-badge">Anytime</span>
             } @else if (task().date !== state.selectedDate()) {
               <span class="badge badge-ghost badge-xs">{{ formatShort(task().date!) }}</span>
-            }
-
-            @if (task().startTime; as st) {
-              <span class="badge badge-ghost badge-xs font-mono">{{ st }}</span>
             }
 
             @if (task().done && completedDate(); as doneDate) {
@@ -375,11 +387,13 @@ import { PlannerStateService } from '../../services/planner-state.service';
 export class TaskCardComponent {
   readonly task = input.required<TaskItem>();
   readonly conflict = input(false);
+  readonly showCategory = input(false);
 
   readonly state = inject(PlannerStateService);
   readonly focusTimer = inject(FocusTimerService);
 
   readonly categories = CATEGORIES;
+  readonly categoryMeta = computed(() => CATEGORIES.find(c => c.id === this.task().category));
 
   readonly editing = signal(false);
   readonly editTitle = signal('');

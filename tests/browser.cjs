@@ -302,7 +302,7 @@ async function noOverflow(page, label) {
   await timeInput.fill('09:00');
   await highBtn.click();
   await addAnotherBtn.click();
-  await page.locator('[data-category="work"]').getByText('Ship Q4; budget, plan').waitFor();
+  await page.locator('[data-testid="scheduled-section"]').getByText('Ship Q4; budget, plan').waitFor();
   assert.equal(await page.locator('dp-task-card', { hasText: 'Ship Q4; budget, plan' }).count(), 1);
 
   // Task 5: Work overlapping timed task (09:15 overlaps default 30m block at 09:00)
@@ -349,12 +349,30 @@ async function noOverflow(page, label) {
   await page.getByRole('button', { name: 'Back to today →' }).click();
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
 
-  // 4. Toggle Timeline view and back to By Category
-  await page.getByRole('button', { name: 'Timeline' }).click();
-  await page.locator('[data-testid="timeline-view"]').waitFor();
-  await noOverflow(page, 'Today Timeline (390px)');
-  await page.getByRole('button', { name: 'By Category' }).click();
-  await page.locator('[data-testid="timeline-view"]').waitFor({ state: 'hidden' });
+  // 4. Unified Daily plan: no Timeline toggle, and timed tasks sort chronologically in Scheduled
+  assert.equal(await page.getByRole('button', { name: 'Timeline' }).count(), 0, 'Timeline toggle removed');
+  assert.equal(await page.getByRole('button', { name: 'By Category' }).count(), 0, 'By Category toggle removed');
+  const scheduled = page.locator('[data-testid="scheduled-section"]');
+  await scheduled.waitFor();
+  await scheduled.locator('[data-testid="card-category-badge"]').first().waitFor();
+  await scheduled.locator('[data-testid="time-badge"]').first().waitFor();
+
+  await openAddPopup();
+  await titleInput.fill('Morning physio');
+  await catSelect.selectOption('health');
+  await timeInput.fill('08:30');
+  await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
+
+  const scheduledTitles = await scheduled.locator('.task-title').allTextContents();
+  assert.deepEqual(
+    scheduledTitles.map(s => s.trim()),
+    ['Morning physio', 'Ship Q4; budget, plan', 'Design sync'],
+    'Timed tasks sort chronologically across categories',
+  );
+  await page.getByRole('button', { name: 'Edit Morning physio' }).click();
+  await page.getByRole('button', { name: 'Delete Morning physio' }).click();
+  await page.locator('dp-task-card', { hasText: 'Morning physio' }).waitFor({ state: 'hidden' });
 
   // 5. Pomodoro 25m completion: inline countdown, tab title, OS notification, P1/P2 badges & >=15m partial stop
   const designCard = page.locator('dp-task-card', { hasText: 'Design sync' });

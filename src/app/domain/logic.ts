@@ -214,6 +214,21 @@ export function sortTasksByPriority(tasks: readonly TaskItem[]): TaskItem[] {
   });
 }
 
+/**
+ * Sorts timed tasks chronologically across categories:
+ * Undone first -> earliest startTime -> High priority -> order -> createdAt.
+ */
+export function sortTimedTasks(tasks: readonly TaskItem[]): TaskItem[] {
+  return [...tasks].sort((a, b) => {
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    const cmpTime = (a.startTime ?? '').localeCompare(b.startTime ?? '');
+    if (cmpTime !== 0) return cmpTime;
+    if (a.priority !== b.priority) return a.priority === 'high' ? -1 : 1;
+    if (a.order !== b.order) return a.order - b.order;
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+}
+
 export interface CategoryGroup {
   category: CategoryMeta;
   tasks: TaskItem[];
@@ -289,32 +304,6 @@ export function bucketProgress(allTasks: readonly TaskItem[]): Record<string, Bu
     };
   }
   return result;
-}
-
-export interface TimelineRange {
-  startHour: number;
-  endHour: number;
-}
-
-/**
- * Adaptive timeline range: when timed tasks exist, spans from 1 hour before earliest
- * to 1 hour after latest (clamped 0–24); when none exist, defaults to 08:00–18:00.
- */
-export function timelineRange(tasks: readonly TaskItem[]): TimelineRange {
-  const timed = tasks.filter(t => t.startTime !== null && isTime(t.startTime));
-  if (timed.length === 0) return { startHour: 8, endHour: 18 };
-  let minHour = 23;
-  let maxHour = 1;
-  for (const t of timed) {
-    const startMin = timeToMinutes(t.startTime as string);
-    const endMin = startMin + Math.max(MIN_DURATION_MIN, t.durationMin);
-    minHour = Math.min(minHour, Math.floor(startMin / 60));
-    maxHour = Math.max(maxHour, Math.min(24, Math.ceil(endMin / 60)));
-  }
-  return {
-    startHour: Math.max(0, minHour - 1),
-    endHour: Math.min(24, Math.max(minHour + 3, maxHour + 1)),
-  };
 }
 
 /**

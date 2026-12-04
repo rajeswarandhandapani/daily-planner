@@ -32,9 +32,9 @@ import {
   reminderSummary,
   shiftMonth,
   sortTasksByPriority,
+  sortTimedTasks,
   stripMonthPrefix,
   tasksForDayView,
-  timelineRange,
   weeklyReview,
 } from '../src/app/domain/logic.ts';
 import { escapeIcsText, foldIcsLine, makeReminderIcs, makeScheduleIcs } from '../src/app/domain/calendar-ics.ts';
@@ -194,18 +194,17 @@ test('conflict detection flags overlapping timed tasks and allows back-to-back b
   assert.equal(conflicts.has('e'), false);
 });
 
-test('adaptive timeline range tightens around timed tasks and expands for early/late blocks', () => {
-  assert.deepEqual(timelineRange([]), { startHour: 8, endHour: 18 });
+test('sortTimedTasks orders across categories by done -> startTime -> priority -> order', () => {
+  const sorted = sortTimedTasks([
+    task({ id: 'done-early', category: 'work', priority: 'high', startTime: '07:00', done: true }),
+    task({ id: 'mid-normal', category: 'work', priority: 'normal', startTime: '09:00', order: 2 }),
+    task({ id: 'mid-high', category: 'family', priority: 'high', startTime: '09:00', order: 5 }),
+    task({ id: 'late', category: 'work', priority: 'high', startTime: '14:30' }),
+    task({ id: 'early', category: 'health', priority: 'normal', startTime: '08:15' }),
+  ]);
   assert.deepEqual(
-    timelineRange([task({ id: 'm', startTime: '09:00', durationMin: 60 })]),
-    { startHour: 8, endHour: 12 },
-  );
-  assert.deepEqual(
-    timelineRange([
-      task({ id: 'early', startTime: '04:30', durationMin: 30 }),
-      task({ id: 'late', startTime: '22:30', durationMin: 60 }),
-    ]),
-    { startHour: 3, endHour: 24 },
+    sorted.map(t => t.id),
+    ['early', 'mid-high', 'mid-normal', 'late', 'done-early'],
   );
 });
 
@@ -523,7 +522,7 @@ test('sync-merge.ts: merges multi-device task edits, deletion tombstones, and ne
   assert.equal(merged.settings.dailyCapacityMin, 600);
 });
 
-test('sync-merge.ts: exports and merges uiPrefs (theme and todayMode) inside settings chunk', () => {
+test('sync-merge.ts: exports and merges uiPrefs (theme) and ignores legacy todayMode', () => {
   const ledger = emptySyncLedger();
   ledger.settingsUpdatedAt = 500;
   const exported = buildPlannerChunks(
@@ -533,15 +532,19 @@ test('sync-merge.ts: exports and merges uiPrefs (theme and todayMode) inside set
       plans: [],
       settings: DEFAULT_SETTINGS,
       ledger,
-      uiPrefs: { theme: 'dim', todayMode: 'timeline' },
+      uiPrefs: { theme: 'dim' },
     },
     ['settings'],
   );
   assert.equal(exported.length, 1);
-  assert.deepEqual(exported[0].data.uiPrefs, { theme: 'dim', todayMode: 'timeline' });
+  assert.deepEqual(exported[0].data.uiPrefs, { theme: 'dim' });
 
   const localLedger = emptySyncLedger();
   localLedger.settingsUpdatedAt = 100;
+  const legacyChunkData = {
+    ...exported[0].data,
+    uiPrefs: { theme: 'dim', todayMode: 'timeline' },
+  };
   const merged = mergePlannerChunks(
     {
       tasks: [],
@@ -555,12 +558,12 @@ test('sync-merge.ts: exports and merges uiPrefs (theme and todayMode) inside set
         chunkId: 'settings',
         updatedAt: 900,
         deleted: false,
-        data: exported[0].data,
+        data: legacyChunkData,
       },
     ],
   );
   assert.equal(merged.changed, true);
-  assert.deepEqual(merged.uiPrefs, { theme: 'dim', todayMode: 'timeline' });
+  assert.deepEqual(merged.uiPrefs, { theme: 'dim' });
 });
 
 test('isPomodoroSession and pomodorosByTask count completed or >=15m focus sessions and roll up bucket tasks', () => {

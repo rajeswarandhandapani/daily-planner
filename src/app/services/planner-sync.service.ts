@@ -38,9 +38,6 @@ export class PlannerSyncService {
     this.themeSvc.setChangeListener(() => {
       this.queueMutation({ kind: 'settings' });
     });
-    this.state.setTodayModeListener(() => {
-      this.queueMutation({ kind: 'settings' });
-    });
 
     this.cloudSync.configure({
       appId: 'daily-planner',
@@ -154,7 +151,6 @@ export class PlannerSyncService {
       ledger: cleanSyncLedger(rawLedger),
       uiPrefs: {
         theme: this.themeSvc.theme(),
-        todayMode: this.state.todayMode(),
       },
     };
   }
@@ -179,9 +175,6 @@ export class PlannerSyncService {
     if (res.changed) {
       if (res.uiPrefs?.theme) {
         this.themeSvc.setTheme(res.uiPrefs.theme, { silent: true });
-      }
-      if (res.uiPrefs?.todayMode) {
-        this.state.setTodayMode(res.uiPrefs.todayMode, { silent: true });
       }
       await this.state.reloadFromStore({ resetEphemeral: false });
     }
