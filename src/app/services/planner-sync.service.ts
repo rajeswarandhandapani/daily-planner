@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import type { ExportedChunk, PulledChunk } from '../kit/cloud-sync';
 import { CloudSyncService } from '../kit/cloud-sync.service';
+import { ThemeService } from '../kit/theme.service';
 import { cleanSettings } from '../domain/logic';
 import type { PlannerSettings } from '../domain/models';
 import {
@@ -22,6 +23,7 @@ export class PlannerSyncService {
   private readonly cloudSync = inject(CloudSyncService);
   private readonly store = inject(PlannerStoreService);
   private readonly state = inject(PlannerStateService);
+  private readonly themeSvc = inject(ThemeService);
 
   private ledgerQueue: Promise<void> = Promise.resolve();
   private started = false;
@@ -33,18 +35,48 @@ export class PlannerSyncService {
     this.store.setMutationListener(mutation => {
       this.queueMutation(mutation);
     });
+    this.themeSvc.setChangeListener(() => {
+      this.queueMutation({ kind: 'settings' });
+    });
+    this.state.setTodayModeListener(() => {
+      this.queueMutation({ kind: 'settings' });
+    });
 
     this.cloudSync.configure({
       appId: 'daily-planner',
       exportChunks: chunkIds => this.exportChunks(chunkIds),
       mergeChunks: chunks => this.mergeChunks(chunks),
-      clearLocalData: () => this.state.clearLocalOnSignOut(),
+      clearLocalData: async () => {
+        this.themeSvc.setTheme('system', { silent: true });
+        await this.state.clearLocalOnSignOut();
+      },
     });
+  }
+
+  private collectDirtyChunks(mutation: StoreMutation): string[] {
+    const dirty = new Set<string>();
+    if (mutation.kind === 'tasks') {
+      for (const t of mutation.upserted) dirty.add(taskChunkId(t));
+      for (const d of mutation.deleted) dirty.add(d.chunkId);
+    } else if (mutation.kind === 'days') {
+      for (const date of mutation.upserted) dirty.add(dayChunkId(date));
+      for (const date of mutation.deleted) dirty.add(dayChunkId(date));
+    } else if (mutation.kind === 'plans') {
+      if (mutation.upserted.length || mutation.deleted.length) dirty.add(PLANS_CHUNK_ID);
+    } else if (mutation.kind === 'settings') {
+      dirty.add(SETTINGS_CHUNK_ID);
+    } else if (mutation.kind === 'replaceAll') {
+      for (const t of mutation.tasks) dirty.add(taskChunkId(t));
+      for (const d of mutation.days) dirty.add(dayChunkId(d.date));
+      if (mutation.plans.length) dirty.add(PLANS_CHUNK_ID);
+      dirty.add(SETTINGS_CHUNK_ID);
+    }
+    return Array.from(dirty);
   }
 
   private queueMutation(mutation: StoreMutation): void {
     const now = Date.now();
-    const dirtyChunks = new Set<string>();
+    const dirtyChunks = this.collectDirtyChunks(mutation);
 
     this.ledgerQueue = this.ledgerQueue
       .then(async () => {
@@ -55,66 +87,54 @@ export class PlannerSyncService {
           for (const t of mutation.upserted) {
             ledger.tasks[t.id] = now;
             delete ledger.deletedTasks[t.id];
-            dirtyChunks.add(taskChunkId(t));
           }
           for (const d of mutation.deleted) {
             delete ledger.tasks[d.id];
             ledger.deletedTasks[d.id] = { chunkId: d.chunkId, deletedAt: now };
-            dirtyChunks.add(d.chunkId);
           }
         } else if (mutation.kind === 'days') {
           for (const date of mutation.upserted) {
             ledger.days[date] = now;
             delete ledger.deletedDays[date];
-            dirtyChunks.add(dayChunkId(date));
           }
           for (const date of mutation.deleted) {
             delete ledger.days[date];
             ledger.deletedDays[date] = now;
-            dirtyChunks.add(dayChunkId(date));
           }
         } else if (mutation.kind === 'plans') {
           for (const id of mutation.upserted) {
             ledger.plans[id] = now;
             delete ledger.deletedPlans[id];
-            dirtyChunks.add(PLANS_CHUNK_ID);
           }
           for (const id of mutation.deleted) {
             delete ledger.plans[id];
             ledger.deletedPlans[id] = now;
-            dirtyChunks.add(PLANS_CHUNK_ID);
           }
         } else if (mutation.kind === 'settings') {
           ledger.settingsUpdatedAt = now;
-          dirtyChunks.add(SETTINGS_CHUNK_ID);
         } else if (mutation.kind === 'replaceAll') {
           for (const t of mutation.tasks) {
             ledger.tasks[t.id] = now;
             delete ledger.deletedTasks[t.id];
-            dirtyChunks.add(taskChunkId(t));
           }
           for (const d of mutation.days) {
             ledger.days[d.date] = now;
             delete ledger.deletedDays[d.date];
-            dirtyChunks.add(dayChunkId(d.date));
           }
           for (const p of mutation.plans) {
             ledger.plans[p.id] = now;
             delete ledger.deletedPlans[p.id];
-            dirtyChunks.add(PLANS_CHUNK_ID);
           }
           ledger.settingsUpdatedAt = now;
-          dirtyChunks.add(SETTINGS_CHUNK_ID);
         }
 
         await this.store.setKv('syncLedger', ledger);
       })
-      .then(() => {
-        if (dirtyChunks.size > 0) {
-          this.cloudSync.markDirty(Array.from(dirtyChunks));
-        }
-      })
       .catch(() => {});
+
+    if (dirtyChunks.length > 0) {
+      this.cloudSync.markDirty(dirtyChunks);
+    }
   }
 
   private async loadSnapshot(): Promise<PlannerSnapshot> {
@@ -132,6 +152,10 @@ export class PlannerSyncService {
       plans,
       settings: cleanSettings(rawSettings),
       ledger: cleanSyncLedger(rawLedger),
+      uiPrefs: {
+        theme: this.themeSvc.theme(),
+        todayMode: this.state.todayMode(),
+      },
     };
   }
 
@@ -153,6 +177,12 @@ export class PlannerSyncService {
       );
     }
     if (res.changed) {
+      if (res.uiPrefs?.theme) {
+        this.themeSvc.setTheme(res.uiPrefs.theme, { silent: true });
+      }
+      if (res.uiPrefs?.todayMode) {
+        this.state.setTodayMode(res.uiPrefs.todayMode, { silent: true });
+      }
       await this.state.reloadFromStore();
     }
     return res.localWinsChunks;

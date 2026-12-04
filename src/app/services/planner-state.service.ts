@@ -105,6 +105,7 @@ export class PlannerStateService {
   );
 
   private initialized = false;
+  private onTodayModeChange: ((mode: TodayViewMode) => void) | null = null;
 
   constructor() {
     effect(() => {
@@ -211,11 +212,18 @@ export class PlannerStateService {
     this.month.set(monthKey(iso));
   }
 
-  setTodayMode(mode: TodayViewMode): void {
+  setTodayModeListener(listener: (mode: TodayViewMode) => void): void {
+    this.onTodayModeChange = listener;
+  }
+
+  setTodayMode(mode: TodayViewMode, opts?: { silent?: boolean }): void {
     this.todayMode.set(mode);
     try {
       localStorage.setItem(MODE_KEY, mode);
     } catch {}
+    if (!opts?.silent) {
+      this.onTodayModeChange?.(mode);
+    }
   }
 
   private readMode(): TodayViewMode {
@@ -925,6 +933,10 @@ export class PlannerStateService {
     this.days.set({});
     this.plans.set({});
     this.settings.set(cleanSettings({}));
+    this.setTodayMode('grouped', { silent: true });
+    try {
+      localStorage.removeItem(MODE_KEY);
+    } catch {}
     this.lastBackup.set(null);
     this.lastReminder.set(null);
     this.dataRevision.update(n => n + 1);

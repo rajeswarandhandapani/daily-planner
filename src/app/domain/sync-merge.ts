@@ -24,12 +24,18 @@ export interface SyncLedger {
   settingsUpdatedAt: number;
 }
 
+export interface PlannerUiPrefs {
+  theme?: string;
+  todayMode?: 'grouped' | 'timeline';
+}
+
 export interface PlannerSnapshot {
   tasks: TaskItem[];
   days: DayRecord[];
   plans: PeriodPlan[];
   settings: PlannerSettings;
   ledger: SyncLedger;
+  uiPrefs?: PlannerUiPrefs;
 }
 
 interface SyncRecord<T> {
@@ -48,6 +54,7 @@ interface SettingsChunkPayload {
   v: 1;
   kind: 'settings';
   value: PlannerSettings;
+  uiPrefs?: PlannerUiPrefs;
   _updatedAt: number;
 }
 
@@ -232,6 +239,7 @@ export function buildPlannerChunks(
             v: 1,
             kind: 'settings',
             value: snapshot.settings,
+            ...(snapshot.uiPrefs ? { uiPrefs: snapshot.uiPrefs } : {}),
             _updatedAt: ledger.settingsUpdatedAt || 1,
           } satisfies SettingsChunkPayload,
         });
@@ -264,6 +272,7 @@ export function buildPlannerChunks(
       v: 1,
       kind: 'settings',
       value: snapshot.settings,
+      ...(snapshot.uiPrefs ? { uiPrefs: snapshot.uiPrefs } : {}),
       _updatedAt: ledger.settingsUpdatedAt || 1,
     } satisfies SettingsChunkPayload,
   });
@@ -279,6 +288,7 @@ export function mergePlannerChunks(
   days: DayRecord[];
   plans: PeriodPlan[];
   settings: PlannerSettings;
+  uiPrefs?: PlannerUiPrefs;
   ledger: SyncLedger;
   changed: boolean;
   localWinsChunks: string[];
@@ -288,6 +298,7 @@ export function mergePlannerChunks(
   const dayMap = new Map<string, DayRecord>(local.days.map(d => [d.date, d]));
   const planMap = new Map<string, PeriodPlan>(local.plans.map(p => [p.id, p]));
   let settings = local.settings;
+  let uiPrefs: PlannerUiPrefs | undefined;
   let changed = false;
   const localWinsChunks = new Set<string>();
 
@@ -404,6 +415,17 @@ export function mergePlannerChunks(
       const localTs = ledger.settingsUpdatedAt || 0;
       if (remoteTs > localTs && remotePayload.value) {
         settings = cleanSettings(remotePayload.value);
+        if (remotePayload.uiPrefs && typeof remotePayload.uiPrefs === 'object') {
+          const p = remotePayload.uiPrefs as Record<string, unknown>;
+          const nextUi: PlannerUiPrefs = {};
+          if (typeof p['theme'] === 'string') nextUi.theme = p['theme'];
+          if (p['todayMode'] === 'grouped' || p['todayMode'] === 'timeline') {
+            nextUi.todayMode = p['todayMode'];
+          }
+          if (nextUi.theme !== undefined || nextUi.todayMode !== undefined) {
+            uiPrefs = nextUi;
+          }
+        }
         ledger.settingsUpdatedAt = remoteTs;
         changed = true;
       } else if (localTs > remoteTs) {
@@ -417,6 +439,7 @@ export function mergePlannerChunks(
     days: Array.from(dayMap.values()),
     plans: Array.from(planMap.values()),
     settings,
+    ...(uiPrefs ? { uiPrefs } : {}),
     ledger,
     changed,
     localWinsChunks: Array.from(localWinsChunks),

@@ -521,4 +521,44 @@ test('sync-merge.ts: merges multi-device task edits, deletion tombstones, and ne
   assert.equal(merged.settings.dailyCapacityMin, 600);
 });
 
+test('sync-merge.ts: exports and merges uiPrefs (theme and todayMode) inside settings chunk', () => {
+  const ledger = emptySyncLedger();
+  ledger.settingsUpdatedAt = 500;
+  const exported = buildPlannerChunks(
+    {
+      tasks: [],
+      days: [],
+      plans: [],
+      settings: DEFAULT_SETTINGS,
+      ledger,
+      uiPrefs: { theme: 'dim', todayMode: 'timeline' },
+    },
+    ['settings'],
+  );
+  assert.equal(exported.length, 1);
+  assert.deepEqual(exported[0].data.uiPrefs, { theme: 'dim', todayMode: 'timeline' });
+
+  const localLedger = emptySyncLedger();
+  localLedger.settingsUpdatedAt = 100;
+  const merged = mergePlannerChunks(
+    {
+      tasks: [],
+      days: [],
+      plans: [],
+      settings: DEFAULT_SETTINGS,
+      ledger: localLedger,
+    },
+    [
+      {
+        chunkId: 'settings',
+        updatedAt: 900,
+        deleted: false,
+        data: exported[0].data,
+      },
+    ],
+  );
+  assert.equal(merged.changed, true);
+  assert.deepEqual(merged.uiPrefs, { theme: 'dim', todayMode: 'timeline' });
+});
+
 
