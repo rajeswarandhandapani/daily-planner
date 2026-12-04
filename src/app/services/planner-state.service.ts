@@ -100,12 +100,13 @@ export class PlannerStateService {
   readonly pendingTodayCount = computed(
     () => tasksForDayView(this.tasks(), this.today()).filter(t => !t.done).length,
   );
+  readonly activeTimerMinutes = signal<number | null>(null);
 
   private initialized = false;
 
   constructor() {
     effect(() => {
-      const count = this.pendingTodayCount();
+      const count = this.activeTimerMinutes() ?? this.pendingTodayCount();
       if (typeof navigator === 'undefined') return;
       const nav = navigator as Navigator & {
         setAppBadge?: (contents?: number) => Promise<void>;

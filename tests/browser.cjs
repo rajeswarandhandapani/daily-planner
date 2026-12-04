@@ -147,6 +147,27 @@ async function noOverflow(page, label) {
         window.__notifications.push({ title, body: options?.body ?? '' });
       };
     }
+    window.__badges = [];
+    if (typeof Navigator !== 'undefined') {
+      const origSet = Navigator.prototype.setAppBadge;
+      const origClear = Navigator.prototype.clearAppBadge;
+      try {
+        Object.defineProperty(Navigator.prototype, 'setAppBadge', {
+          configurable: true,
+          value: async function (n) {
+            window.__badges.push(n ?? null);
+            return origSet ? origSet.call(this, n) : undefined;
+          },
+        });
+        Object.defineProperty(Navigator.prototype, 'clearAppBadge', {
+          configurable: true,
+          value: async function () {
+            window.__badges.push(0);
+            return origClear ? origClear.call(this) : undefined;
+          },
+        });
+      } catch {}
+    }
   });
 
   // 1. Sign in and load Today
@@ -374,17 +395,23 @@ async function noOverflow(page, label) {
   await page.getByRole('button', { name: 'Delete Morning physio' }).click();
   await page.locator('dp-task-card', { hasText: 'Morning physio' }).waitFor({ state: 'hidden' });
 
-  // 5. Pomodoro 25m completion: inline countdown, tab title, OS notification, P1/P2 badges & >=15m partial stop
+  // 5. Pomodoro 25m completion: taskbar minute badge (25 -> 24 -> pending count), card countdown, tab title, OS notification & P1/P2
   const designCard = page.locator('dp-task-card', { hasText: 'Design sync' });
+  const idleBadge = await page.evaluate(() => window.__badges.at(-1));
   await page.getByRole('button', { name: 'Focus on Design sync' }).click();
   await page.locator('#focus').waitFor({ state: 'visible' });
   await designCard.locator('[data-testid="card-focus-countdown"]').waitFor({ state: 'visible' });
   assert.match(await page.title(), /\d+:\d{2} · Design sync/, 'Tab title shows live countdown');
   assert.equal(await page.locator('#timer-bar').isVisible(), false, 'kit timer bar must stay hidden');
+  await page.waitForFunction(() => window.__badges.at(-1) === 25, { timeout: 3000 });
+
+  await page.clock.fastForward(65 * 1000);
+  await page.waitForFunction(() => window.__badges.at(-1) === 24, { timeout: 3000 });
 
   putLog.length = 0;
-  await page.clock.fastForward(25 * 60 * 1000 + 1000);
+  await page.clock.fastForward(24 * 60 * 1000 + 1000);
   await page.locator('#focus').waitFor({ state: 'hidden' });
+  await page.waitForFunction(expected => window.__badges.at(-1) === expected, idleBadge, { timeout: 3000 });
   const completeDialog = page.locator('[data-testid="pomodoro-complete-dialog"]');
   await completeDialog.waitFor({ state: 'visible' });
   await completeDialog.getByRole('heading', { name: 'Pomodoro P1 complete!' }).waitFor();

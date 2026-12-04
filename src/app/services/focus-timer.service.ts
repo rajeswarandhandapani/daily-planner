@@ -35,6 +35,9 @@ export class FocusTimerService {
   readonly remainingSec = signal(0);
   readonly progressPct = signal(100);
   readonly formattedTime = computed(() => formatStamp(this.remainingSec()));
+  readonly remainingMinutes = computed(() =>
+    this.running() ? Math.max(1, Math.ceil(this.remainingSec() / 60)) : null,
+  );
   readonly completionAlert = signal<FocusCompletionAlert | null>(null);
 
   private sessionDate = '';
@@ -65,6 +68,10 @@ export class FocusTimerService {
       }
     });
 
+    effect(() => {
+      this.state.activeTimerMinutes.set(this.remainingMinutes());
+    });
+
     if (typeof document !== 'undefined') {
       const onVis = () => {
         if (!document.hidden && this.running()) {
@@ -76,8 +83,13 @@ export class FocusTimerService {
       this.destroyRef.onDestroy(() => {
         document.removeEventListener('visibilitychange', onVis);
         document.title = this.baseTitle;
+        this.state.activeTimerMinutes.set(null);
         this.clearTicker();
         void this.keepAwake(false);
+      });
+    } else {
+      this.destroyRef.onDestroy(() => {
+        this.state.activeTimerMinutes.set(null);
       });
     }
   }
