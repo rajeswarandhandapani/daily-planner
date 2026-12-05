@@ -92,10 +92,10 @@ export class PlannerStateService {
 
   readonly undatedTasks = computed(() => this.tasks().filter(t => t.date === null));
   readonly bucket = computed(() => bucketTasks(this.tasks()));
-  readonly bucketStats = computed(() => bucketProgress(this.tasks()));
+  readonly bucketStats = computed(() => bucketProgress(this.tasks(), this.days()));
   readonly overdue = computed(() => overdueTasks(this.tasks(), this.today()));
-  readonly focusMinutesByTask = computed(() => focusByTask(this.days(), this.tasks()));
-  readonly pomodorosByTask = computed(() => pomodorosByTask(this.days(), this.tasks()));
+  readonly focusMinutesByTask = computed(() => focusByTask(this.days()));
+  readonly pomodorosByTask = computed(() => pomodorosByTask(this.days()));
   readonly activeHabits = computed(() => this.settings().habits.filter(h => !h.archived));
   readonly pendingTodayCount = computed(
     () => tasksForDayView(this.tasks(), this.today()).filter(t => !t.done).length,

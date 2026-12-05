@@ -296,32 +296,17 @@ import { TaskCardComponent } from './task-card.component';
                                     {{ state.selectedDate() === state.today() ? 'Done today ✓' : 'Done ✓' }}
                                   </span>
                                 }
-                                @if (pomodorosOf(t.id) > 0) {
+                                @if (focusSessionsOf(t.id) > 0) {
                                   <span
-                                    class="inline-flex flex-wrap items-center gap-1"
-                                    data-testid="bucket-pomodoro-badges"
-                                    [title]="focusedOf(t.id) + 'm focused'"
+                                    class="badge badge-primary badge-outline badge-xs"
+                                    data-testid="bucket-focus-sessions"
+                                    [title]="formatDur(focusedOf(t.id)) + ' total focused'"
                                   >
-                                    @for (n of visiblePomodorosOf(t.id); track n) {
-                                      <span
-                                        class="badge badge-primary badge-xs font-mono font-bold"
-                                        data-testid="bucket-pomodoro-pill"
-                                      >
-                                        P{{ n }}
-                                      </span>
-                                    }
-                                    @if (extraPomodorosOf(t.id) > 0) {
-                                      <span
-                                        class="badge badge-primary badge-outline badge-xs font-mono"
-                                        data-testid="bucket-pomodoro-overflow"
-                                      >
-                                        +{{ extraPomodorosOf(t.id) }}
-                                      </span>
-                                    }
+                                    {{ focusSessionsOf(t.id) }} {{ focusSessionsOf(t.id) === 1 ? 'focus session' : 'focus sessions' }}@if (focusedOf(t.id) > 0) { · {{ formatDur(focusedOf(t.id)) }}}
                                   </span>
                                 } @else if (focusedOf(t.id) > 0) {
                                   <span class="badge badge-primary badge-outline badge-xs" data-testid="bucket-focused-badge">
-                                    {{ focusedOf(t.id) }}m focused
+                                    {{ formatDur(focusedOf(t.id)) }} focused
                                   </span>
                                 }
                               </div>
@@ -576,19 +561,11 @@ export class TodayPageComponent {
   }
 
   focusedOf(taskId: string): number {
-    return this.state.focusMinutesByTask()[taskId] ?? 0;
+    return this.state.bucketStats()[taskId]?.focusMinutes ?? 0;
   }
 
-  pomodorosOf(taskId: string): number {
-    return this.state.pomodorosByTask()[taskId] ?? 0;
-  }
-
-  visiblePomodorosOf(taskId: string): number[] {
-    return Array.from({ length: Math.min(this.pomodorosOf(taskId), 4) }, (_, i) => i + 1);
-  }
-
-  extraPomodorosOf(taskId: string): number {
-    return Math.max(0, this.pomodorosOf(taskId) - 4);
+  focusSessionsOf(taskId: string): number {
+    return this.state.bucketStats()[taskId]?.focusSessions ?? 0;
   }
 
   daysWorkedOf(taskId: string): number {

@@ -279,28 +279,70 @@ export function bucketTasks(allTasks: readonly TaskItem[]): TaskItem[] {
 export interface BucketProgress {
   daysWorked: number;
   lastWorked: string | null;
+  focusSessions: number;
+  focusMinutes: number;
 }
 
 /**
- * Computes multi-day progress for Bucket tasks from their completed linked daily slices.
+ * Computes multi-day progress for Bucket parent tasks from their completed linked daily slices
+ * and logged focus sessions (both on linked daily slices and directly on the bucket task).
  */
-export function bucketProgress(allTasks: readonly TaskItem[]): Record<string, BucketProgress> {
+export function bucketProgress(
+  allTasks: readonly TaskItem[],
+  days: Record<string, DayRecord> = {},
+): Record<string, BucketProgress> {
+  const sourceByTask = new Map<string, string>();
+  const bucketIds = new Set<string>();
+  const parentIds = new Set<string>();
   const datesByParent = new Map<string, Set<string>>();
-  for (const t of allTasks) {
-    if (!t.sourceTaskId || !t.done || !t.date) continue;
-    let set = datesByParent.get(t.sourceTaskId);
+  const sessionsByParent = new Map<string, number>();
+  const minutesByParent = new Map<string, number>();
+
+  const addDate = (parentId: string, iso: string) => {
+    let set = datesByParent.get(parentId);
     if (!set) {
       set = new Set<string>();
-      datesByParent.set(t.sourceTaskId, set);
+      datesByParent.set(parentId, set);
     }
-    set.add(t.date);
+    set.add(iso);
+  };
+
+  for (const t of allTasks) {
+    if (t.sourceTaskId) {
+      sourceByTask.set(t.id, t.sourceTaskId);
+      if (t.done && t.date) {
+        parentIds.add(t.sourceTaskId);
+        addDate(t.sourceTaskId, t.date);
+      }
+    } else if (t.date === null) {
+      bucketIds.add(t.id);
+    }
   }
+
+  for (const day of Object.values(days)) {
+    for (const s of day.sessions ?? []) {
+      if (s.kind !== 'focus' || !s.taskId || s.minutes <= 0) continue;
+      const parentId = sourceByTask.get(s.taskId) ?? (bucketIds.has(s.taskId) ? s.taskId : null);
+      if (!parentId) continue;
+      parentIds.add(parentId);
+      minutesByParent.set(parentId, (minutesByParent.get(parentId) ?? 0) + s.minutes);
+      if (isPomodoroSession(s)) {
+        sessionsByParent.set(parentId, (sessionsByParent.get(parentId) ?? 0) + 1);
+      }
+      if (isIsoDate(day.date)) {
+        addDate(parentId, day.date);
+      }
+    }
+  }
+
   const result: Record<string, BucketProgress> = {};
-  for (const [parentId, dateSet] of datesByParent.entries()) {
-    const sorted = [...dateSet].sort();
+  for (const parentId of parentIds) {
+    const sorted = [...(datesByParent.get(parentId) ?? [])].sort();
     result[parentId] = {
       daysWorked: sorted.length,
       lastWorked: sorted.at(-1) ?? null,
+      focusSessions: sessionsByParent.get(parentId) ?? 0,
+      focusMinutes: minutesByParent.get(parentId) ?? 0,
     };
   }
   return result;
@@ -373,26 +415,15 @@ export function isPomodoroSession(
 }
 
 /**
- * Counts completed Pomodoros per task from DayRecord focus sessions.
- * Rolls up Pomodoros from linked daily tasks (`sourceTaskId`) onto their parent bucket task ID.
+ * Counts completed Pomodoros (`P1`, `P2`, ...) per individual task from DayRecord focus sessions.
+ * Bucket parent totals are aggregated separately in `bucketProgress`.
  */
-export function pomodorosByTask(
-  days: Record<string, DayRecord>,
-  tasks: readonly TaskItem[] = [],
-): Record<string, number> {
-  const sourceByTask = new Map<string, string>();
-  for (const t of tasks) {
-    if (t.sourceTaskId) sourceByTask.set(t.id, t.sourceTaskId);
-  }
+export function pomodorosByTask(days: Record<string, DayRecord>): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const day of Object.values(days)) {
     for (const s of day.sessions ?? []) {
       if (!s.taskId || !isPomodoroSession(s)) continue;
       counts[s.taskId] = (counts[s.taskId] ?? 0) + 1;
-      const parentId = sourceByTask.get(s.taskId);
-      if (parentId) {
-        counts[parentId] = (counts[parentId] ?? 0) + 1;
-      }
     }
   }
   return counts;

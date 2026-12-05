@@ -393,6 +393,7 @@ async function noOverflow(page, label) {
   await page.locator('#focus button', { hasText: 'Stop' }).click();
   await page.locator('#focus').waitFor({ state: 'hidden' });
   await page.locator('[data-category="family"] [data-testid="focused-badge"]', { hasText: '7m focused' }).waitFor();
+  await page.locator('[data-bucket-category="family"] [data-testid="bucket-days-worked"]', { hasText: '1d worked' }).waitFor();
   await page.locator('[data-bucket-category="family"] [data-testid="bucket-focused-badge"]', { hasText: '7m focused' }).waitFor();
   assert.equal(await page.locator('[data-category="family"] [data-testid="pomodoro-pill"]').count(), 0, '7m focus does not earn P1');
 
@@ -519,7 +520,9 @@ async function noOverflow(page, label) {
   await page.locator('#focus').waitFor({ state: 'hidden' });
   await page.waitForFunction(() => window.__pipWindows[2].closed === true, null, { timeout: 3000 });
   await page.locator('[data-category="family"] [data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
-  await page.locator('[data-bucket-category="family"] [data-testid="bucket-pomodoro-pill"]', { hasText: 'P1' }).waitFor();
+  assert.equal(await page.locator('[data-bucket-category="family"] [data-testid="bucket-pomodoro-pill"]').count(), 0, 'bucket parent does not show P1/P2 pills');
+  await page.locator('[data-bucket-category="family"] [data-testid="bucket-days-worked"]', { hasText: '1d worked' }).waitFor();
+  await page.locator('[data-bucket-category="family"] [data-testid="bucket-focus-sessions"]', { hasText: '1 focus session · 23m' }).waitFor();
 
   // 6. Automatic daily carry-forward: create pending task on Yesterday, reload, assert auto-carried to Today with ↻ 1
   await page.getByRole('button', { name: 'Previous day' }).click();

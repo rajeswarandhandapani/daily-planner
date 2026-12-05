@@ -330,16 +330,54 @@ test('backups round-trip undated & dated tasks cleanly, refuse bad files, and sa
   assert.equal(addDays('2026-11-25', 1), '2026-11-26');
 });
 
-test('bucketProgress counts unique completed days worked per Bucket parent', () => {
+test('bucketProgress counts unique days worked, total focus sessions, and focus minutes per Bucket parent', () => {
   const items = [
     task({ id: 'p1', date: null, title: 'Multi-day project' }),
+    task({ id: 'p2', date: null, title: 'Returned task with direct focus' }),
     task({ id: 's1', sourceTaskId: 'p1', date: '2026-11-23', done: true }),
     task({ id: 's2', sourceTaskId: 'p1', date: '2026-11-23', done: true }),
     task({ id: 's3', sourceTaskId: 'p1', date: '2026-11-25', done: true }),
     task({ id: 's4', sourceTaskId: 'p1', date: '2026-11-26', done: false }),
+    task({ id: 'standalone', date: '2026-11-26', done: false }),
   ];
   assert.deepEqual(bucketProgress(items), {
-    p1: { daysWorked: 2, lastWorked: '2026-11-25' },
+    p1: { daysWorked: 2, lastWorked: '2026-11-25', focusSessions: 0, focusMinutes: 0 },
+  });
+
+  const days = {
+    '2026-11-23': {
+      date: '2026-11-23',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 'f1', taskId: 's1', kind: 'focus', minutes: 25, endedAt: '2026-11-23T09:30:00Z', completed: true },
+        { id: 'f2', taskId: 's1', kind: 'break', minutes: 5, endedAt: '2026-11-23T09:35:00Z', completed: true },
+      ],
+    },
+    '2026-11-24': {
+      date: '2026-11-24',
+      habits: {},
+      note: '',
+      sessions: [
+        // Focus logged on a slice that later rolled over / wasn't marked done still counts as a day worked.
+        { id: 'f3', taskId: 's4', kind: 'focus', minutes: 15, endedAt: '2026-11-24T10:00:00Z', completed: false },
+        { id: 'f4', taskId: 's4', kind: 'focus', minutes: 7, endedAt: '2026-11-24T10:30:00Z', completed: false },
+      ],
+    },
+    '2026-11-26': {
+      date: '2026-11-26',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 'f5', taskId: 's4', kind: 'focus', minutes: 25, endedAt: '2026-11-26T11:00:00Z', completed: true },
+        { id: 'f6', taskId: 'p2', kind: 'focus', minutes: 20, endedAt: '2026-11-26T12:00:00Z', completed: true },
+        { id: 'f7', taskId: 'standalone', kind: 'focus', minutes: 25, endedAt: '2026-11-26T13:00:00Z', completed: true },
+      ],
+    },
+  };
+  assert.deepEqual(bucketProgress(items, days), {
+    p1: { daysWorked: 4, lastWorked: '2026-11-26', focusSessions: 3, focusMinutes: 72 },
+    p2: { daysWorked: 1, lastWorked: '2026-11-26', focusSessions: 1, focusMinutes: 20 },
   });
 });
 
@@ -566,7 +604,7 @@ test('sync-merge.ts: exports and merges uiPrefs (theme) and ignores legacy today
   assert.deepEqual(merged.uiPrefs, { theme: 'dim' });
 });
 
-test('isPomodoroSession and pomodorosByTask count completed or >=15m focus sessions and roll up bucket tasks', () => {
+test('isPomodoroSession and pomodorosByTask count completed or >=15m focus sessions per daily task', () => {
   assert.equal(isPomodoroSession({ kind: 'focus', minutes: 25, completed: true }), true);
   assert.equal(isPomodoroSession({ kind: 'focus', minutes: 10, completed: true }), true);
   assert.equal(isPomodoroSession({ kind: 'focus', minutes: 15, completed: false }), true);
@@ -595,9 +633,10 @@ test('isPomodoroSession and pomodorosByTask count completed or >=15m focus sessi
     task({ id: 'other', date: '2026-11-25' }),
   ];
 
-  assert.deepEqual(pomodorosByTask(days, linkedTasks), {
-    child: 3,
-    parent: 3,
+  // Daily task tracks P1..Pn; bucket parent tracks total focus sessions & days worked in bucketProgress.
+  assert.deepEqual(pomodorosByTask(days), { child: 3 });
+  assert.deepEqual(bucketProgress(linkedTasks, days), {
+    parent: { daysWorked: 1, lastWorked: '2026-11-25', focusSessions: 3, focusMinutes: 64 },
   });
 
   // cleanDay via parseBackup preserves completed boolean when present
