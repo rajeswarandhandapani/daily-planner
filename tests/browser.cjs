@@ -168,6 +168,41 @@ async function noOverflow(page, label) {
         });
       } catch {}
     }
+    window.__pipWindows = [];
+    const mockRequestWindow = async function () {
+      const doc = document.implementation.createHTMLDocument('Mini Timer');
+      const listeners = {};
+      const stub = {
+        document: doc,
+        closed: false,
+        focus() {},
+        addEventListener(ev, fn) {
+          (listeners[ev] ??= []).push(fn);
+        },
+        close() {
+          if (this.closed) return;
+          this.closed = true;
+          for (const fn of listeners.pagehide ?? []) fn();
+        },
+      };
+      window.__pipWindows.push(stub);
+      return stub;
+    };
+    if (typeof DocumentPictureInPicture !== 'undefined') {
+      try {
+        Object.defineProperty(DocumentPictureInPicture.prototype, 'requestWindow', {
+          configurable: true,
+          writable: true,
+          value: mockRequestWindow,
+        });
+      } catch {}
+    }
+    try {
+      Object.defineProperty(window, 'documentPictureInPicture', {
+        configurable: true,
+        value: { requestWindow: mockRequestWindow },
+      });
+    } catch {}
   });
 
   // 1. Sign in and load Today
@@ -405,13 +440,44 @@ async function noOverflow(page, label) {
   assert.equal(await page.locator('#timer-bar').isVisible(), false, 'kit timer bar must stay hidden');
   await page.waitForFunction(() => window.__badges.at(-1) === 25, { timeout: 3000 });
 
+  // Open closable always-on-top mini timer (Document PiP), close without stopping timer, then reopen
+  await page.locator('[data-testid="focus-pip-btn"]').click();
+  await page.waitForFunction(() => window.__pipWindows.length === 1, null, { timeout: 3000 });
+  const pipFirstState = await page.evaluate(() => {
+    const w = window.__pipWindows[0];
+    return {
+      closed: w.closed,
+      time: w.document.querySelector('[data-pip-time]')?.textContent,
+      text: w.document.body.textContent,
+    };
+  });
+  assert.equal(pipFirstState.closed, false);
+  assert.equal(pipFirstState.time, '25:00');
+  assert.match(pipFirstState.text, /Design sync/);
+
+  await page.evaluate(() => window.__pipWindows[0].document.querySelector('[data-pip-close]')?.click());
+  assert.equal(await page.evaluate(() => window.__pipWindows[0].closed), true, 'Close button closes mini timer');
+  assert.equal(await page.locator('#focus').isVisible(), true, 'Closing mini timer keeps focus timer running');
+
+  await page.locator('[data-testid="focus-pip-btn"]').click();
+  await page.waitForFunction(() => window.__pipWindows.length === 2, null, { timeout: 3000 });
+
   await page.clock.fastForward(65 * 1000);
-  await page.waitForFunction(() => window.__badges.at(-1) === 24, { timeout: 3000 });
+  await page.waitForFunction(() => window.__badges.at(-1) === 24, null, { timeout: 3000 });
+  const pipUpdatedTime = await page.evaluate(() => window.__pipWindows[1].document.querySelector('[data-pip-time]')?.textContent);
+  assert.match(pipUpdatedTime || '', /^23:/, 'Mini timer stays synced with countdown');
 
   putLog.length = 0;
   await page.clock.fastForward(24 * 60 * 1000 + 1000);
   await page.locator('#focus').waitFor({ state: 'hidden' });
   await page.waitForFunction(expected => window.__badges.at(-1) === expected, idleBadge, { timeout: 3000 });
+  const pipCompleteText = await page.evaluate(() => {
+    const el = window.__pipWindows[1].document.querySelector('[data-pip-complete]');
+    return el && !el.hidden ? el.textContent : '';
+  });
+  assert.match(pipCompleteText, /Pomodoro P1 complete!/, 'Mini timer shows completion controls');
+  await page.evaluate(() => window.__pipWindows[1].document.querySelector('[data-pip-close-complete]')?.click());
+  assert.equal(await page.evaluate(() => window.__pipWindows[1].closed), true);
   const completeDialog = page.locator('[data-testid="pomodoro-complete-dialog"]');
   await completeDialog.waitFor({ state: 'visible' });
   await completeDialog.getByRole('heading', { name: 'Pomodoro P1 complete!' }).waitFor();
@@ -443,12 +509,15 @@ async function noOverflow(page, label) {
   await designCard.locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
   await designCard.locator('[data-testid="pomodoro-pill"]', { hasText: 'P2' }).waitFor();
 
-  // Stopping after >= 15m elapsed (16m) also earns a P badge on Book family flight & rolls up to Bucket
+  // Stopping after >= 15m elapsed (16m) also earns a P badge on Book family flight & auto-closes PiP on Stop
   await page.locator('[data-category="family"]').getByRole('button', { name: 'Focus on Book family flight' }).click();
   await page.locator('#focus').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="focus-pip-btn"]').click();
+  await page.waitForFunction(() => window.__pipWindows.length === 3, null, { timeout: 3000 });
   await page.clock.fastForward(16 * 60 * 1000 + 5000);
   await page.locator('#focus button', { hasText: 'Stop' }).click();
   await page.locator('#focus').waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => window.__pipWindows[2].closed === true, null, { timeout: 3000 });
   await page.locator('[data-category="family"] [data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
   await page.locator('[data-bucket-category="family"] [data-testid="bucket-pomodoro-pill"]', { hasText: 'P1' }).waitFor();
 
