@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { shortDate } from '../../kit/dates';
-import { addDays, isoDateOfTimestamp, nextMonday } from '../../domain/logic';
+import { addDays, isoDateOfTimestamp, nextMonday, type TaskPomodoro } from '../../domain/logic';
 import {
   CATEGORIES,
   type CategoryId,
@@ -86,7 +86,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                     type="button"
                     class="btn btn-outline btn-xs gap-1"
                     [attr.aria-label]="'Focus on ' + task().title"
-                    (click)="focusTimer.startFocus(task())"
+                    (click)="focusTimer.requestFocus(task())"
                   >
                     <svg class="w-2.5 h-2.5 fill-current" viewBox="0 0 12 12" aria-hidden="true">
                       <path d="M2.5 1.5L10.5 6L2.5 10.5Z" />
@@ -97,6 +97,15 @@ import { PlannerStateService } from '../../services/planner-state.service';
               }
             </div>
           </div>
+
+          @if (isFocusing() && focusTimer.focusGoal()) {
+            <p
+              class="m-0 mt-1 text-xs font-medium text-primary break-words"
+              data-testid="card-focus-goal"
+            >
+              Focusing on: {{ focusTimer.focusGoal() }}
+            </p>
+          }
 
           <div class="task-card-meta flex flex-wrap items-center gap-1.5 mt-1 text-xs opacity-80">
             @if (task().startTime; as st) {
@@ -155,12 +164,13 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 data-testid="pomodoro-badges"
                 [title]="focusedMin() + 'm focused'"
               >
-                @for (n of visiblePomodoros(); track n) {
+                @for (p of visiblePomodoros(); track p.index) {
                   <span
                     class="badge badge-primary badge-xs font-mono font-bold"
                     data-testid="pomodoro-pill"
+                    [attr.title]="pomodoroTooltip(p)"
                   >
-                    P{{ n }}
+                    P{{ p.index }}
                   </span>
                 }
                 @if (extraPomodoros() > 0) {
@@ -406,10 +416,11 @@ export class TaskCardComponent {
   readonly newSubtask = signal('');
 
   readonly focusedMin = computed(() => this.state.focusMinutesByTask()[this.task().id] ?? 0);
-  readonly pomodoroCount = computed(() => this.state.pomodorosByTask()[this.task().id] ?? 0);
-  readonly visiblePomodoros = computed(() =>
-    Array.from({ length: Math.min(this.pomodoroCount(), 4) }, (_, i) => i + 1),
+  readonly pomodoroSessions = computed(
+    () => this.state.pomodoroSessionsByTask()[this.task().id] ?? [],
   );
+  readonly pomodoroCount = computed(() => this.pomodoroSessions().length);
+  readonly visiblePomodoros = computed(() => this.pomodoroSessions().slice(0, 4));
   readonly extraPomodoros = computed(() => Math.max(0, this.pomodoroCount() - 4));
   readonly doneSubtasks = computed(() => this.task().subtasks.filter(s => s.done).length);
   readonly isFocusing = computed(
@@ -421,6 +432,10 @@ export class TaskCardComponent {
 
   formatShort(iso: string): string {
     return shortDate(iso);
+  }
+
+  pomodoroTooltip(p: TaskPomodoro): string {
+    return p.focusGoal ? `P${p.index} (${p.minutes}m) · ${p.focusGoal}` : `P${p.index} (${p.minutes}m)`;
   }
 
   toggleEdit(): void {

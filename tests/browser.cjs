@@ -386,9 +386,31 @@ async function noOverflow(page, label) {
   await page.getByText('Fix garage door').waitFor();
   await page.getByText('1/1 steps').waitFor();
 
-  // Focus 7m on pulled daily task "Book family flight" -> rolls up 7m to parent bucket task!
+  // Focus 7m on pulled daily task "Book family flight" -> asks for one single focus target first!
+  const focusStartDialog = page.locator('[data-testid="focus-start-dialog"]');
+  const focusGoalInput = focusStartDialog.getByRole('textbox', { name: 'What are you focusing on?' });
+  const startFocusSubmit = focusStartDialog.locator('[data-testid="start-focus-submit"]');
+  const confirmFocusGoal = async goal => {
+    await focusStartDialog.waitFor({ state: 'visible' });
+    assert.equal(await startFocusSubmit.isDisabled(), true, 'Start focus stays disabled until a single focus target is entered');
+    await focusGoalInput.fill(goal);
+    assert.equal(await startFocusSubmit.isDisabled(), false);
+    await startFocusSubmit.click();
+    await focusStartDialog.waitFor({ state: 'hidden' });
+  };
+
   await page.locator('[data-category="family"]').getByRole('button', { name: 'Focus on Book family flight' }).click();
+  await focusStartDialog.waitFor({ state: 'visible' });
+  assert.equal(await startFocusSubmit.isDisabled(), true, 'Cannot start focus with empty target');
+  await page.keyboard.press('Escape');
+  await focusStartDialog.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#focus').isVisible(), false, 'Canceling focus prompt does not start timer');
+
+  await page.locator('[data-category="family"]').getByRole('button', { name: 'Focus on Book family flight' }).click();
+  await confirmFocusGoal('Compare airline fares');
   await page.locator('#focus').waitFor({ state: 'visible' });
+  await page.locator('#focus-label', { hasText: 'Compare airline fares' }).waitFor();
+  await page.locator('[data-category="family"] [data-testid="card-focus-goal"]', { hasText: 'Focusing on: Compare airline fares' }).waitFor();
   await page.clock.fastForward(7 * 60 * 1000 + 5000);
   await page.locator('#focus button', { hasText: 'Stop' }).click();
   await page.locator('#focus').waitFor({ state: 'hidden' });
@@ -431,13 +453,17 @@ async function noOverflow(page, label) {
   await page.getByRole('button', { name: 'Delete Morning physio' }).click();
   await page.locator('dp-task-card', { hasText: 'Morning physio' }).waitFor({ state: 'hidden' });
 
-  // 5. Pomodoro 25m completion: taskbar minute badge (25 -> 24 -> pending count), card countdown, tab title, OS notification & P1/P2
+  // 5. Pomodoro 25m completion: single-thing prompt, taskbar minute badge (25 -> 24 -> pending count), card countdown, tab title, OS notification & P1/P2
   const designCard = page.locator('dp-task-card', { hasText: 'Design sync' });
   const idleBadge = await page.evaluate(() => window.__badges.at(-1));
   await page.getByRole('button', { name: 'Focus on Design sync' }).click();
+  await confirmFocusGoal('Review Q4 mockups');
   await page.locator('#focus').waitFor({ state: 'visible' });
+  await page.locator('#focus-label', { hasText: 'Review Q4 mockups' }).waitFor();
+  await page.locator('[data-testid="focus-bar-task"]', { hasText: 'Design sync' }).waitFor();
   await designCard.locator('[data-testid="card-focus-countdown"]').waitFor({ state: 'visible' });
-  assert.match(await page.title(), /\d+:\d{2} · Design sync/, 'Tab title shows live countdown');
+  await designCard.locator('[data-testid="card-focus-goal"]', { hasText: 'Focusing on: Review Q4 mockups' }).waitFor();
+  assert.match(await page.title(), /\d+:\d{2} · Review Q4 mockups/, 'Tab title shows live countdown with single focus goal');
   assert.equal(await page.locator('#timer-bar').isVisible(), false, 'kit timer bar must stay hidden');
   await page.waitForFunction(() => window.__badges.at(-1) === 25, { timeout: 3000 });
 
@@ -454,7 +480,7 @@ async function noOverflow(page, label) {
   });
   assert.equal(pipFirstState.closed, false);
   assert.equal(pipFirstState.time, '25:00');
-  assert.match(pipFirstState.text, /Design sync/);
+  assert.match(pipFirstState.text, /Review Q4 mockups/);
 
   await page.evaluate(() => window.__pipWindows[0].document.querySelector('[data-pip-close]')?.click());
   assert.equal(await page.evaluate(() => window.__pipWindows[0].closed), true, 'Close button closes mini timer');
@@ -482,7 +508,10 @@ async function noOverflow(page, label) {
   const completeDialog = page.locator('[data-testid="pomodoro-complete-dialog"]');
   await completeDialog.waitFor({ state: 'visible' });
   await completeDialog.getByRole('heading', { name: 'Pomodoro P1 complete!' }).waitFor();
-  await designCard.locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
+  await completeDialog.locator('[data-testid="complete-focus-goal"]', { hasText: 'Review Q4 mockups' }).waitFor();
+  const p1Pill = designCard.locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' });
+  await p1Pill.waitFor();
+  assert.match((await p1Pill.getAttribute('title')) || '', /Review Q4 mockups/, 'P1 pill tooltip records the focus goal');
   await page.waitForFunction(
     () => window.__notifications.some(n => n.title === 'Pomodoro P1 complete!'),
     { timeout: 4000 },
@@ -495,16 +524,19 @@ async function noOverflow(page, label) {
   const dayPut = putLog.find(p => p.chunkIds.includes('days-2026-11'));
   assert.ok(dayPut, 'days-2026-11 pushed immediately on Pomodoro completion');
   assert.ok(
-    dayPut.payloads.some(pl => pl.includes('"completed":true')),
-    'Synced day payload marks completed Pomodoro session',
+    dayPut.payloads.some(pl => pl.includes('"completed":true') && pl.includes('"focusGoal":"Review Q4 mockups"')),
+    'Synced day payload marks completed Pomodoro session with focusGoal',
   );
 
+  // Starting P2 from the completion dialog also asks what single thing to focus on next
   await completeDialog.getByRole('button', { name: 'Start P2' }).click();
   await completeDialog.waitFor({ state: 'hidden' });
+  await confirmFocusGoal('Finalize action items');
   await page.locator('#focus').waitFor({ state: 'visible' });
   await page.clock.fastForward(25 * 60 * 1000 + 1000);
   await completeDialog.waitFor({ state: 'visible' });
   await completeDialog.getByRole('heading', { name: 'Pomodoro P2 complete!' }).waitFor();
+  await completeDialog.locator('[data-testid="complete-focus-goal"]', { hasText: 'Finalize action items' }).waitFor();
   await completeDialog.getByRole('button', { name: 'Dismiss' }).click();
   await completeDialog.waitFor({ state: 'hidden' });
   await designCard.locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
@@ -512,6 +544,11 @@ async function noOverflow(page, label) {
 
   // Stopping after >= 15m elapsed (16m) also earns a P badge on Book family flight & auto-closes PiP on Stop
   await page.locator('[data-category="family"]').getByRole('button', { name: 'Focus on Book family flight' }).click();
+  await focusStartDialog.waitFor({ state: 'visible' });
+  await focusStartDialog.locator('[data-testid="focus-use-task-btn"]').click();
+  assert.equal(await focusGoalInput.inputValue(), 'Book family flight');
+  await startFocusSubmit.click();
+  await focusStartDialog.waitFor({ state: 'hidden' });
   await page.locator('#focus').waitFor({ state: 'visible' });
   await page.locator('[data-testid="focus-pip-btn"]').click();
   await page.waitForFunction(() => window.__pipWindows.length === 3, null, { timeout: 3000 });

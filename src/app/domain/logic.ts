@@ -429,6 +429,42 @@ export function pomodorosByTask(days: Record<string, DayRecord>): Record<string,
   return counts;
 }
 
+export interface TaskPomodoro {
+  index: number;
+  minutes: number;
+  focusGoal?: string;
+}
+
+/**
+ * Lists completed Pomodoro sessions (`P1`, `P2`, ...) per task in chronological order,
+ * including each session's duration and optional single-thing `focusGoal`.
+ */
+export function pomodoroSessionsByTask(
+  days: Record<string, DayRecord>,
+): Record<string, TaskPomodoro[]> {
+  const byTask: Record<string, Array<{ minutes: number; endedAt: string; focusGoal?: string }>> = {};
+  for (const day of Object.values(days)) {
+    for (const s of day.sessions ?? []) {
+      if (!s.taskId || !isPomodoroSession(s)) continue;
+      (byTask[s.taskId] ??= []).push({
+        minutes: s.minutes,
+        endedAt: s.endedAt,
+        ...(s.focusGoal ? { focusGoal: s.focusGoal } : {}),
+      });
+    }
+  }
+  const result: Record<string, TaskPomodoro[]> = {};
+  for (const [taskId, list] of Object.entries(byTask)) {
+    list.sort((a, b) => a.endedAt.localeCompare(b.endedAt));
+    result[taskId] = list.map((item, idx) => ({
+      index: idx + 1,
+      minutes: item.minutes,
+      ...(item.focusGoal ? { focusGoal: item.focusGoal } : {}),
+    }));
+  }
+  return result;
+}
+
 export function dayFocusMinutes(day: DayRecord | undefined): number {
   if (!day?.sessions?.length) return 0;
   let sum = 0;
@@ -987,11 +1023,11 @@ function cleanDayRecord(raw: unknown): DayRecord | null {
       const taskId = typeof s['taskId'] === 'string' && s['taskId'].trim() ? s['taskId'].trim().slice(0, 64) : null;
       const endedAt = typeof s['endedAt'] === 'string' && s['endedAt'] ? s['endedAt'].slice(0, 40) : `${d['date']}T12:00:00.000Z`;
       const completed = typeof s['completed'] === 'boolean' ? s['completed'] : undefined;
-      sessions.push(
-        completed !== undefined
-          ? { id: sid, taskId, kind, minutes, endedAt, completed }
-          : { id: sid, taskId, kind, minutes, endedAt },
-      );
+      const focusGoal = trimCap(s['focusGoal'], MAX_TITLE_LEN);
+      const cleanedSession: FocusSession = { id: sid, taskId, kind, minutes, endedAt };
+      if (completed !== undefined) cleanedSession.completed = completed;
+      if (focusGoal) cleanedSession.focusGoal = focusGoal;
+      sessions.push(cleanedSession);
     }
   }
 

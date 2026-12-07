@@ -15,6 +15,7 @@ import {
   nextMonthlyTask,
   overdueTasks,
   parseBackup,
+  pomodoroSessionsByTask,
   pomodorosByTask,
   rolloverTo,
   stripMonthPrefix,
@@ -32,6 +33,7 @@ import {
   MAX_GOALS,
   MAX_HABITS,
   MAX_SUBTASKS,
+  MAX_TITLE_LEN,
   MAX_TOP3,
   type PeriodPlan,
   type PlannerSettings,
@@ -96,6 +98,7 @@ export class PlannerStateService {
   readonly overdue = computed(() => overdueTasks(this.tasks(), this.today()));
   readonly focusMinutesByTask = computed(() => focusByTask(this.days()));
   readonly pomodorosByTask = computed(() => pomodorosByTask(this.days()));
+  readonly pomodoroSessionsByTask = computed(() => pomodoroSessionsByTask(this.days()));
   readonly activeHabits = computed(() => this.settings().habits.filter(h => !h.archived));
   readonly pendingTodayCount = computed(
     () => tasksForDayView(this.tasks(), this.today()).filter(t => !t.done).length,
@@ -736,9 +739,11 @@ export class PlannerStateService {
     kind: 'focus' | 'break',
     minutes: number,
     completed?: boolean,
+    focusGoal?: string,
   ): Promise<void> {
     const mins = Math.max(1, Math.min(480, Math.round(minutes)));
     const day = this.getOrCreateDay(date);
+    const cleanGoal = focusGoal?.trim().slice(0, MAX_TITLE_LEN) ?? '';
     const session: FocusSession = {
       id: uid('fs'),
       taskId,
@@ -746,6 +751,7 @@ export class PlannerStateService {
       minutes: mins,
       endedAt: new Date().toISOString(),
       ...(typeof completed === 'boolean' ? { completed } : {}),
+      ...(kind === 'focus' && cleanGoal ? { focusGoal: cleanGoal } : {}),
     };
     day.sessions.push(session);
     await this.saveDay(day);

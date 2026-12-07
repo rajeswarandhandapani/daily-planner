@@ -28,6 +28,7 @@ import {
   overdueTasks,
   parseBackup,
   planningStreak,
+  pomodoroSessionsByTask,
   pomodorosByTask,
   reminderSummary,
   shiftMonth,
@@ -618,8 +619,8 @@ test('isPomodoroSession and pomodorosByTask count completed or >=15m focus sessi
       habits: {},
       note: '',
       sessions: [
-        { id: 's1', taskId: 'child', kind: 'focus', minutes: 25, endedAt: '2026-11-25T09:30:00Z', completed: true },
-        { id: 's2', taskId: 'child', kind: 'focus', minutes: 15, endedAt: '2026-11-25T10:00:00Z', completed: false },
+        { id: 's1', taskId: 'child', kind: 'focus', minutes: 25, endedAt: '2026-11-25T09:30:00Z', completed: true, focusGoal: 'Draft introduction' },
+        { id: 's2', taskId: 'child', kind: 'focus', minutes: 15, endedAt: '2026-11-25T10:00:00Z', completed: false, focusGoal: '  Outline section 2  ' },
         { id: 's3', taskId: 'child', kind: 'focus', minutes: 14, endedAt: '2026-11-25T10:30:00Z', completed: false },
         { id: 's4', taskId: 'child', kind: 'focus', minutes: 10, endedAt: '2026-11-25T11:00:00Z', completed: true },
         { id: 's5', taskId: 'child', kind: 'break', minutes: 25, endedAt: '2026-11-25T11:30:00Z', completed: true },
@@ -635,11 +636,18 @@ test('isPomodoroSession and pomodorosByTask count completed or >=15m focus sessi
 
   // Daily task tracks P1..Pn; bucket parent tracks total focus sessions & days worked in bucketProgress.
   assert.deepEqual(pomodorosByTask(days), { child: 3 });
+  assert.deepEqual(pomodoroSessionsByTask(days), {
+    child: [
+      { index: 1, minutes: 25, focusGoal: 'Draft introduction' },
+      { index: 2, minutes: 15, focusGoal: '  Outline section 2  ' },
+      { index: 3, minutes: 10 },
+    ],
+  });
   assert.deepEqual(bucketProgress(linkedTasks, days), {
     parent: { daysWorked: 1, lastWorked: '2026-11-25', focusSessions: 3, focusMinutes: 64 },
   });
 
-  // cleanDay via parseBackup preserves completed boolean when present
+  // cleanDay via parseBackup preserves completed boolean and trimmed focusGoal when present
   const parsed = parseBackup(
     JSON.stringify({
       app: 'daily-planner',
@@ -652,7 +660,10 @@ test('isPomodoroSession and pomodorosByTask count completed or >=15m focus sessi
     }),
   );
   assert.equal(parsed.days[0].sessions[0].completed, true);
+  assert.equal(parsed.days[0].sessions[0].focusGoal, 'Draft introduction');
   assert.equal(parsed.days[0].sessions[1].completed, false);
+  assert.equal(parsed.days[0].sessions[1].focusGoal, 'Outline section 2');
+  assert.equal(parsed.days[0].sessions[2].focusGoal, undefined);
 });
 
 test('sync-merge.ts: unions DayRecord.sessions across devices without dropping sessions', () => {

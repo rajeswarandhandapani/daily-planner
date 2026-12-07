@@ -193,6 +193,8 @@ export class FocusPipService {
       const running = this.timer.running();
       const kind = this.timer.kind();
       const label = this.timer.label();
+      const focusGoal = this.timer.focusGoal();
+      const displayTarget = kind === 'break' ? label : (focusGoal || label);
       const formattedTime = this.timer.formattedTime();
       const progressPct = this.timer.progressPct();
       const alert = this.timer.completionAlert();
@@ -209,11 +211,12 @@ export class FocusPipService {
         dom.runningView.hidden = false;
         dom.completeView.hidden = true;
         dom.kindBadge.textContent = kind === 'break' ? 'Break' : 'Focus';
-        dom.runningTitle.textContent = label;
-        dom.runningTitle.title = label;
+        dom.runningTitle.textContent = displayTarget;
+        dom.runningTitle.title =
+          kind === 'focus' && focusGoal && focusGoal !== label ? `${focusGoal} — ${label}` : displayTarget;
         dom.countdown.textContent = formattedTime;
         dom.progressFill.style.width = `${progressPct}%`;
-        win.document.title = `${formattedTime} · ${kind === 'break' ? 'Break' : label}`;
+        win.document.title = `${formattedTime} · ${kind === 'break' ? 'Break' : displayTarget}`;
         return;
       }
 
@@ -223,8 +226,12 @@ export class FocusPipService {
         dom.completeBadge.textContent = `P${alert.pomodoroNumber}`;
         dom.completeMinutes.textContent = `${alert.minutes}m`;
         dom.completeHeading.textContent = `Pomodoro P${alert.pomodoroNumber} complete!`;
-        dom.completeTask.textContent = alert.taskTitle;
-        dom.completeTask.title = alert.taskTitle;
+        const completeSubject = alert.focusGoal || alert.taskTitle;
+        dom.completeTask.textContent = completeSubject;
+        dom.completeTask.title =
+          alert.focusGoal && alert.focusGoal !== alert.taskTitle
+            ? `${alert.focusGoal} — ${alert.taskTitle}`
+            : alert.taskTitle;
         dom.breakBtn.textContent = `Start ${alert.breakMinutes}m break`;
         dom.nextBtn.textContent = `Start P${alert.pomodoroNumber + 1}`;
         const task = alert.taskId ? tasks.find(t => t.id === alert.taskId) : undefined;
@@ -308,15 +315,18 @@ export class FocusPipService {
     if (this.timer.running()) {
       const kind = this.timer.kind();
       const label = this.timer.label();
+      const focusGoal = this.timer.focusGoal();
+      const displayTarget = kind === 'break' ? label : (focusGoal || label);
       const formatted = this.timer.formattedTime();
       dom.runningView.hidden = false;
       dom.completeView.hidden = true;
       dom.kindBadge.textContent = kind === 'break' ? 'Break' : 'Focus';
-      dom.runningTitle.textContent = label;
-      dom.runningTitle.title = label;
+      dom.runningTitle.textContent = displayTarget;
+      dom.runningTitle.title =
+        kind === 'focus' && focusGoal && focusGoal !== label ? `${focusGoal} — ${label}` : displayTarget;
       dom.countdown.textContent = formatted;
       dom.progressFill.style.width = `${this.timer.progressPct()}%`;
-      win.document.title = `${formatted} · ${kind === 'break' ? 'Break' : label}`;
+      win.document.title = `${formatted} · ${kind === 'break' ? 'Break' : displayTarget}`;
       return;
     }
 
@@ -327,8 +337,12 @@ export class FocusPipService {
       dom.completeBadge.textContent = `P${alert.pomodoroNumber}`;
       dom.completeMinutes.textContent = `${alert.minutes}m`;
       dom.completeHeading.textContent = `Pomodoro P${alert.pomodoroNumber} complete!`;
-      dom.completeTask.textContent = alert.taskTitle;
-      dom.completeTask.title = alert.taskTitle;
+      const completeSubject = alert.focusGoal || alert.taskTitle;
+      dom.completeTask.textContent = completeSubject;
+      dom.completeTask.title =
+        alert.focusGoal && alert.focusGoal !== alert.taskTitle
+          ? `${alert.focusGoal} — ${alert.taskTitle}`
+          : alert.taskTitle;
       dom.breakBtn.textContent = `Start ${alert.breakMinutes}m break`;
       dom.nextBtn.textContent = `Start P${alert.pomodoroNumber + 1}`;
       const task = alert.taskId ? this.state.tasks().find(t => t.id === alert.taskId) : undefined;

@@ -83,6 +83,8 @@ export interface FocusSession {
   minutes: number;
   endedAt: string;
   completed?: boolean;
+  /** Single focus intention chosen when starting this focus session. */
+  focusGoal?: string;
 }
 
 export interface DayRecord {

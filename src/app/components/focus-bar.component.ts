@@ -14,9 +14,17 @@ import { FocusTimerService } from '../services/focus-timer.service';
       aria-label="Focus timer"
       [hidden]="!timer.running()"
     >
-      <span id="focus-label">
-        {{ timer.kind() === 'break' ? 'Break · ' : 'Focus · ' }}{{ timer.label() }}
-      </span>
+      <div class="focus-bar-text">
+        <span
+          id="focus-label"
+          [attr.title]="timer.kind() === 'break' ? timer.label() : (timer.focusGoal() ? timer.focusGoal() + ' — ' + timer.label() : timer.label())"
+        >
+          {{ timer.kind() === 'break' ? 'Break · ' + timer.label() : 'Focus · ' + (timer.focusGoal() || timer.label()) }}
+        </span>
+        @if (timer.kind() === 'focus' && timer.focusGoal() && timer.focusGoal() !== timer.label()) {
+          <span class="focus-bar-sub" data-testid="focus-bar-task">{{ timer.label() }}</span>
+        }
+      </div>
       <b id="focus-time">{{ timer.formattedTime() }}</b>
       <button
         type="button"

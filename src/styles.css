@@ -624,13 +624,28 @@ dp-habit-strip {
   overflow: hidden;
 }
 
-.focus-bar > span {
+.focus-bar-text {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+#focus-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.focus-bar-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  opacity: 0.72;
 }
 
 .focus-bar > b {

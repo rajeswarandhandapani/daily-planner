@@ -4,12 +4,13 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { CloudSyncService } from '../kit/cloud-sync.service';
 import { ToastService } from '../kit/toast.service';
-import { MIN_POMODORO_MINUTES, type TaskItem } from '../domain/models';
+import { MAX_TITLE_LEN, MIN_POMODORO_MINUTES, type TaskItem } from '../domain/models';
 import { PlannerStateService } from './planner-state.service';
 
 export interface FocusCompletionAlert {
   taskId: string | null;
   taskTitle: string;
+  focusGoal?: string;
   pomodoroNumber: number;
   minutes: number;
   breakMinutes: number;
@@ -32,6 +33,8 @@ export class FocusTimerService {
   readonly kind = signal<'focus' | 'break'>('focus');
   readonly activeTaskId = signal<string | null>(null);
   readonly label = signal('Focus');
+  readonly focusGoal = signal('');
+  readonly pendingFocusTask = signal<TaskItem | null>(null);
   readonly remainingSec = signal(0);
   readonly progressPct = signal(100);
   readonly formattedTime = computed(() => formatStamp(this.remainingSec()));
@@ -53,15 +56,18 @@ export class FocusTimerService {
   constructor() {
     effect(() => {
       const rev = this.state.dataRevision();
-      if (rev > 0 && this.running()) {
-        this.cancelSilently();
+      if (rev > 0) {
+        this.pendingFocusTask.set(null);
+        if (this.running()) {
+          this.cancelSilently();
+        }
       }
     });
 
     effect(() => {
       if (typeof document === 'undefined') return;
       if (this.running()) {
-        const prefix = this.kind() === 'break' ? 'Break' : this.label();
+        const prefix = this.kind() === 'break' ? 'Break' : (this.focusGoal() || this.label());
         document.title = `${this.formattedTime()} · ${prefix} — ${this.baseTitle}`;
       } else {
         document.title = this.baseTitle;
@@ -94,7 +100,27 @@ export class FocusTimerService {
     }
   }
 
-  startFocus(task: TaskItem): void {
+  /** Prompts the user to name the one single thing they will focus on before starting the timer. */
+  requestFocus(task: TaskItem): void {
+    this.completionAlert.set(null);
+    this.pendingFocusTask.set(task);
+  }
+
+  cancelFocusRequest(): void {
+    this.pendingFocusTask.set(null);
+  }
+
+  confirmStartFocus(rawGoal: string): boolean {
+    const task = this.pendingFocusTask();
+    const cleanGoal = rawGoal.trim().slice(0, MAX_TITLE_LEN);
+    if (!task || !cleanGoal) return false;
+    this.pendingFocusTask.set(null);
+    this.startFocus(task, cleanGoal);
+    return true;
+  }
+
+  startFocus(task: TaskItem, focusGoal?: string): void {
+    this.pendingFocusTask.set(null);
     this.completionAlert.set(null);
     if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
       try {
@@ -103,16 +129,19 @@ export class FocusTimerService {
     }
     if (this.running()) this.finish('stopped');
     const minutes = this.state.settings().focusMinutes;
+    const cleanGoal = focusGoal?.trim().slice(0, MAX_TITLE_LEN) ?? '';
     this.startCountdown({
       kind: 'focus',
       minutes,
       taskId: task.id,
       date: this.state.today(),
       label: task.title,
+      focusGoal: cleanGoal,
     });
   }
 
   startBreak(minutes: number): void {
+    this.pendingFocusTask.set(null);
     this.completionAlert.set(null);
     if (this.running()) this.finish('stopped');
     this.startCountdown({
@@ -121,6 +150,7 @@ export class FocusTimerService {
       taskId: null,
       date: this.state.today(),
       label: `${minutes}-min break`,
+      focusGoal: '',
     });
   }
 
@@ -139,7 +169,10 @@ export class FocusTimerService {
     if (!alert?.taskId) return;
     const task = this.state.tasks().find(t => t.id === alert.taskId);
     if (task && !task.done) {
-      this.startFocus(task);
+      this.requestFocus(task);
+      try {
+        window?.focus?.();
+      } catch {}
     }
   }
 
@@ -174,6 +207,8 @@ export class FocusTimerService {
     this.adjusted = false;
     this.running.set(false);
     this.activeTaskId.set(null);
+    this.focusGoal.set('');
+    this.pendingFocusTask.set(null);
     this.completionAlert.set(null);
     void this.keepAwake(false);
   }
@@ -184,6 +219,7 @@ export class FocusTimerService {
     taskId: string | null;
     date: string;
     label: string;
+    focusGoal: string;
   }): void {
     if (this.state.settings().beep && typeof AudioContext !== 'undefined') {
       try {
@@ -197,6 +233,7 @@ export class FocusTimerService {
     this.kind.set(opts.kind);
     this.activeTaskId.set(opts.taskId);
     this.label.set(opts.label);
+    this.focusGoal.set(opts.focusGoal);
     this.sessionDate = opts.date;
     this.plannedMs = opts.minutes * 60_000;
     this.startedAt = Date.now();
@@ -228,6 +265,8 @@ export class FocusTimerService {
     const currentKind = this.kind();
     const taskId = this.activeTaskId();
     const currentLabel = this.label();
+    const currentGoal = this.focusGoal();
+    const displaySubject = currentGoal || currentLabel;
     const date = this.sessionDate || this.state.today();
     const elapsedMs = this.startedAt ? Math.max(0, Date.now() - this.startedAt) : 0;
     const plannedMinutes = Math.max(1, Math.round(this.plannedMs / 60_000));
@@ -238,6 +277,7 @@ export class FocusTimerService {
     this.adjusted = false;
     this.running.set(false);
     this.activeTaskId.set(null);
+    this.focusGoal.set('');
     void this.keepAwake(false);
 
     if (reason === 'completed') {
@@ -252,7 +292,14 @@ export class FocusTimerService {
       const pomodoroNumber =
         currentKind === 'focus' && taskId ? (this.state.pomodorosByTask()[taskId] ?? 0) + 1 : 1;
 
-      void this.logAndSync(date, taskId, currentKind, loggedMin, true);
+      void this.logAndSync(
+        date,
+        taskId,
+        currentKind,
+        loggedMin,
+        true,
+        currentKind === 'focus' ? currentGoal || undefined : undefined,
+      );
 
       if (currentKind === 'focus') {
         this.completedFocusCount += 1;
@@ -261,16 +308,17 @@ export class FocusTimerService {
         this.completionAlert.set({
           taskId,
           taskTitle: currentLabel,
+          ...(currentGoal ? { focusGoal: currentGoal } : {}),
           pomodoroNumber,
           minutes: loggedMin,
           breakMinutes: breakMin,
         });
         void this.sendNotification(
           `Pomodoro P${pomodoroNumber} complete!`,
-          `${currentLabel} (${loggedMin}m focused) — time for a ${breakMin}m break.`,
+          `${displaySubject} (${loggedMin}m focused) — time for a ${breakMin}m break.`,
           'daily-planner-pomodoro',
         );
-        this.toast.show(`${loggedMin}m focused on “${currentLabel}” (P${pomodoroNumber}).`, {
+        this.toast.show(`${loggedMin}m focused on “${displaySubject}” (P${pomodoroNumber}).`, {
           label: `Start ${breakMin}m break`,
           run: () => this.startBreak(breakMin),
         });
@@ -291,11 +339,11 @@ export class FocusTimerService {
       const earnedPomodoro = elapsedMin >= MIN_POMODORO_MINUTES;
       const pomodoroNumber =
         earnedPomodoro && taskId ? (this.state.pomodorosByTask()[taskId] ?? 0) + 1 : 0;
-      void this.logAndSync(date, taskId, 'focus', elapsedMin, false);
+      void this.logAndSync(date, taskId, 'focus', elapsedMin, false, currentGoal || undefined);
       this.toast.show(
         earnedPomodoro
-          ? `Logged ${elapsedMin}m on “${currentLabel}” (P${pomodoroNumber}).`
-          : `Logged ${elapsedMin}m on “${currentLabel}”.`,
+          ? `Logged ${elapsedMin}m on “${displaySubject}” (P${pomodoroNumber}).`
+          : `Logged ${elapsedMin}m on “${displaySubject}”.`,
       );
     } else if (currentKind === 'break' && elapsedMin >= 1) {
       void this.logAndSync(date, null, 'break', elapsedMin, false);
@@ -311,8 +359,9 @@ export class FocusTimerService {
     kind: 'focus' | 'break',
     minutes: number,
     completed: boolean,
+    focusGoal?: string,
   ): Promise<void> {
-    await this.state.logSession(date, taskId, kind, minutes, completed);
+    await this.state.logSession(date, taskId, kind, minutes, completed, focusGoal);
     this.cloudSync.flushIfDirty();
   }
 

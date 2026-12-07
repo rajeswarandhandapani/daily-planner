@@ -44,9 +44,18 @@ import { PlannerStateService } from '../services/planner-state.service';
               <h2 id="pomodoro-complete-title" class="text-lg font-bold m-0">
                 Pomodoro P{{ alert.pomodoroNumber }} complete!
               </h2>
-              <p class="text-sm opacity-85 m-0 break-words">
-                {{ alert.taskTitle }}
-              </p>
+              @if (alert.focusGoal && alert.focusGoal !== alert.taskTitle) {
+                <p class="text-sm font-medium m-0 break-words" data-testid="complete-focus-goal">
+                  {{ alert.focusGoal }}
+                </p>
+                <p class="text-xs opacity-70 m-0 break-words">
+                  Task: {{ alert.taskTitle }}
+                </p>
+              } @else {
+                <p class="text-sm opacity-85 m-0 break-words">
+                  {{ alert.taskTitle }}
+                </p>
+              }
             </div>
 
             <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
