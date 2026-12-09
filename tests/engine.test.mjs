@@ -4,6 +4,7 @@ import {
   addDays,
   addMonthsIso,
   applyMonthPrefix,
+  bucketIdsInPlan,
   bucketProgress,
   bucketTasks,
   carryForwardPending,
@@ -329,6 +330,22 @@ test('backups round-trip undated & dated tasks cleanly, refuse bad files, and sa
   assert.equal(sanitized.tasks[4].top3, false);
   assert.equal(sanitized.days[0].sessions.length, 0);
   assert.equal(addDays('2026-11-25', 1), '2026-11-26');
+});
+
+test('bucketIdsInPlan includes both pending and completed linked tasks on target date only', () => {
+  const items = [
+    task({ id: 'p1', date: null, title: 'Pending today' }),
+    task({ id: 'p2', date: null, title: 'Completed today' }),
+    task({ id: 'p3', date: null, title: 'Pulled on another day' }),
+    task({ id: 'p4', date: null, title: 'Not pulled yet' }),
+    task({ id: 'd1', sourceTaskId: 'p1', date: '2026-11-25', done: false }),
+    task({ id: 'd2', sourceTaskId: 'p2', date: '2026-11-25', done: true }),
+    task({ id: 'd3', sourceTaskId: 'p3', date: '2026-11-26', done: false }),
+    task({ id: 'standalone', date: '2026-11-25', done: false }),
+  ];
+  assert.deepEqual([...bucketIdsInPlan(items, '2026-11-25')].sort(), ['p1', 'p2']);
+  assert.deepEqual([...bucketIdsInPlan(items, '2026-11-26')].sort(), ['p3']);
+  assert.deepEqual([...bucketIdsInPlan(items, '2026-11-27')], []);
 });
 
 test('bucketProgress counts unique days worked, total focus sessions, and focus minutes per Bucket parent', () => {

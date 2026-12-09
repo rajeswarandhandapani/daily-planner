@@ -3,6 +3,7 @@ import { shortDate } from '../kit/dates';
 import { ToastService } from '../kit/toast.service';
 import {
   applyMonthPrefix,
+  bucketIdsInPlan,
   bucketProgress,
   bucketTasks,
   carryForwardPending,
@@ -530,11 +531,7 @@ export class PlannerStateService {
     const sources = all.filter(t => idSet.has(t.id) && t.date === null && !t.done);
     if (!sources.length) return;
 
-    const alreadyInPlan = new Set(
-      all
-        .filter(t => t.date === targetDate && !t.done && t.sourceTaskId)
-        .map(t => t.sourceTaskId as string),
-    );
+    const alreadyInPlan = bucketIdsInPlan(all, targetDate);
     let targetTop3 = top3CountOnScope(all, targetDate);
     const existingOnDay = this.tasksByDate()[targetDate] ?? [];
     let maxOrder = existingOnDay.reduce((m, t) => Math.max(m, t.order), -1);

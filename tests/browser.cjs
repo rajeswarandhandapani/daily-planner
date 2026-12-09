@@ -273,6 +273,16 @@ async function noOverflow(page, label) {
     await bucketToggle.click();
   }
   await page.locator('[data-bucket-category="household"] [data-testid="in-plan-badge"]').waitFor();
+  assert.equal(
+    await page.getByRole('button', { name: 'Pull Fix kitchen hinge into plan' }).count(),
+    0,
+    'already-in-plan bucket task hides Pull into Today button',
+  );
+  assert.equal(
+    await page.getByRole('checkbox', { name: 'Select Fix kitchen hinge to pull' }).count(),
+    0,
+    'already-in-plan bucket task hides pull selection checkbox',
+  );
   await page.getByRole('checkbox', { name: 'Select Book family flight to pull' }).check();
   await page.getByRole('checkbox', { name: 'Select Plan weekend dinner to pull' }).check();
   await page.locator('[data-testid="pull-selected-btn"]', { hasText: '+ Pull selected (2)' }).click();
@@ -296,10 +306,27 @@ async function noOverflow(page, label) {
     .locator('[data-category="household"] .task-title')
     .evaluate(el => getComputedStyle(el).textDecorationLine);
   assert.match(strikeCss, /line-through/, 'completed task title is visibly struck out');
-  // Parent still exists in bucket and is now eligible to pull again (no longer In plan)
-  const pullHingeBtn = page.getByRole('button', { name: 'Pull Fix kitchen hinge into plan' });
-  await pullHingeBtn.waitFor();
-  assert.equal((await pullHingeBtn.innerText()).trim(), 'Pull into Today');
+  // Parent still exists in bucket, shows "Done today ✓", and must NOT show an option to pull again into Today
+  await page.locator('[data-bucket-category="household"] [data-testid="done-today-badge"]', { hasText: 'Done today ✓' }).waitFor();
+  assert.equal(
+    await page.getByRole('button', { name: 'Pull Fix kitchen hinge into plan' }).count(),
+    0,
+    'completed task already in Today plan does not show Pull into Today button',
+  );
+  assert.equal(
+    await page.getByRole('checkbox', { name: 'Select Fix kitchen hinge to pull' }).count(),
+    0,
+    'completed task already in Today plan does not show pull selection checkbox',
+  );
+  // Switching to Tomorrow still lets the unfinished bucket task be pulled into Tomorrow
+  await page.getByRole('button', { name: 'Next day' }).click();
+  await page.getByRole('heading', { name: 'Thursday, November 26' }).waitFor();
+  const pullHingeTomorrowBtn = page.getByRole('button', { name: 'Pull Fix kitchen hinge into plan' });
+  await pullHingeTomorrowBtn.waitFor();
+  assert.equal((await pullHingeTomorrowBtn.innerText()).trim(), 'Pull into Nov 26');
+  await page.getByRole('button', { name: 'Back to today →' }).click();
+  await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Pull Fix kitchen hinge into plan' }).count(), 0);
   assert.equal(await page.locator('[data-bucket-task] button[aria-label*="Finish "]').count(), 0, 'no Finish tick button in bucket');
   assert.equal(await page.locator('[data-bucket-task] button[aria-label*="Edit "]').count(), 0, 'no Edit button in bucket');
 

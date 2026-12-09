@@ -12,6 +12,7 @@ import { RouterLink } from '@angular/router';
 import { dayLetter, longDate, shortDate } from '../../kit/dates';
 import {
   addDays,
+  bucketIdsInPlan,
   dayLoad,
   dayStatus,
   detectConflicts,
@@ -260,14 +261,15 @@ import { TaskCardComponent } from './task-card.component';
                           [attr.data-cat]="t.category"
                         >
                           <div class="flex items-start gap-2 min-w-0 flex-1">
-                            <input
-                              type="checkbox"
-                              class="checkbox checkbox-sm checkbox-primary mt-0.5 flex-none"
-                              [checked]="selectedBucketIds().has(t.id)"
-                              [disabled]="pulledOnSelectedDate().has(t.id)"
-                              [attr.aria-label]="'Select ' + t.title + ' to pull'"
-                              (change)="toggleBucketSelection(t.id)"
-                            />
+                            @if (!inPlanOnSelectedDate().has(t.id)) {
+                              <input
+                                type="checkbox"
+                                class="checkbox checkbox-sm checkbox-primary mt-0.5 flex-none"
+                                [checked]="selectedBucketIds().has(t.id)"
+                                [attr.aria-label]="'Select ' + t.title + ' to pull'"
+                                (change)="toggleBucketSelection(t.id)"
+                              />
+                            }
                             <div class="min-w-0 flex-1">
                               <button
                                 type="button"
@@ -291,11 +293,6 @@ import { TaskCardComponent } from './task-card.component';
                                     {{ daysWorkedOf(t.id) }}d worked
                                   </span>
                                 }
-                                @if (doneOnSelectedDate().has(t.id)) {
-                                  <span class="badge badge-success badge-outline badge-xs" data-testid="done-today-badge">
-                                    {{ state.selectedDate() === state.today() ? 'Done today ✓' : 'Done ✓' }}
-                                  </span>
-                                }
                                 @if (focusSessionsOf(t.id) > 0) {
                                   <span
                                     class="badge badge-primary badge-outline badge-xs"
@@ -317,6 +314,10 @@ import { TaskCardComponent } from './task-card.component';
                             @if (pulledOnSelectedDate().has(t.id)) {
                               <span class="badge badge-success badge-outline badge-xs" data-testid="in-plan-badge">
                                 In plan
+                              </span>
+                            } @else if (doneOnSelectedDate().has(t.id)) {
+                              <span class="badge badge-success badge-outline badge-xs" data-testid="done-today-badge">
+                                {{ state.selectedDate() === state.today() ? 'Done today ✓' : 'Done ✓' }}
                               </span>
                             } @else {
                               <button
@@ -477,13 +478,17 @@ export class TodayPageComponent {
     return ids;
   });
 
+  readonly inPlanOnSelectedDate = computed(() =>
+    bucketIdsInPlan(this.visibleTasks(), this.state.selectedDate()),
+  );
+
   readonly bucketCategoryGroups = computed(() => groupTasksByCategory(this.state.bucket()));
 
   readonly pullableBucketIds = computed(() => {
-    const pulled = this.pulledOnSelectedDate();
+    const inPlan = this.inPlanOnSelectedDate();
     return this.state
       .bucket()
-      .filter(t => !pulled.has(t.id))
+      .filter(t => !inPlan.has(t.id))
       .map(t => t.id);
   });
 
@@ -577,6 +582,7 @@ export class TodayPageComponent {
   }
 
   toggleBucketSelection(id: string): void {
+    if (this.inPlanOnSelectedDate().has(id)) return;
     this.selectedBucketIds.update(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);

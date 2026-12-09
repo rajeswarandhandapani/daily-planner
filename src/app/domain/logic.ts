@@ -276,6 +276,20 @@ export function bucketTasks(allTasks: readonly TaskItem[]): TaskItem[] {
   return sortTasksByPriority(allTasks.filter(t => t.date === null && !t.done));
 }
 
+/**
+ * Returns the set of Bucket parent task IDs that already have a linked task
+ * (pending or completed) on `targetIso`.
+ */
+export function bucketIdsInPlan(allTasks: readonly TaskItem[], targetIso: string): Set<string> {
+  const ids = new Set<string>();
+  for (const t of allTasks) {
+    if (t.date === targetIso && t.sourceTaskId) {
+      ids.add(t.sourceTaskId);
+    }
+  }
+  return ids;
+}
+
 export interface BucketProgress {
   daysWorked: number;
   lastWorked: string | null;
