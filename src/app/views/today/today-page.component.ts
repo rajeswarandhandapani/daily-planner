@@ -114,6 +114,9 @@ import { TaskCardComponent } from './task-card.component';
       </button>
     </header>
 
+    <!-- Daily Habits -->
+    <dp-habit-strip [date]="state.selectedDate()" />
+
     <!-- Main 2-Column Split Workspace -->
     <div class="today-grid">
       <!-- Primary Left Column: Daily Plan -->
@@ -201,7 +204,7 @@ import { TaskCardComponent } from './task-card.component';
         </section>
       </div>
 
-      <!-- Context Right Rail: Bucket + Habits + Weekly Goals + Daily Note -->
+      <!-- Context Right Rail: Bucket + Weekly Goals + Daily Note -->
       <aside class="today-rail" aria-label="Planning sidebar">
         <!-- Bucket (grouped by category & priority; multi-select pull into Daily plan) -->
         @if (state.bucket().length > 0) {
@@ -339,9 +342,6 @@ import { TaskCardComponent } from './task-card.component';
             </div>
           </section>
         }
-
-        <!-- Daily Habits -->
-        <dp-habit-strip [date]="state.selectedDate()" />
 
         <!-- This Week's Goals -->
         <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="today-week-goals">

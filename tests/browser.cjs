@@ -573,6 +573,11 @@ async function noOverflow(page, label) {
   await page.locator('[data-category="family"]').getByRole('button', { name: 'Focus on Book family flight' }).click();
   await focusStartDialog.waitFor({ state: 'visible' });
   await focusStartDialog.locator('[data-testid="focus-use-task-btn"]').click();
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="focus-start-dialog"] input')?.value === 'Book family flight',
+    null,
+    { timeout: 3000 },
+  );
   assert.equal(await focusGoalInput.inputValue(), 'Book family flight');
   await startFocusSubmit.click();
   await focusStartDialog.waitFor({ state: 'hidden' });
@@ -610,6 +615,12 @@ async function noOverflow(page, label) {
     .waitFor();
 
   // 7. Habits from Today + Daily Note with XSS payload + reload persistence
+  const habitsBoxMobile = await page.locator('[data-testid="habits-card"]').boundingBox();
+  const dailyPlanBoxMobile = await page.locator('[data-testid="daily-plan-panel"]').boundingBox();
+  assert.ok(
+    habitsBoxMobile && dailyPlanBoxMobile && habitsBoxMobile.y + habitsBoxMobile.height <= dailyPlanBoxMobile.y,
+    'Daily habits renders above Daily plan on mobile',
+  );
   await page.getByRole('button', { name: 'Add a habit' }).click();
   await page.getByRole('textbox', { name: 'New habit name' }).fill('Morning walk');
   await page.locator('[data-testid="habits-card"] button[type="submit"]').click();
@@ -734,6 +745,12 @@ async function noOverflow(page, label) {
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P2' }).waitFor();
   await page.locator('[data-testid="today-week-goals"]').getByText('Finish Q4 launch').waitFor();
+  const habitsBoxDesktop = await page.locator('[data-testid="habits-card"]').boundingBox();
+  const dailyPlanBoxDesktop = await page.locator('[data-testid="daily-plan-panel"]').boundingBox();
+  assert.ok(
+    habitsBoxDesktop && dailyPlanBoxDesktop && habitsBoxDesktop.y + habitsBoxDesktop.height <= dailyPlanBoxDesktop.y,
+    'Daily habits renders above Daily plan on desktop',
+  );
   await noOverflow(page, 'Today Desktop (1280px)');
   await page.screenshot({ path: path.join(OUT, 'today-desktop.png'), fullPage: true });
 
