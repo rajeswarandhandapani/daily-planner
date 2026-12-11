@@ -114,8 +114,29 @@ import { TaskCardComponent } from './task-card.component';
       </button>
     </header>
 
-    <!-- Daily Habits -->
-    <dp-habit-strip [date]="state.selectedDate()" />
+    <!-- Daily Habits & Daily Note -->
+    <div class="today-top-grid">
+      <dp-habit-strip [date]="state.selectedDate()" />
+
+      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="daily-note-card">
+        <div class="card-body p-4 gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <label for="day-note" class="text-base font-bold">Daily note</label>
+            <span class="text-xs opacity-65" data-testid="note-status">{{ noteStatus() }}</span>
+          </div>
+          <textarea
+            id="day-note"
+            rows="3"
+            class="textarea textarea-bordered w-full flex-1"
+            placeholder="Wins, blockers, or shutdown notes for this day…"
+            aria-label="Note for this day"
+            [value]="noteDraft()"
+            (input)="onNoteInput($event)"
+            (blur)="flushNote()"
+          ></textarea>
+        </div>
+      </section>
+    </div>
 
     <!-- Main 2-Column Split Workspace -->
     <div class="today-grid">
@@ -204,7 +225,7 @@ import { TaskCardComponent } from './task-card.component';
         </section>
       </div>
 
-      <!-- Context Right Rail: Bucket + Weekly Goals + Daily Note -->
+      <!-- Context Right Rail: Bucket + Weekly Goals -->
       <aside class="today-rail" aria-label="Planning sidebar">
         <!-- Bucket (grouped by category & priority; multi-select pull into Daily plan) -->
         @if (state.bucket().length > 0) {
@@ -378,26 +399,6 @@ import { TaskCardComponent } from './task-card.component';
                 }
               </div>
             }
-          </div>
-        </section>
-
-        <!-- Daily Note -->
-        <section class="card bg-base-100 border border-base-300 shadow-xs">
-          <div class="card-body p-4 gap-2">
-            <div class="flex items-center justify-between gap-2">
-              <label for="day-note" class="text-base font-bold">Daily note</label>
-              <span class="text-xs opacity-65" data-testid="note-status">{{ noteStatus() }}</span>
-            </div>
-            <textarea
-              id="day-note"
-              rows="3"
-              class="textarea textarea-bordered w-full"
-              placeholder="Wins, blockers, or shutdown notes for this day…"
-              aria-label="Note for this day"
-              [value]="noteDraft()"
-              (input)="onNoteInput($event)"
-              (blur)="flushNote()"
-            ></textarea>
           </div>
         </section>
       </aside>

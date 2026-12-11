@@ -7,7 +7,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="habits-card">
+    <section class="card bg-base-100 border border-base-300 shadow-xs h-full" data-testid="habits-card">
       <div class="card-body p-4 gap-3">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-base font-bold m-0">Daily habits</h2>

@@ -616,10 +616,15 @@ async function noOverflow(page, label) {
 
   // 7. Habits from Today + Daily Note with XSS payload + reload persistence
   const habitsBoxMobile = await page.locator('[data-testid="habits-card"]').boundingBox();
+  const noteBoxMobile = await page.locator('[data-testid="daily-note-card"]').boundingBox();
   const dailyPlanBoxMobile = await page.locator('[data-testid="daily-plan-panel"]').boundingBox();
   assert.ok(
-    habitsBoxMobile && dailyPlanBoxMobile && habitsBoxMobile.y + habitsBoxMobile.height <= dailyPlanBoxMobile.y,
-    'Daily habits renders above Daily plan on mobile',
+    habitsBoxMobile && noteBoxMobile && habitsBoxMobile.y + habitsBoxMobile.height <= noteBoxMobile.y,
+    'Daily note renders below Daily habits on mobile',
+  );
+  assert.ok(
+    noteBoxMobile && dailyPlanBoxMobile && noteBoxMobile.y + noteBoxMobile.height <= dailyPlanBoxMobile.y,
+    'Daily note renders above Daily plan on mobile',
   );
   await page.getByRole('button', { name: 'Add a habit' }).click();
   await page.getByRole('textbox', { name: 'New habit name' }).fill('Morning walk');
@@ -746,10 +751,22 @@ async function noOverflow(page, label) {
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P2' }).waitFor();
   await page.locator('[data-testid="today-week-goals"]').getByText('Finish Q4 launch').waitFor();
   const habitsBoxDesktop = await page.locator('[data-testid="habits-card"]').boundingBox();
+  const noteBoxDesktop = await page.locator('[data-testid="daily-note-card"]').boundingBox();
   const dailyPlanBoxDesktop = await page.locator('[data-testid="daily-plan-panel"]').boundingBox();
   assert.ok(
-    habitsBoxDesktop && dailyPlanBoxDesktop && habitsBoxDesktop.y + habitsBoxDesktop.height <= dailyPlanBoxDesktop.y,
-    'Daily habits renders above Daily plan on desktop',
+    habitsBoxDesktop &&
+      noteBoxDesktop &&
+      habitsBoxDesktop.x + habitsBoxDesktop.width <= noteBoxDesktop.x &&
+      Math.abs(habitsBoxDesktop.y - noteBoxDesktop.y) <= 2,
+    'Daily habits and Daily note render side by side on desktop',
+  );
+  assert.ok(
+    habitsBoxDesktop &&
+      noteBoxDesktop &&
+      dailyPlanBoxDesktop &&
+      habitsBoxDesktop.y + habitsBoxDesktop.height <= dailyPlanBoxDesktop.y &&
+      noteBoxDesktop.y + noteBoxDesktop.height <= dailyPlanBoxDesktop.y,
+    'Daily habits and Daily note render above Daily plan on desktop',
   );
   await noOverflow(page, 'Today Desktop (1280px)');
   await page.screenshot({ path: path.join(OUT, 'today-desktop.png'), fullPage: true });
