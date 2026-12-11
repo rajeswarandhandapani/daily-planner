@@ -30,8 +30,8 @@ export const appConfig: ApplicationConfig = {
       const state = inject(PlannerStateService);
       const sync = inject(PlannerSyncService);
       const reminder = inject(ReminderService);
+      await sync.start();
       await state.init();
-      sync.start();
       reminder.start();
     }),
   ],

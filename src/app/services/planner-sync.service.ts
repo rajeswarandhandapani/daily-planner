@@ -28,7 +28,7 @@ export class PlannerSyncService {
   private ledgerQueue: Promise<void> = Promise.resolve();
   private started = false;
 
-  start(): void {
+  async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
 
@@ -39,7 +39,7 @@ export class PlannerSyncService {
       this.queueMutation({ kind: 'settings' });
     });
 
-    this.cloudSync.configure({
+    await this.cloudSync.configure({
       appId: 'daily-planner',
       exportChunks: chunkIds => this.exportChunks(chunkIds),
       mergeChunks: chunks => this.mergeChunks(chunks),

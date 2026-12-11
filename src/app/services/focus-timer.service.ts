@@ -1,7 +1,7 @@
 // App-specific Pomodoro focus timer service with Wake Lock, WebAudio chime,
 // OS notifications, completion dialog state, single-path session logging, and immediate cloud sync.
 
-import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CloudSyncService } from '../kit/cloud-sync.service';
 import { ToastService } from '../kit/toast.service';
 import { MAX_TITLE_LEN, MIN_POMODORO_MINUTES, type TaskItem } from '../domain/models';
@@ -54,13 +54,17 @@ export class FocusTimerService {
   private wake: WakeLockSentinel | null = null;
 
   constructor() {
+    let lastRev = this.state.dataRevision();
     effect(() => {
       const rev = this.state.dataRevision();
-      if (rev > 0) {
-        this.pendingFocusTask.set(null);
-        if (this.running()) {
-          this.cancelSilently();
-        }
+      if (rev !== lastRev) {
+        lastRev = rev;
+        untracked(() => {
+          this.pendingFocusTask.set(null);
+          if (this.running()) {
+            this.cancelSilently();
+          }
+        });
       }
     });
 
