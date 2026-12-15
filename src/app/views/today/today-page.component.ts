@@ -421,6 +421,7 @@ export class TodayPageComponent {
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private noteDate = '';
   private loadedRevision = -1;
+  private lastSyncedNote = '';
 
   readonly eyebrow = computed(() => {
     const iso = this.state.selectedDate();
@@ -534,6 +535,15 @@ export class TodayPageComponent {
         }
         this.noteDate = iso;
         this.loadedRevision = rev;
+        this.lastSyncedNote = saved;
+        this.noteDraft.set(saved);
+        this.noteStatus.set('');
+      } else if (
+        saved !== this.lastSyncedNote &&
+        !this.noteTimer &&
+        this.noteDraft() === this.lastSyncedNote
+      ) {
+        this.lastSyncedNote = saved;
         this.noteDraft.set(saved);
         this.noteStatus.set('');
       }
@@ -636,6 +646,7 @@ export class TodayPageComponent {
     const date = this.state.selectedDate();
     this.noteTimer = setTimeout(() => {
       this.noteTimer = null;
+      this.lastSyncedNote = val;
       void this.state.saveDayNote(date, val).then(() => {
         if (this.noteDate === date) this.noteStatus.set('Saved');
       });
@@ -648,6 +659,7 @@ export class TodayPageComponent {
     this.noteTimer = null;
     const date = this.noteDate || this.state.selectedDate();
     const draft = this.noteDraft();
+    this.lastSyncedNote = draft;
     void this.state.saveDayNote(date, draft).then(() => {
       if (this.noteDate === date) this.noteStatus.set('Saved');
     });

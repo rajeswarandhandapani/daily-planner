@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { CloudSyncService } from '../kit/cloud-sync.service';
 import { shortDate } from '../kit/dates';
 import { ToastService } from '../kit/toast.service';
 import {
@@ -69,6 +70,7 @@ function uid(prefix: string): string {
 export class PlannerStateService {
   private readonly store = inject(PlannerStoreService);
   private readonly toast = inject(ToastService);
+  private readonly cloudSync = inject(CloudSyncService);
 
   readonly today = signal(localToday());
   readonly selectedDate = signal(localToday());
@@ -107,6 +109,9 @@ export class PlannerStateService {
   readonly activeTimerMinutes = signal<number | null>(null);
 
   private initialized = false;
+  private pendingCarryForwardAfterInit = false;
+  private carryForwardInFlight = false;
+  private readonly undoneCarryForward = new Map<string, Set<string>>();
 
   constructor() {
     effect(() => {
@@ -155,7 +160,17 @@ export class PlannerStateService {
     this.lastBackup.set(lastBackup ?? null);
     this.lastReminder.set(lastReminder ?? null);
 
-    await this.autoCarryForward(now);
+    // Avoid racing ahead of an in-flight cloud sync pull on boot, which could carry forward
+    // tasks that were already completed or deleted on another device. When signed in and syncing,
+    // PlannerSyncService triggers runAutoCarryForward() as soon as the sync settles.
+    const deferForSync =
+      this.cloudSync.signedIn() &&
+      this.cloudSync.isSyncInFlight() &&
+      !this.pendingCarryForwardAfterInit;
+    this.pendingCarryForwardAfterInit = false;
+    if (!deferForSync) {
+      await this.runAutoCarryForward(now);
+    }
   }
 
   async reloadFromStore(opts?: { resetEphemeral?: boolean }): Promise<void> {
@@ -182,31 +197,60 @@ export class PlannerStateService {
 
   refreshTodayIfChanged(): void {
     const now = localToday();
-    if (now !== this.today()) {
-      const wasOnToday = this.selectedDate() === this.today();
+    const prevToday = this.today();
+    if (now !== prevToday) {
+      const wasOnToday = this.selectedDate() === prevToday;
+      const wasOnCurrentWeek = this.weekMonday() === mondayOf(prevToday);
+      const wasOnCurrentMonth = this.month() === monthKey(prevToday);
       this.today.set(now);
       if (wasOnToday) this.selectedDate.set(now);
-      void this.autoCarryForward(now);
+      if (wasOnCurrentWeek) this.weekMonday.set(mondayOf(now));
+      if (wasOnCurrentMonth) this.month.set(monthKey(now));
+
+      const online = typeof navigator === 'undefined' || navigator.onLine;
+      if (this.cloudSync.signedIn() && online) {
+        // Pull remote completions/deletions first; onSyncSettled runs carry-forward after merge.
+        void this.cloudSync.syncNow({ silent: true });
+      } else {
+        void this.runAutoCarryForward(now);
+      }
     }
   }
 
-  private async autoCarryForward(todayIso: string): Promise<void> {
-    const res = carryForwardPending(this.tasks(), todayIso);
-    if (res.movedCount === 0) return;
+  async runAutoCarryForward(todayIso = this.today()): Promise<void> {
+    if (!this.initialized) {
+      this.pendingCarryForwardAfterInit = true;
+      return;
+    }
+    if (this.carryForwardInFlight) return;
+    this.carryForwardInFlight = true;
+    try {
+      const skipIds = this.undoneCarryForward.get(todayIso);
+      const res = carryForwardPending(this.tasks(), todayIso, skipIds);
+      if (res.movedCount === 0) return;
 
-    this.tasks.set(res.tasks);
-    const movedSet = new Set(res.previous.map(p => p.id));
-    await this.store.putTasks(res.tasks.filter(t => movedSet.has(t.id)));
+      this.tasks.set(res.tasks);
+      const movedSet = new Set(res.previous.map(p => p.id));
+      await this.store.putTasks(res.tasks.filter(t => movedSet.has(t.id)));
 
-    const msg = `Carried ${res.movedCount} pending ${res.movedCount === 1 ? 'task' : 'tasks'} to today.`;
-    this.toast.show(msg, {
-      label: 'Undo',
-      run: () => {
-        const prevMap = new Map(res.previous.map(p => [p.id, p]));
-        this.tasks.update(list => list.map(t => prevMap.get(t.id) ?? t));
-        void this.store.putTasks(res.previous);
-      },
-    });
+      const msg = `Carried ${res.movedCount} pending ${res.movedCount === 1 ? 'task' : 'tasks'} to today.`;
+      this.toast.show(msg, {
+        label: 'Undo',
+        run: () => {
+          let skipped = this.undoneCarryForward.get(todayIso);
+          if (!skipped) {
+            skipped = new Set<string>();
+            this.undoneCarryForward.set(todayIso, skipped);
+          }
+          for (const p of res.previous) skipped.add(p.id);
+          const prevMap = new Map(res.previous.map(p => [p.id, p]));
+          this.tasks.update(list => list.map(t => prevMap.get(t.id) ?? t));
+          void this.store.putTasks(res.previous);
+        },
+      });
+    } finally {
+      this.carryForwardInFlight = false;
+    }
   }
 
   openDate(iso: string): void {
@@ -905,6 +949,7 @@ export class PlannerStateService {
     this.settings.set(data.settings);
     this.lastBackup.set(null);
     this.lastReminder.set(null);
+    this.undoneCarryForward.clear();
     this.dataRevision.update(n => n + 1);
     this.toast.show('Backup restored.');
   }
@@ -920,6 +965,7 @@ export class PlannerStateService {
     } catch {}
     this.lastBackup.set(null);
     this.lastReminder.set(null);
+    this.undoneCarryForward.clear();
     this.dataRevision.update(n => n + 1);
   }
 

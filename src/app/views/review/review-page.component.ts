@@ -288,6 +288,7 @@ export class ReviewPageComponent {
   private reflTimer: ReturnType<typeof setTimeout> | null = null;
   private loadedPlanId = '';
   private loadedRevision = -1;
+  private lastSyncedRefl = { wins: '', slipped: '', nextFocus: '' };
 
   readonly planId = computed(() => weekPlanId(this.state.weekMonday()));
   readonly weekRangeLabel = computed(() => {
@@ -360,15 +361,35 @@ export class ReviewPageComponent {
       const id = this.planId();
       const rev = this.state.dataRevision();
       const refl = this.state.plans()[id]?.reflection;
+      const nextRefl = {
+        wins: refl?.wins ?? '',
+        slipped: refl?.slipped ?? '',
+        nextFocus: refl?.nextFocus ?? '',
+      };
       if (id !== this.loadedPlanId || rev !== this.loadedRevision) {
         if (this.loadedPlanId && id !== this.loadedPlanId) {
           this.flushRefl();
         }
         this.loadedPlanId = id;
         this.loadedRevision = rev;
-        this.wins.set(refl?.wins ?? '');
-        this.slipped.set(refl?.slipped ?? '');
-        this.nextFocus.set(refl?.nextFocus ?? '');
+        this.lastSyncedRefl = nextRefl;
+        this.wins.set(nextRefl.wins);
+        this.slipped.set(nextRefl.slipped);
+        this.nextFocus.set(nextRefl.nextFocus);
+        this.reflStatus.set('');
+      } else if (
+        !this.reflTimer &&
+        (nextRefl.wins !== this.lastSyncedRefl.wins ||
+          nextRefl.slipped !== this.lastSyncedRefl.slipped ||
+          nextRefl.nextFocus !== this.lastSyncedRefl.nextFocus) &&
+        this.wins() === this.lastSyncedRefl.wins &&
+        this.slipped() === this.lastSyncedRefl.slipped &&
+        this.nextFocus() === this.lastSyncedRefl.nextFocus
+      ) {
+        this.lastSyncedRefl = nextRefl;
+        this.wins.set(nextRefl.wins);
+        this.slipped.set(nextRefl.slipped);
+        this.nextFocus.set(nextRefl.nextFocus);
         this.reflStatus.set('');
       }
     });
@@ -433,15 +454,15 @@ export class ReviewPageComponent {
     const id = this.planId();
     this.reflTimer = setTimeout(() => {
       this.reflTimer = null;
-      void this.state
-        .saveReflection(id, {
-          wins: this.wins(),
-          slipped: this.slipped(),
-          nextFocus: this.nextFocus(),
-        })
-        .then(() => {
-          if (this.loadedPlanId === id) this.reflStatus.set('Saved');
-        });
+      const payload = {
+        wins: this.wins(),
+        slipped: this.slipped(),
+        nextFocus: this.nextFocus(),
+      };
+      this.lastSyncedRefl = payload;
+      void this.state.saveReflection(id, payload).then(() => {
+        if (this.loadedPlanId === id) this.reflStatus.set('Saved');
+      });
     }, 400);
   }
 
@@ -455,6 +476,7 @@ export class ReviewPageComponent {
       slipped: this.slipped(),
       nextFocus: this.nextFocus(),
     };
+    this.lastSyncedRefl = payload;
     void this.state.saveReflection(id, payload).then(() => {
       if (this.loadedPlanId === id) this.reflStatus.set('Saved');
     });

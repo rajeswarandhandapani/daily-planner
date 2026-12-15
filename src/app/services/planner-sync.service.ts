@@ -47,6 +47,9 @@ export class PlannerSyncService {
         this.themeSvc.setTheme('system', { silent: true });
         await this.state.clearLocalOnSignOut();
       },
+      onSyncSettled: async () => {
+        await this.state.runAutoCarryForward();
+      },
     });
   }
 
@@ -134,8 +137,16 @@ export class PlannerSyncService {
     }
   }
 
-  private async loadSnapshot(): Promise<PlannerSnapshot> {
-    await this.ledgerQueue;
+  private runSerialized<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.ledgerQueue.then(work, work);
+    this.ledgerQueue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  private async readSnapshot(): Promise<PlannerSnapshot> {
     const [tasks, days, plans, rawSettings, rawLedger] = await Promise.all([
       this.store.getAllTasks(),
       this.store.getAllDays(),
@@ -156,22 +167,26 @@ export class PlannerSyncService {
   }
 
   private async exportChunks(chunkIds?: string[]): Promise<ExportedChunk[]> {
-    const snapshot = await this.loadSnapshot();
+    const snapshot = await this.runSerialized(() => this.readSnapshot());
     return buildPlannerChunks(snapshot, chunkIds);
   }
 
   private async mergeChunks(remoteChunks: PulledChunk[]): Promise<string[]> {
-    const snapshot = await this.loadSnapshot();
-    const res = mergePlannerChunks(snapshot, remoteChunks);
-    if (res.changed || remoteChunks.length > 0) {
-      await this.store.applySyncMerge(
-        res.tasks,
-        res.days,
-        res.plans,
-        res.settings,
-        res.ledger,
-      );
-    }
+    if (remoteChunks.length === 0) return [];
+    const res = await this.runSerialized(async () => {
+      const snapshot = await this.readSnapshot();
+      const merged = mergePlannerChunks(snapshot, remoteChunks);
+      if (merged.changed) {
+        await this.store.applySyncMerge(
+          merged.tasks,
+          merged.days,
+          merged.plans,
+          merged.settings,
+          merged.ledger,
+        );
+      }
+      return merged;
+    });
     if (res.changed) {
       if (res.uiPrefs?.theme) {
         this.themeSvc.setTheme(res.uiPrefs.theme, { silent: true });

@@ -605,17 +605,57 @@ export function rolloverTo(
   return { tasks: updated, movedCount, demotedTop3Count, previous };
 }
 
-/** Automatically carries all pending dated tasks from previous days forward to `todayIso`. */
-export function carryForwardPending(allTasks: readonly TaskItem[], todayIso: string): RolloverResult {
-  const pending = overdueTasks(allTasks, todayIso);
+/**
+ * Automatically carries all pending dated tasks from previous days forward to `todayIso`.
+ * Skips explicitly excluded task IDs (e.g. undone in the current session), overdue Bucket slices
+ * whose parent is already completed or already in today's plan, and duplicate overdue slices of
+ * the same Bucket parent (carrying forward only the most recent slice).
+ */
+export function carryForwardPending(
+  allTasks: readonly TaskItem[],
+  todayIso: string,
+  excludeIds?: ReadonlySet<string>,
+): RolloverResult {
+  const pending = overdueTasks(allTasks, todayIso).filter(t => !excludeIds?.has(t.id));
   if (pending.length === 0) {
     return { tasks: [...allTasks], movedCount: 0, demotedTop3Count: 0, previous: [] };
   }
-  return rolloverTo(
-    allTasks,
-    pending.map(t => t.id),
-    todayIso,
-  );
+
+  const doneTaskIds = new Set<string>();
+  for (const t of allTasks) {
+    if (t.done) doneTaskIds.add(t.id);
+  }
+  const alreadyInTodayPlan = bucketIdsInPlan(allTasks, todayIso);
+
+  // If multiple incomplete overdue slices share the same Bucket parent, carry forward only the newest one.
+  const newestOverdueBySource = new Map<string, TaskItem>();
+  for (const t of pending) {
+    if (!t.sourceTaskId) continue;
+    const prev = newestOverdueBySource.get(t.sourceTaskId);
+    if (
+      !prev ||
+      (t.date ?? '') > (prev.date ?? '') ||
+      (t.date === prev.date && t.createdAt > prev.createdAt)
+    ) {
+      newestOverdueBySource.set(t.sourceTaskId, t);
+    }
+  }
+
+  const eligibleIds: string[] = [];
+  for (const t of pending) {
+    if (t.sourceTaskId) {
+      if (doneTaskIds.has(t.sourceTaskId)) continue;
+      if (alreadyInTodayPlan.has(t.sourceTaskId)) continue;
+      if (newestOverdueBySource.get(t.sourceTaskId)?.id !== t.id) continue;
+    }
+    eligibleIds.push(t.id);
+  }
+
+  if (eligibleIds.length === 0) {
+    return { tasks: [...allTasks], movedCount: 0, demotedTop3Count: 0, previous: [] };
+  }
+
+  return rolloverTo(allTasks, eligibleIds, todayIso);
 }
 
 export function habitStreak(

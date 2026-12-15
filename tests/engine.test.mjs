@@ -737,4 +737,37 @@ test('sync-merge.ts: unions DayRecord.sessions across devices without dropping s
   );
 });
 
+test('carryForwardPending skips excluded IDs, completed Bucket parents, and duplicate Bucket slices', () => {
+  const list = [
+    // Completed Bucket parent -> overdue slice must NOT carry forward
+    task({ id: 'b-done', date: '2026-11-24', done: true }),
+    task({ id: 's-of-done', sourceTaskId: 'b-done', date: '2026-11-24', done: false }),
+
+    // Open Bucket parent already pulled onto today -> yesterday's slice must NOT duplicate on today
+    task({ id: 'b-in-today', date: null, done: false }),
+    task({ id: 's-today', sourceTaskId: 'b-in-today', date: '2026-11-25', done: false }),
+    task({ id: 's-old-dup', sourceTaskId: 'b-in-today', date: '2026-11-24', done: false }),
+
+    // Open Bucket parent with two overdue slices -> only the newest slice carries forward
+    task({ id: 'b-multi', date: null, done: false }),
+    task({ id: 's-older', sourceTaskId: 'b-multi', date: '2026-11-23', done: false }),
+    task({ id: 's-newer', sourceTaskId: 'b-multi', date: '2026-11-24', done: false }),
+
+    // Regular task explicitly undone by user -> skipped when in excludeIds
+    task({ id: 'undone-by-user', date: '2026-11-24', done: false }),
+    // Normal overdue task -> carried forward
+    task({ id: 'regular-old', date: '2026-11-24', done: false }),
+  ];
+
+  const res = carryForwardPending(list, '2026-11-25', new Set(['undone-by-user']));
+  assert.equal(res.movedCount, 2);
+  assert.equal(res.tasks.find(t => t.id === 's-of-done')?.date, '2026-11-24');
+  assert.equal(res.tasks.find(t => t.id === 's-old-dup')?.date, '2026-11-24');
+  assert.equal(res.tasks.find(t => t.id === 's-older')?.date, '2026-11-23');
+  assert.equal(res.tasks.find(t => t.id === 's-newer')?.date, '2026-11-25');
+  assert.equal(res.tasks.find(t => t.id === 'undone-by-user')?.date, '2026-11-24');
+  assert.equal(res.tasks.find(t => t.id === 'regular-old')?.date, '2026-11-25');
+});
+
+
 
