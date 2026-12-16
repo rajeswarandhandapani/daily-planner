@@ -673,6 +673,85 @@ async function noOverflow(page, label) {
   await page.getByRole('button', { name: 'Open day →' }).click();
   await page.getByRole('heading', { name: 'Friday, November 27' }).waitFor();
 
+  // 9b. Monthly recurring bucket tasks for next month appear only in next month's Bucket, not current month
+  await page.getByRole('button', { name: 'Back to today →' }).click();
+  await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+
+  // Create a recurring bucket task for Next month (Dec 2026) directly from Today (Nov 25)
+  await openAddPopup();
+  await titleInput.fill('Pay HOA');
+  await catSelect.selectOption('finance');
+  await addDialog.locator('[data-testid="monthly-toggle-btn"]').click();
+  await addDialog.locator('[data-testid="next-month-btn"]').click();
+  await addDialog.locator('[data-testid="monthly-preview"]', { hasText: 'Dec - Pay HOA' }).waitFor();
+  await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
+  await page.locator('#toast', { hasText: 'Scheduled for Dec 2026 Bucket.' }).waitFor();
+  assert.equal(
+    await page.locator('[data-testid="bucket-panel"]', { hasText: 'Dec - Pay HOA' }).count(),
+    0,
+    'next-month recurring task must not appear in current month Bucket',
+  );
+
+  // Create a current-month recurring bucket task, complete it, and verify spawned Dec task stays out of Nov Bucket
+  await openAddPopup();
+  await titleInput.fill('Pay water bill');
+  await catSelect.selectOption('finance');
+  await addDialog.locator('[data-testid="monthly-toggle-btn"]').click();
+  await addDialog.locator('[data-testid="monthly-preview"]', { hasText: 'Nov - Pay water bill' }).waitFor();
+  await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
+  await page.locator('[data-bucket-category="finance"]').getByText('Nov - Pay water bill').waitFor();
+  await page
+    .locator('[data-bucket-category="finance"]')
+    .getByRole('button', { name: 'Nov - Pay water bill', exact: true })
+    .click();
+  await addDialog.waitFor();
+  await addDialog.locator('[data-testid="modal-complete-btn"]').click();
+  await addDialog.waitFor({ state: 'hidden' });
+  await page.locator('#toast', { hasText: 'Dec - Pay water bill' }).waitFor();
+  assert.equal(
+    await page.locator('[data-testid="bucket-panel"]', { hasText: 'Dec - Pay water bill' }).count(),
+    0,
+    'spawned next-month recurring task must not appear in current month Bucket',
+  );
+
+  // Week view in current month must also exclude next-month recurring bucket tasks
+  await nav(page, 'Week');
+  assert.equal(
+    await page.locator('[data-testid="week-undated"]', { hasText: 'Dec - Pay HOA' }).count(),
+    0,
+    'Week Bucket tray hides next-month recurring tasks in current month',
+  );
+  assert.equal(
+    await page.locator('[data-testid="week-undated"]', { hasText: 'Dec - Pay water bill' }).count(),
+    0,
+    'Week Bucket tray hides spawned next-month recurring task in current month',
+  );
+
+  // Navigate to next month (Dec 2026) -> both Dec recurring tasks appear in Bucket
+  await nav(page, 'Month');
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await page.getByRole('heading', { name: 'December 2026' }).waitFor();
+  await page.getByRole('button', { name: 'Open day →' }).click();
+  await page.getByRole('heading', { name: 'Tuesday, December 1' }).waitFor();
+  await page.locator('[data-bucket-category="finance"]').getByText('Dec - Pay HOA').waitFor();
+  await page.locator('[data-bucket-category="finance"]').getByText('Dec - Pay water bill').waitFor();
+
+  // Navigate back to Today (Nov 25) -> Dec tasks disappear from current month Bucket again
+  await page.getByRole('button', { name: 'Back to today →' }).click();
+  await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+  assert.equal(
+    await page.locator('[data-testid="bucket-panel"]', { hasText: 'Dec - Pay HOA' }).count(),
+    0,
+    'Dec - Pay HOA stays hidden after returning to Nov',
+  );
+  assert.equal(
+    await page.locator('[data-testid="bucket-panel"]', { hasText: 'Dec - Pay water bill' }).count(),
+    0,
+    'Dec - Pay water bill stays hidden after returning to Nov',
+  );
+
   // 10. Review view: SVG chart, categories, reflection persistence
   await nav(page, 'Review');
   await page.getByRole('heading', { name: 'Weekly Review' }).waitFor();

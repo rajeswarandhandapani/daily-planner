@@ -11,6 +11,7 @@ import { Router } from '@angular/router';
 import { shortDate } from '../../kit/dates';
 import {
   addDays,
+  bucketTasks,
   dayLoad,
   formatDuration,
   mondayOf,
@@ -262,9 +263,12 @@ export class WeekPageComponent {
   readonly currentMonday = computed(() => mondayOf(this.state.today()));
   readonly planId = computed(() => weekPlanId(this.state.weekMonday()));
   readonly goals = computed(() => this.state.plans()[this.planId()]?.goals ?? []);
-  readonly undatedList = computed(() =>
-    sortTasksByPriority(this.state.undatedTasks().filter(t => !t.done)),
-  );
+  readonly undatedList = computed(() => {
+    const monday = this.state.weekMonday();
+    const dates = weekDates(monday);
+    const refIso = dates.includes(this.state.today()) ? this.state.today() : addDays(monday, 6);
+    return bucketTasks(this.state.tasks(), refIso);
+  });
 
   readonly weekHeading = computed(() => {
     const start = this.state.weekMonday();

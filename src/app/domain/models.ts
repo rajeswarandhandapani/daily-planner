@@ -74,6 +74,8 @@ export interface TaskItem {
   order: number;
   createdAt: string;
   recurrence?: Recurrence;
+  /** Optional YYYY-MM target month for undated monthly recurring tasks in the Bucket. */
+  bucketMonth?: string;
 }
 
 export interface FocusSession {

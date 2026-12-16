@@ -12,9 +12,11 @@ import {
   dayLoad,
   dayStatus,
   detectConflicts,
+  effectiveBucketMonth,
   focusByTask,
   focusSeries,
   formatDuration,
+  formatMonthKey,
   groupTasksByCategory,
   habitHasHistory,
   habitStreak,
@@ -459,14 +461,81 @@ test('monthly recurring tasks prefix month cleanly, clamp end-of-month dates, sp
     title: 'Dec - Review investments',
     date: null,
     recurrence: 'monthly',
+    bucketMonth: '2026-12',
   });
   const nextBucket = nextMonthlyTask(bucket, '2026-12-10', 'b2', 2);
   assert.equal(nextBucket.title, 'Jan - Review investments');
   assert.equal(nextBucket.date, null);
   assert.equal(nextBucket.recurrence, 'monthly');
+  assert.equal(nextBucket.bucketMonth, '2027-01');
+  assert.equal(nextDated.bucketMonth, undefined);
 
-  const roundTrip = parseBackup(makeBackup([dated], [], [], DEFAULT_SETTINGS));
+  // Completing a future-month bucket task early anchors on its bucketMonth, not todayIso.
+  const febBucket = nextMonthlyTask(nextBucket, '2026-12-15', 'b3', 3);
+  assert.equal(febBucket.title, 'Feb - Review investments');
+  assert.equal(febBucket.bucketMonth, '2027-02');
+
+  const roundTrip = parseBackup(makeBackup([dated, nextBucket], [], [], DEFAULT_SETTINGS));
   assert.equal(roundTrip.tasks[0].recurrence, 'monthly');
+  assert.equal(roundTrip.tasks[0].bucketMonth, undefined);
+  assert.equal(roundTrip.tasks[1].recurrence, 'monthly');
+  assert.equal(roundTrip.tasks[1].bucketMonth, '2027-01');
+});
+
+test('next-month recurring bucket tasks stay hidden in current month and appear starting next month', () => {
+  assert.equal(formatMonthKey('2027-01'), 'Jan 2027');
+
+  const regular = task({ id: 'reg', title: 'Organize garage', date: null });
+  const decMonthly = task({
+    id: 'dec',
+    title: 'Dec - Pay rent',
+    date: null,
+    recurrence: 'monthly',
+    bucketMonth: '2026-12',
+    createdAt: '2026-12-01T09:00:00.000Z',
+  });
+  const janMonthly = task({
+    id: 'jan',
+    title: 'Jan - Pay rent',
+    date: null,
+    recurrence: 'monthly',
+    bucketMonth: '2027-01',
+    createdAt: '2026-12-10T09:00:00.000Z',
+  });
+  const legacySpawnedJan = task({
+    id: 'legacy-jan',
+    title: 'Jan - Review budget',
+    date: null,
+    recurrence: 'monthly',
+    createdAt: '2026-12-14T18:00:00.000Z',
+  });
+  assert.equal(effectiveBucketMonth(legacySpawnedJan), '2027-01');
+
+  const all = [regular, decMonthly, janMonthly, legacySpawnedJan];
+
+  // Current month (Dec 2026): Jan tasks do not appear in Bucket.
+  assert.deepEqual(
+    bucketTasks(all, '2026-12-15').map(t => t.id),
+    ['reg', 'dec'],
+  );
+
+  // Next month (Jan 2027): Jan tasks appear alongside unfinished Dec & regular tasks.
+  assert.deepEqual(
+    bucketTasks(all, '2027-01-01').map(t => t.id),
+    ['reg', 'dec', 'jan', 'legacy-jan'],
+  );
+
+  // Later month (Feb 2027): still-unfinished Jan tasks remain visible so nothing is lost.
+  assert.deepEqual(
+    bucketTasks(all, '2027-02-05').map(t => t.id),
+    ['reg', 'dec', 'jan', 'legacy-jan'],
+  );
+
+  // Reminders on current month exclude future-month bucket tasks.
+  const rem = reminderSummary([janMonthly], '2026-12-15');
+  assert.match(rem.body, /Pick your Top 3/);
+  const remNext = reminderSummary([janMonthly], '2027-01-01');
+  assert.match(remNext.body, /1 task waiting in your Bucket/);
 });
 
 test('sync-merge.ts: exports immutable chunks including rolled-over tasks, days, plans, and settings', () => {

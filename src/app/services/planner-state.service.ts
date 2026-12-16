@@ -9,8 +9,11 @@ import {
   bucketTasks,
   carryForwardPending,
   cleanSettings,
+  effectiveBucketMonth,
   focusByTask,
+  formatMonthKey,
   isEmptyDayRecord,
+  isMonthKey,
   localToday,
   mondayOf,
   monthKey,
@@ -57,6 +60,7 @@ export interface NewTaskInput {
   category?: CategoryId;
   notes?: string;
   recurrence?: Recurrence;
+  bucketMonth?: string | null;
 }
 
 function uid(prefix: string): string {
@@ -96,7 +100,7 @@ export class PlannerStateService {
   });
 
   readonly undatedTasks = computed(() => this.tasks().filter(t => t.date === null));
-  readonly bucket = computed(() => bucketTasks(this.tasks()));
+  readonly bucket = computed(() => bucketTasks(this.tasks(), this.selectedDate()));
   readonly bucketStats = computed(() => bucketProgress(this.tasks(), this.days()));
   readonly overdue = computed(() => overdueTasks(this.tasks(), this.today()));
   readonly focusMinutesByTask = computed(() => focusByTask(this.days()));
@@ -276,9 +280,15 @@ export class PlannerStateService {
     }
 
     const isMonthly = input.recurrence === 'monthly';
-    const finalTitle = isMonthly
-      ? applyMonthPrefix(rawTitle, targetDate ?? this.today())
-      : rawTitle;
+    const resolvedBucketMonth =
+      isMonthly && targetDate === null
+        ? isMonthKey(input.bucketMonth)
+          ? input.bucketMonth
+          : monthKey(this.selectedDate())
+        : undefined;
+    const prefixAnchor =
+      targetDate ?? (resolvedBucketMonth ? `${resolvedBucketMonth}-01` : this.today());
+    const finalTitle = isMonthly ? applyMonthPrefix(rawTitle, prefixAnchor) : rawTitle;
 
     const existingInScope = targetDate ? (this.tasksByDate()[targetDate] ?? []) : this.undatedTasks();
     const maxOrder = existingInScope.reduce((m, t) => Math.max(m, t.order), -1);
@@ -299,16 +309,21 @@ export class PlannerStateService {
       order: maxOrder + 1,
       createdAt: new Date().toISOString(),
       ...(isMonthly ? { recurrence: 'monthly' as const } : {}),
+      ...(resolvedBucketMonth ? { bucketMonth: resolvedBucketMonth } : {}),
     };
 
     this.tasks.update(list => [...list, created]);
     await this.store.putTask(created);
     if (created.date === null) {
       const target = this.selectedDate();
-      this.toast.show('Added to Bucket.', {
-        label: target === this.today() ? 'Pull to today' : 'Pull to day',
-        run: () => void this.pullToDate(created.id, target),
-      });
+      if (resolvedBucketMonth && resolvedBucketMonth > monthKey(target)) {
+        this.toast.show(`Scheduled for ${formatMonthKey(resolvedBucketMonth)} Bucket.`);
+      } else {
+        this.toast.show('Added to Bucket.', {
+          label: target === this.today() ? 'Pull to today' : 'Pull to day',
+          run: () => void this.pullToDate(created.id, target),
+        });
+      }
     }
     return created;
   }
@@ -326,9 +341,24 @@ export class PlannerStateService {
 
     const nextRecurrence = patch.recurrence !== undefined ? patch.recurrence : current.recurrence;
     const isMonthly = nextRecurrence === 'monthly';
+    let nextBucketMonth: string | undefined;
+    if (isMonthly && targetDate === null) {
+      if (patch.bucketMonth !== undefined) {
+        nextBucketMonth = isMonthKey(patch.bucketMonth)
+          ? patch.bucketMonth
+          : monthKey(this.selectedDate());
+      } else {
+        nextBucketMonth =
+          effectiveBucketMonth(current) ??
+          (current.date ? monthKey(current.date) : monthKey(this.selectedDate()));
+      }
+    }
+
     let nextTitle = (patch.title ?? current.title).trim() || current.title;
     if (isMonthly) {
-      nextTitle = applyMonthPrefix(nextTitle, targetDate ?? this.today());
+      const prefixAnchor =
+        targetDate ?? (nextBucketMonth ? `${nextBucketMonth}-01` : this.today());
+      nextTitle = applyMonthPrefix(nextTitle, prefixAnchor);
     } else if (current.recurrence === 'monthly' && patch.recurrence === 'none') {
       nextTitle = stripMonthPrefix(nextTitle) || nextTitle;
     }
@@ -344,6 +374,8 @@ export class PlannerStateService {
     };
     if (isMonthly) updated.recurrence = 'monthly';
     else delete updated.recurrence;
+    if (nextBucketMonth) updated.bucketMonth = nextBucketMonth;
+    else delete updated.bucketMonth;
 
     this.tasks.update(list => list.map(t => (t.id === id ? updated : t)));
     await this.store.putTask(updated);
@@ -354,8 +386,14 @@ export class PlannerStateService {
     if (source.recurrence !== 'monthly') return null;
     const nextScope = source.date ? null : this.undatedTasks();
     const probe = nextMonthlyTask(source, this.today(), uid('t'), 0);
+    const probeMonth = probe.bucketMonth ?? null;
     const exists = this.tasks().some(
-      t => !t.done && t.recurrence === 'monthly' && t.date === probe.date && t.title === probe.title,
+      t =>
+        !t.done &&
+        t.recurrence === 'monthly' &&
+        t.date === probe.date &&
+        effectiveBucketMonth(t) === probeMonth &&
+        t.title === probe.title,
     );
     if (exists) return null;
 
@@ -435,7 +473,9 @@ export class PlannerStateService {
       const spawned = await this.spawnNextMonthlyOccurrence(current);
 
       const msg = spawned
-        ? `Completed “${current.title}” — next month “${spawned.title}” added to Bucket.`
+        ? spawned.bucketMonth && spawned.bucketMonth > monthKey(this.selectedDate())
+          ? `Completed “${current.title}” — “${spawned.title}” scheduled for ${formatMonthKey(spawned.bucketMonth)} Bucket.`
+          : `Completed “${current.title}” — next month “${spawned.title}” added to Bucket.`
         : `Completed “${current.title}” — saved on ${shortDate(completedDate)}.`;
       this.toast.show(msg, {
         label: 'Undo',
@@ -550,6 +590,11 @@ export class PlannerStateService {
       top3: nextTop3,
       rolloverCount: countRollover ? current.rolloverCount + 1 : current.rolloverCount,
     };
+    if (targetDate === null && current.recurrence === 'monthly' && current.date) {
+      updated.bucketMonth = monthKey(current.date);
+    } else if (targetDate !== null) {
+      delete updated.bucketMonth;
+    }
 
     this.tasks.update(list => list.map(t => (t.id === id ? updated : t)));
     await this.store.putTask(updated);
@@ -557,7 +602,9 @@ export class PlannerStateService {
     const msg = demoted
       ? `Moved “${current.title}” (Top 3 cleared — target already has ${MAX_TOP3}).`
       : targetDate === null
-        ? `Returned “${current.title}” to Bucket.`
+        ? updated.bucketMonth && updated.bucketMonth > monthKey(this.selectedDate())
+          ? `Returned “${current.title}” to ${formatMonthKey(updated.bucketMonth)} Bucket.`
+          : `Returned “${current.title}” to Bucket.`
         : `Moved “${current.title}”.`;
     this.toast.show(msg, {
       label: 'Undo',
@@ -646,10 +693,19 @@ export class PlannerStateService {
       date: null,
       startTime: null,
     };
+    if (current.recurrence === 'monthly') {
+      updated.bucketMonth = monthKey(current.date);
+    } else {
+      delete updated.bucketMonth;
+    }
     this.tasks.update(list => list.map(t => (t.id === id ? updated : t)));
     await this.store.putTask(updated);
 
-    this.toast.show(`Returned “${current.title}” to Bucket.`, {
+    const msg =
+      updated.bucketMonth && updated.bucketMonth > monthKey(this.selectedDate())
+        ? `Returned “${current.title}” to ${formatMonthKey(updated.bucketMonth)} Bucket.`
+        : `Returned “${current.title}” to Bucket.`;
+    this.toast.show(msg, {
       label: 'Undo',
       run: () => {
         this.tasks.update(list => list.map(t => (t.id === id ? prev : t)));

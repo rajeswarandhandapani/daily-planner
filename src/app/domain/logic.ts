@@ -59,9 +59,13 @@ export {
 };
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MONTH_KEY_RE = /^\d{4}-\d{2}$/;
+const MONTH_KEY_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const PLAN_ID_RE = /^(?:W:\d{4}-\d{2}-\d{2}|M:\d{4}-\d{2})$/;
+
+export function isMonthKey(value: unknown): value is string {
+  return typeof value === 'string' && MONTH_KEY_RE.test(value);
+}
 
 export function isIsoDate(value: unknown): value is string {
   if (typeof value !== 'string' || !ISO_DATE_RE.test(value)) return false;
@@ -135,10 +139,37 @@ export function monthPrefixFor(isoDate: string): string {
   return MONTH_SHORT[(m - 1 + 12) % 12] ?? 'Jan';
 }
 
+export function formatMonthKey(ym: string): string {
+  const [y, m] = ym.split('-').map(Number);
+  const label = MONTH_SHORT[(m - 1 + 12) % 12] ?? 'Jan';
+  return `${label} ${y}`;
+}
+
 export function applyMonthPrefix(title: string, isoDate: string): string {
   const base = stripMonthPrefix(title);
   if (!base) return title.trim();
   return `${monthPrefixFor(isoDate)} - ${base}`;
+}
+
+/**
+ * Returns the effective YYYY-MM bucket month for an undated task, or null if visible anytime.
+ * Also infers next-month visibility for legacy monthly bucket tasks created before `bucketMonth`
+ * existed (e.g. a "Jan - ..." task spawned during December).
+ */
+export function effectiveBucketMonth(
+  task: Pick<TaskItem, 'date' | 'recurrence' | 'bucketMonth' | 'title' | 'createdAt'>,
+): string | null {
+  if (task.date !== null) return null;
+  if (isMonthKey(task.bucketMonth)) return task.bucketMonth;
+  if (task.recurrence !== 'monthly') return null;
+  const createdIso = isoDateOfTimestamp(task.createdAt);
+  if (!createdIso) return null;
+  const nextYm = shiftMonth(monthKey(createdIso), 1);
+  const match = task.title.match(MONTH_PREFIX_RE);
+  if (match && match[0].slice(0, 3).toLowerCase() === monthPrefixFor(`${nextYm}-01`).toLowerCase()) {
+    return nextYm;
+  }
+  return null;
 }
 
 /** Creates the next month's occurrence for a completed monthly recurring task. */
@@ -149,9 +180,11 @@ export function nextMonthlyTask(
   nextOrder: number,
   createdAt = new Date().toISOString(),
 ): TaskItem {
-  const anchorIso = task.date ?? todayIso;
+  const existingMonth = task.date ? null : effectiveBucketMonth(task);
+  const anchorIso = task.date ?? (existingMonth ? `${existingMonth}-01` : todayIso);
   const nextAnchor = addMonthsIso(anchorIso, 1);
   const nextDate = task.date ? nextAnchor : null;
+  const nextBucketMonth = nextDate === null ? monthKey(nextAnchor) : undefined;
   return {
     id: nextId,
     title: applyMonthPrefix(task.title, nextAnchor).slice(0, MAX_TITLE_LEN),
@@ -169,6 +202,7 @@ export function nextMonthlyTask(
     order: nextOrder,
     createdAt,
     recurrence: 'monthly',
+    ...(nextBucketMonth ? { bucketMonth: nextBucketMonth } : {}),
   };
 }
 
@@ -271,9 +305,23 @@ export function tasksForDayView(
   return allTasks.filter(t => t.date === selectedIso);
 }
 
-/** Returns incomplete undated tasks in the Unfinished Bucket, sorted by priority. */
-export function bucketTasks(allTasks: readonly TaskItem[]): TaskItem[] {
-  return sortTasksByPriority(allTasks.filter(t => t.date === null && !t.done));
+/**
+ * Returns incomplete undated tasks in the Unfinished Bucket, sorted by priority.
+ * When `referenceIso` is provided, monthly recurring tasks scheduled for a future month
+ * (`bucketMonth > monthKey(referenceIso)`) are excluded until that month arrives.
+ */
+export function bucketTasks(allTasks: readonly TaskItem[], referenceIso?: string): TaskItem[] {
+  const refMonth = referenceIso ? monthKey(referenceIso) : null;
+  return sortTasksByPriority(
+    allTasks.filter(t => {
+      if (t.date !== null || t.done) return false;
+      if (refMonth) {
+        const bm = effectiveBucketMonth(t);
+        if (bm && bm > refMonth) return false;
+      }
+      return true;
+    }),
+  );
 }
 
 /**
@@ -882,7 +930,7 @@ export interface ReminderSummary {
 
 export function reminderSummary(tasks: readonly TaskItem[], todayIso: string): ReminderSummary {
   const todays = sortTasksByPriority(tasksForDayView(tasks, todayIso));
-  const bucketCount = bucketTasks(tasks).length;
+  const bucketCount = bucketTasks(tasks, todayIso).length;
   const top3 = todays.filter(t => t.top3);
   const allTop3Done = top3.length > 0 && top3.every(t => t.done);
   const remaining = todays.filter(t => !t.done);
@@ -1044,6 +1092,9 @@ function cleanTask(raw: unknown): TaskItem | null {
   };
   if (sourceTaskId) cleaned.sourceTaskId = sourceTaskId;
   if (t['recurrence'] === 'monthly') cleaned.recurrence = 'monthly';
+  if (date === null && cleaned.recurrence === 'monthly' && isMonthKey(t['bucketMonth'])) {
+    cleaned.bucketMonth = t['bucketMonth'];
+  }
   return cleaned;
 }
 

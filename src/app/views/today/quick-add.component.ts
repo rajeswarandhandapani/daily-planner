@@ -16,7 +16,14 @@ import {
   type Priority,
   type TaskItem,
 } from '../../domain/models';
-import { applyMonthPrefix } from '../../domain/logic';
+import {
+  applyMonthPrefix,
+  effectiveBucketMonth,
+  formatMonthKey,
+  isMonthKey,
+  monthKey,
+  shiftMonth,
+} from '../../domain/logic';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 @Component({
@@ -145,7 +152,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                   aria-label="Repeat monthly"
                   data-testid="monthly-toggle-btn"
                   [attr.aria-pressed]="'' + monthly()"
-                  (click)="monthly.set(!monthly())"
+                  (click)="toggleMonthly()"
                 >
                   ↻ Monthly
                 </button>
@@ -153,9 +160,46 @@ import { PlannerStateService } from '../../services/planner-state.service';
             </div>
 
             @if (monthly()) {
-              <span class="text-xs opacity-75" data-testid="monthly-preview">
-                {{ monthlyPreview() }}
-              </span>
+              <div class="flex flex-col gap-1.5">
+                @if (!taskDate() && !startTime()) {
+                  <div class="flex flex-wrap items-end gap-2 text-xs">
+                    <label class="flex flex-col gap-1">
+                      <span class="opacity-75">Bucket month</span>
+                      <input
+                        type="month"
+                        class="input input-bordered input-sm min-h-9 w-auto"
+                        aria-label="Bucket month"
+                        data-testid="bucket-month-input"
+                        [value]="effectiveMonth()"
+                        (input)="onBucketMonthInput($event)"
+                      />
+                    </label>
+
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline chip-btn min-h-9"
+                      data-testid="this-month-btn"
+                      [attr.aria-pressed]="'' + (effectiveMonth() === currentMonthKey())"
+                      (click)="bucketMonth.set(currentMonthKey())"
+                    >
+                      This month
+                    </button>
+
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline chip-btn min-h-9"
+                      data-testid="next-month-btn"
+                      [attr.aria-pressed]="'' + (effectiveMonth() === nextMonthKey())"
+                      (click)="bucketMonth.set(nextMonthKey())"
+                    >
+                      Next month
+                    </button>
+                  </div>
+                }
+                <span class="text-xs opacity-75" data-testid="monthly-preview">
+                  {{ monthlyPreview() }}
+                </span>
+              </div>
             }
 
             <!-- Subtasks (when editing an existing task) -->
@@ -296,8 +340,15 @@ export class QuickAddComponent {
   readonly category = signal<CategoryId>('work');
   readonly priority = signal<Priority>('normal');
   readonly monthly = signal(false);
+  readonly bucketMonth = signal('');
   readonly notes = signal('');
   readonly newSubtask = signal('');
+
+  readonly currentMonthKey = computed(() => monthKey(this.state.today()));
+  readonly nextMonthKey = computed(() => shiftMonth(this.currentMonthKey(), 1));
+  readonly effectiveMonth = computed(() =>
+    isMonthKey(this.bucketMonth()) ? this.bucketMonth() : monthKey(this.selectedDate()),
+  );
 
   readonly editingTask = computed(() => {
     const id = this.editingTaskId();
@@ -308,6 +359,9 @@ export class QuickAddComponent {
   readonly destinationHint = computed(() => {
     const resolved = this.taskDate() || (this.startTime() ? this.selectedDate() : null);
     if (!resolved) {
+      if (this.monthly() && this.effectiveMonth() > monthKey(this.selectedDate())) {
+        return `Will appear in your Bucket starting ${formatMonthKey(this.effectiveMonth())}.`;
+      }
       return this.editingTask()
         ? 'Leave Date blank to keep in your Bucket.'
         : 'Leave Date blank to add to your Bucket.';
@@ -317,8 +371,12 @@ export class QuickAddComponent {
   });
 
   readonly monthlyPreview = computed(() => {
-    const anchor = this.taskDate() || (this.startTime() ? this.selectedDate() : this.state.today());
+    const resolved = this.taskDate() || (this.startTime() ? this.selectedDate() : null);
+    const anchor = resolved ?? `${this.effectiveMonth()}-01`;
     const sample = applyMonthPrefix(this.title().trim() || 'Task title', anchor);
+    if (!resolved && this.effectiveMonth() > monthKey(this.selectedDate())) {
+      return `Saves as “${sample}” · appears in Bucket starting ${formatMonthKey(this.effectiveMonth())}.`;
+    }
     return `Saves as “${sample}” · auto-creates next month when completed.`;
   });
 
@@ -350,6 +408,9 @@ export class QuickAddComponent {
     this.category.set(task.category);
     this.priority.set(task.priority);
     this.monthly.set(task.recurrence === 'monthly');
+    this.bucketMonth.set(
+      effectiveBucketMonth(task) ?? monthKey(task.date ?? this.selectedDate()),
+    );
     this.notes.set(task.notes);
     this.newSubtask.set('');
     this.open.set(true);
@@ -370,6 +431,10 @@ export class QuickAddComponent {
   }
 
   clearDate(): void {
+    const cur = this.taskDate();
+    if (cur && this.monthly()) {
+      this.bucketMonth.set(monthKey(cur));
+    }
     this.taskDate.set('');
     this.startTime.set('');
   }
@@ -389,6 +454,19 @@ export class QuickAddComponent {
 
   toggleHigh(): void {
     this.priority.update(p => (p === 'high' ? 'normal' : 'high'));
+  }
+
+  toggleMonthly(): void {
+    const next = !this.monthly();
+    this.monthly.set(next);
+    if (next && !isMonthKey(this.bucketMonth())) {
+      this.bucketMonth.set(monthKey(this.taskDate() || this.selectedDate()));
+    }
+  }
+
+  onBucketMonthInput(event: Event): void {
+    const val = this.asValue(event);
+    this.bucketMonth.set(isMonthKey(val) ? val : monthKey(this.selectedDate()));
   }
 
   async addSubtask(event?: Event): Promise<void> {
@@ -423,6 +501,7 @@ export class QuickAddComponent {
 
     const editing = this.editingTask();
     if (editing) {
+      const isMonthly = !editing.sourceTaskId && this.monthly();
       const ok = await this.state.updateTask(editing.id, {
         title: this.title(),
         date: resolvedDate,
@@ -430,12 +509,14 @@ export class QuickAddComponent {
         priority: this.priority(),
         category: this.category(),
         notes: this.notes(),
-        recurrence: editing.sourceTaskId ? 'none' : this.monthly() ? 'monthly' : 'none',
+        recurrence: isMonthly ? 'monthly' : 'none',
+        bucketMonth: !resolvedDate && isMonthly ? this.effectiveMonth() : undefined,
       });
       if (ok) this.closeModal();
       return;
     }
 
+    const isMonthly = this.monthly();
     const created = await this.state.addTask({
       title: this.title(),
       date: resolvedDate,
@@ -443,7 +524,8 @@ export class QuickAddComponent {
       priority: this.priority(),
       category: this.category(),
       notes: this.notes(),
-      recurrence: this.monthly() ? 'monthly' : 'none',
+      recurrence: isMonthly ? 'monthly' : 'none',
+      bucketMonth: !resolvedDate && isMonthly ? this.effectiveMonth() : null,
     });
     if (!created) return;
 
@@ -462,6 +544,7 @@ export class QuickAddComponent {
     this.startTime.set('');
     this.priority.set('normal');
     this.monthly.set(false);
+    this.bucketMonth.set(monthKey(this.selectedDate()));
     this.notes.set('');
     this.newSubtask.set('');
   }
