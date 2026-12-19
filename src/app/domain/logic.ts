@@ -1109,6 +1109,191 @@ export function formatWeeklySummaryMarkdown(
   return lines.join('\n').trim();
 }
 
+export interface YearCategorySummary {
+  id: CategoryId;
+  label: string;
+  colorVar: string;
+  doneTasks: number;
+  focusedMin: number;
+}
+
+export interface YearHabitSummary {
+  id: string;
+  name: string;
+  daysDone: number;
+  longestStreak: number;
+}
+
+export interface YearReviewData {
+  year: number;
+  activeDays: number;
+  totalFocusedMin: number;
+  focusSessions: number;
+  completedTasks: number;
+  bestMonth: { ym: string; focusedMin: number } | null;
+  categories: YearCategorySummary[];
+  topHabits: YearHabitSummary[];
+  staleBucketIds: Set<string>;
+}
+
+export function yearReview(
+  tasks: readonly TaskItem[],
+  days: Record<string, DayRecord>,
+  habits: readonly HabitDef[],
+  year: number,
+  todayIso: string,
+): YearReviewData {
+  const prefix = `${year}-`;
+  const taskById = new Map<string, TaskItem>();
+  for (const t of tasks) taskById.set(t.id, t);
+
+  const activeDates = new Set<string>();
+  const monthFocus = new Map<string, number>();
+  const catMap = new Map<CategoryId, YearCategorySummary>();
+  for (const c of CATEGORIES) {
+    catMap.set(c.id, {
+      id: c.id,
+      label: c.label,
+      colorVar: c.colorVar,
+      doneTasks: 0,
+      focusedMin: 0,
+    });
+  }
+
+  let totalFocusedMin = 0;
+  let focusSessions = 0;
+  for (const day of Object.values(days)) {
+    if (!day.date.startsWith(prefix)) continue;
+    if (Object.values(day.habits ?? {}).some(Boolean)) {
+      activeDates.add(day.date);
+    }
+    for (const s of day.sessions ?? []) {
+      if (s.kind !== 'focus' || s.minutes <= 0) continue;
+      activeDates.add(day.date);
+      totalFocusedMin += s.minutes;
+      const ym = day.date.slice(0, 7);
+      monthFocus.set(ym, (monthFocus.get(ym) ?? 0) + s.minutes);
+      if (isPomodoroSession(s)) focusSessions += 1;
+      if (s.taskId) {
+        const linked = taskById.get(s.taskId);
+        const row = linked ? catMap.get(linked.category) : undefined;
+        if (row) row.focusedMin += s.minutes;
+      }
+    }
+  }
+
+  let completedTasks = 0;
+  for (const t of tasks) {
+    if (!t.done) continue;
+    const doneDate = isoDateOfTimestamp(t.completedAt) ?? t.date;
+    if (!doneDate || !doneDate.startsWith(prefix)) continue;
+    completedTasks += 1;
+    activeDates.add(doneDate);
+    const row = catMap.get(t.category);
+    if (row) row.doneTasks += 1;
+  }
+
+  let bestMonth: { ym: string; focusedMin: number } | null = null;
+  const sortedMonths = [...monthFocus.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  for (const [ym, mins] of sortedMonths) {
+    if (mins > 0 && (!bestMonth || mins > bestMonth.focusedMin)) {
+      bestMonth = { ym, focusedMin: mins };
+    }
+  }
+
+  const categories = [...catMap.values()]
+    .filter(c => c.doneTasks > 0 || c.focusedMin > 0)
+    .sort((a, b) => b.focusedMin - a.focusedMin || b.doneTasks - a.doneTasks);
+
+  const topHabits: YearHabitSummary[] = [];
+  for (const h of habits) {
+    const doneDates = Object.values(days)
+      .filter(d => d.date.startsWith(prefix) && d.habits?.[h.id])
+      .map(d => d.date)
+      .sort();
+    if (doneDates.length === 0) continue;
+    let longest = 1;
+    let current = 1;
+    for (let i = 1; i < doneDates.length; i++) {
+      if (daysBetween(doneDates[i - 1], doneDates[i]) === 1) {
+        current += 1;
+        if (current > longest) longest = current;
+      } else {
+        current = 1;
+      }
+    }
+    topHabits.push({
+      id: h.id,
+      name: h.name,
+      daysDone: doneDates.length,
+      longestStreak: longest,
+    });
+  }
+  topHabits.sort((a, b) => b.daysDone - a.daysDone || b.longestStreak - a.longestStreak);
+
+  const progress = bucketProgress(tasks, days);
+  const staleBucketIds = new Set<string>();
+  for (const t of bucketTasks(tasks)) {
+    const lastActive = progress[t.id]?.lastWorked ?? isoDateOfTimestamp(t.createdAt) ?? todayIso;
+    if (daysBetween(lastActive, todayIso) >= 14) {
+      staleBucketIds.add(t.id);
+    }
+  }
+
+  return {
+    year,
+    activeDays: activeDates.size,
+    totalFocusedMin,
+    focusSessions,
+    completedTasks,
+    bestMonth,
+    categories,
+    topHabits,
+    staleBucketIds,
+  };
+}
+
+export function formatYearReviewMarkdown(
+  data: YearReviewData,
+  nextYearGoals: readonly GoalItem[] = [],
+  q1Goals: readonly GoalItem[] = [],
+): string {
+  const lines: string[] = [
+    `## ${data.year} Year in Review`,
+    `- **Focused:** ${formatDuration(data.totalFocusedMin)} (${data.focusSessions} ${data.focusSessions === 1 ? 'session' : 'sessions'}) · **Tasks done:** ${data.completedTasks} · **Active days:** ${data.activeDays}`,
+  ];
+  if (data.bestMonth) {
+    lines.push(`- **Best month:** ${data.bestMonth.ym} (${formatDuration(data.bestMonth.focusedMin)} focused)`);
+  }
+  if (data.categories.length > 0) {
+    lines.push('', '### Categories');
+    for (const c of data.categories) {
+      lines.push(
+        `- **${c.label}:** ${c.doneTasks} done · ${formatDuration(c.focusedMin)} focused`,
+      );
+    }
+  }
+  if (data.topHabits.length > 0) {
+    lines.push('', '### Top Habits');
+    for (const h of data.topHabits) {
+      lines.push(`- **${h.name}:** ${h.daysDone} days (best streak ${h.longestStreak}d)`);
+    }
+  }
+  if (nextYearGoals.length > 0) {
+    lines.push('', `### ${data.year + 1} Annual Themes`);
+    for (const g of nextYearGoals) {
+      lines.push(`- [${g.done ? 'x' : ' '}] ${g.title}`);
+    }
+  }
+  if (q1Goals.length > 0) {
+    lines.push('', `### Q1 ${data.year + 1} Outcomes`);
+    for (const g of q1Goals) {
+      lines.push(`- [${g.done ? 'x' : ' '}] ${g.title}`);
+    }
+  }
+  return lines.join('\n').trim();
+}
+
 export interface ReminderSummary {
   title: string;
   body: string;

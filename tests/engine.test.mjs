@@ -19,6 +19,7 @@ import {
   formatDayFocusMarkdown,
   formatDuration,
   formatWeeklySummaryMarkdown,
+  formatYearReviewMarkdown,
   goalProgressMap,
   groupTasksByCategory,
   habitHasHistory,
@@ -48,6 +49,7 @@ import {
   weeklyReview,
   yearOf,
   yearPlanId,
+  yearReview,
 } from '../src/app/domain/logic.ts';
 import { escapeIcsText, foldIcsLine, makeReminderIcs, makeScheduleIcs } from '../src/app/domain/calendar-ics.ts';
 import { CATEGORIES, DEFAULT_SETTINGS } from '../src/app/domain/models.ts';
@@ -900,6 +902,60 @@ test('annual & quarterly plan IDs, goalProgressMap, and backup round-trip work w
   assert.equal(parsed.plans.find(p => p.id === 'Y:2026')?.goals[0].title, 'Build calmly');
   assert.equal(parsed.plans.find(p => p.id === 'Q:2026-Q4')?.goals[0].title, 'Launch planner');
   assert.equal(parsed.tasks.find(t => t.id === 'b1')?.goalId, 'g-q4');
+});
+
+test('yearReview aggregates yearly stats, best month, habit streaks, stale bucket items, and Markdown export', () => {
+  const habits = [{ id: 'h1', name: 'Walk' }];
+  const tasks = [
+    task({ id: 't1', category: 'work', date: '2026-10-10', done: true, completedAt: '2026-10-10T18:00:00Z' }),
+    task({ id: 't2', category: 'health', date: '2026-11-20', done: true, completedAt: '2026-11-20T18:00:00Z' }),
+    task({ id: 't-old-yr', category: 'work', date: '2025-12-30', done: true, completedAt: '2025-12-30T18:00:00Z' }),
+    task({ id: 'b-stale', title: 'Old idea', date: null, done: false, createdAt: '2026-10-01T08:00:00Z' }),
+    task({ id: 'b-fresh', title: 'Fresh idea', date: null, done: false, createdAt: '2026-11-24T08:00:00Z' }),
+  ];
+  const days = {
+    '2026-10-10': {
+      date: '2026-10-10',
+      habits: { h1: true },
+      note: '',
+      sessions: [
+        { id: 's1', taskId: 't1', kind: 'focus', minutes: 60, endedAt: '2026-10-10T12:00:00Z', completed: true },
+        { id: 'b1', taskId: null, kind: 'break', minutes: 10, endedAt: '2026-10-10T12:10:00Z', completed: true },
+      ],
+    },
+    '2026-10-11': { date: '2026-10-11', habits: { h1: true }, note: '', sessions: [] },
+    '2026-10-12': { date: '2026-10-12', habits: { h1: true }, note: '', sessions: [] },
+    '2026-11-20': {
+      date: '2026-11-20',
+      habits: { h1: true },
+      note: '',
+      sessions: [{ id: 's2', taskId: 't2', kind: 'focus', minutes: 25, endedAt: '2026-11-20T12:00:00Z', completed: true }],
+    },
+    '2025-12-30': {
+      date: '2025-12-30',
+      habits: { h1: true },
+      note: '',
+      sessions: [{ id: 's-old', taskId: 't-old-yr', kind: 'focus', minutes: 90, endedAt: '2025-12-30T12:00:00Z', completed: true }],
+    },
+  };
+
+  const yr = yearReview(tasks, days, habits, 2026, '2026-11-25');
+  assert.equal(yr.totalFocusedMin, 85);
+  assert.equal(yr.focusSessions, 2);
+  assert.equal(yr.completedTasks, 2);
+  assert.equal(yr.activeDays, 4);
+  assert.deepEqual(yr.bestMonth, { ym: '2026-10', focusedMin: 60 });
+  assert.equal(yr.categories[0].id, 'work');
+  assert.equal(yr.topHabits[0].daysDone, 4);
+  assert.equal(yr.topHabits[0].longestStreak, 3);
+  assert.equal(yr.staleBucketIds.has('b-stale'), true);
+  assert.equal(yr.staleBucketIds.has('b-fresh'), false);
+
+  const md = formatYearReviewMarkdown(yr, [{ id: 'gy', title: 'Focus deeply', done: false }]);
+  assert.match(md, /## 2026 Year in Review/);
+  assert.match(md, /\*\*Focused:\*\* 1h 25m/);
+  assert.match(md, /### 2027 Annual Themes/);
+  assert.match(md, /- \[ \] Focus deeply/);
 });
 
 

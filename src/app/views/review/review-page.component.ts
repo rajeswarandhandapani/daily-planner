@@ -16,20 +16,57 @@ import {
   focusSeries,
   formatDuration,
   formatWeeklySummaryMarkdown,
+  formatYearReviewMarkdown,
   mondayOf,
   niceHourScale,
   planningStreak,
+  quarterPlanId,
   weekPlanId,
   weeklyReview,
+  yearOf,
+  yearPlanId,
+  yearReview,
 } from '../../domain/logic';
 import { copyTextToClipboard } from '../../services/clipboard';
 import { PlannerStateService } from '../../services/planner-state.service';
+
+const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' });
 
 @Component({
   selector: 'dp-review-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <div class="flex justify-center">
+      <div class="join" role="tablist" aria-label="Review period">
+        <button
+          type="button"
+          role="tab"
+          class="btn btn-sm join-item"
+          [class.btn-primary]="mode() === 'week'"
+          [class.btn-outline]="mode() !== 'week'"
+          [attr.aria-selected]="'' + (mode() === 'week')"
+          data-testid="review-mode-weekly"
+          (click)="mode.set('week')"
+        >
+          Weekly
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="btn btn-sm join-item"
+          [class.btn-primary]="mode() === 'year'"
+          [class.btn-outline]="mode() !== 'year'"
+          [attr.aria-selected]="'' + (mode() === 'year')"
+          data-testid="review-mode-year"
+          (click)="mode.set('year')"
+        >
+          Year in Review
+        </button>
+      </div>
+    </div>
+
+    @if (mode() === 'week') {
     <div class="flex items-center justify-center gap-3">
       <button
         type="button"
@@ -326,6 +363,263 @@ import { PlannerStateService } from '../../services/planner-state.service';
         </label>
       </div>
     </section>
+    } @else {
+      <!-- Year in Review & New Year Reset -->
+      <div class="flex flex-col gap-3.5" data-testid="year-review-panel">
+        <div class="flex items-center justify-center gap-3">
+          <button
+            type="button"
+            class="btn btn-outline btn-xs min-h-8 w-8 px-0"
+            aria-label="Previous review year"
+            (click)="shiftYear(-1)"
+          >
+            ←
+          </button>
+          <div class="text-center min-w-0">
+            <h1 class="text-xl font-bold tracking-tight m-0">{{ reviewYear() }} Year in Review</h1>
+            @if (yearData().bestMonth; as bm) {
+              <p class="text-xs opacity-70 m-0">
+                Best month: {{ formatMonthLabel(bm.ym) }} ({{ formatDur(bm.focusedMin) }} focused)
+              </p>
+            }
+          </div>
+          <button
+            type="button"
+            class="btn btn-outline btn-xs min-h-8 w-8 px-0"
+            aria-label="Next review year"
+            (click)="shiftYear(1)"
+          >
+            →
+          </button>
+        </div>
+
+        <div class="flex justify-center">
+          <button
+            type="button"
+            class="btn btn-outline btn-xs min-h-8"
+            data-testid="copy-year-summary-btn"
+            (click)="copyYearSummary()"
+          >
+            Copy year summary
+          </button>
+        </div>
+
+        <!-- Year KPI Grid -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="card bg-base-100 border border-base-300 shadow-xs">
+            <div class="card-body p-3 gap-0.5">
+              <span class="text-xs opacity-70">Focused</span>
+              <b class="text-lg" data-testid="year-kpi-focused">{{ formatDur(yearData().totalFocusedMin) }}</b>
+            </div>
+          </div>
+          <div class="card bg-base-100 border border-base-300 shadow-xs">
+            <div class="card-body p-3 gap-0.5">
+              <span class="text-xs opacity-70">Focus sessions</span>
+              <b class="text-lg" data-testid="year-kpi-sessions">{{ yearData().focusSessions }}</b>
+            </div>
+          </div>
+          <div class="card bg-base-100 border border-base-300 shadow-xs">
+            <div class="card-body p-3 gap-0.5">
+              <span class="text-xs opacity-70">Tasks done</span>
+              <b class="text-lg" data-testid="year-kpi-done">{{ yearData().completedTasks }}</b>
+            </div>
+          </div>
+          <div class="card bg-base-100 border border-base-300 shadow-xs">
+            <div class="card-body p-3 gap-0.5">
+              <span class="text-xs opacity-70">Active days</span>
+              <b class="text-lg" data-testid="year-kpi-days">{{ yearData().activeDays }}d</b>
+            </div>
+          </div>
+        </div>
+
+        <!-- Year Category Breakdown -->
+        @if (yearData().categories.length > 0) {
+          <section class="card bg-base-100 border border-base-300 shadow-xs">
+            <div class="card-body p-4 gap-3">
+              <h2 class="text-base font-bold m-0">Where your year went</h2>
+              @for (cat of yearData().categories; track cat.id) {
+                <div class="flex flex-col gap-1">
+                  <div class="flex flex-wrap items-center justify-between gap-1 text-xs">
+                    <span class="inline-flex items-center gap-1.5 font-medium">
+                      <i class="cat-dot" [style.background]="'var(' + cat.colorVar + ')'"></i>
+                      {{ cat.label }}
+                    </span>
+                    <span class="opacity-75">
+                      {{ cat.doneTasks }} done
+                      @if (cat.focusedMin > 0) {
+                        · {{ formatDur(cat.focusedMin) }} focused
+                      }
+                    </span>
+                  </div>
+                  <div class="w-full h-2 rounded bg-base-200 overflow-hidden">
+                    <div
+                      class="h-full rounded transition-all"
+                      [style.width.%]="yearCategoryPct(cat)"
+                      [style.background]="'var(' + cat.colorVar + ')'"
+                    ></div>
+                  </div>
+                </div>
+              }
+            </div>
+          </section>
+        }
+
+        <!-- Habit Highlights -->
+        @if (yearData().topHabits.length > 0) {
+          <section class="card bg-base-100 border border-base-300 shadow-xs">
+            <div class="card-body p-4 gap-2">
+              <h2 class="text-base font-bold m-0">Habit highlights</h2>
+              @for (h of yearData().topHabits; track h.id) {
+                <div class="flex items-center justify-between gap-2 text-sm py-1 border-t border-base-300 first-of-type:border-t-0">
+                  <span class="font-medium truncate">{{ h.name }}</span>
+                  <span class="text-xs opacity-75 whitespace-nowrap">
+                    {{ h.daysDone }} days · 🔥 {{ h.longestStreak }}d best
+                  </span>
+                </div>
+              }
+            </div>
+          </section>
+        }
+
+        <!-- New Year Bucket Triage -->
+        <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="year-bucket-triage">
+          <div class="card-body p-4 gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-base font-bold m-0">
+                Clean slate: Bucket triage ({{ triageItems().length }})
+              </h2>
+              @if (yearData().staleBucketIds.size > 0) {
+                <button
+                  type="button"
+                  class="btn btn-outline btn-xs"
+                  (click)="triageStaleOnly.set(!triageStaleOnly())"
+                >
+                  {{ triageStaleOnly() ? 'Show all' : 'Stale 14d+ (' + yearData().staleBucketIds.size + ')' }}
+                </button>
+              }
+            </div>
+            @if (triageItems().length === 0) {
+              <p class="text-sm opacity-75 m-0">
+                Bucket is clean and ready for {{ nextYear() }}.
+              </p>
+            } @else {
+              <div class="flex flex-col gap-2">
+                @for (t of triageItems(); track t.id) {
+                  <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-base-300 first-of-type:border-t-0">
+                    <div class="flex items-center gap-2 min-w-0 flex-1">
+                      <span class="text-sm font-medium break-words">{{ t.title }}</span>
+                      @if (yearData().staleBucketIds.has(t.id)) {
+                        <span class="badge badge-warning badge-outline badge-xs flex-none">Stale</span>
+                      }
+                    </div>
+                    <div class="flex items-center gap-1 flex-none">
+                      <button
+                        type="button"
+                        class="btn btn-outline btn-xs"
+                        (click)="keepBucketTask(t.id)"
+                      >
+                        Keep
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-outline btn-success btn-xs"
+                        (click)="state.toggleDone(t.id)"
+                      >
+                        Done
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-xs text-error"
+                        (click)="state.deleteTask(t.id)"
+                      >
+                        Drop
+                      </button>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </section>
+
+        <!-- Next Year Planning -->
+        <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="new-year-reset-goals">
+          <div class="card-body p-4 gap-4">
+            <h2 class="text-base font-bold m-0">Set up {{ nextYear() }}</h2>
+
+            <div class="flex flex-col gap-2">
+              <h3 class="text-sm font-semibold m-0">{{ nextYear() }} Annual themes</h3>
+              @for (g of nextYearGoals(); track g.id) {
+                <div class="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-sm checkbox-primary flex-none"
+                    [checked]="g.done"
+                    (change)="state.toggleGoal(nextYearPlanId(), g.id)"
+                  />
+                  <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                    {{ g.title }}
+                  </span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs opacity-65"
+                    (click)="state.deleteGoal(nextYearPlanId(), g.id)"
+                  >
+                    ×
+                  </button>
+                </div>
+              }
+              <form class="flex gap-2" (submit)="addNextYearGoal($event)">
+                <input
+                  type="text"
+                  class="input input-bordered input-sm flex-1 min-w-0 min-h-10"
+                  [placeholder]="'Add a ' + nextYear() + ' theme…'"
+                  aria-label="New next-year theme"
+                  [value]="nextYearGoalDraft()"
+                  (input)="nextYearGoalDraft.set(asValue($event))"
+                />
+                <button type="submit" class="btn btn-outline btn-sm min-h-10 flex-none">Add</button>
+              </form>
+            </div>
+
+            <div class="flex flex-col gap-2 pt-3 border-t border-base-300">
+              <h3 class="text-sm font-semibold m-0">Q1 {{ nextYear() }} outcomes</h3>
+              @for (g of nextQ1Goals(); track g.id) {
+                <div class="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-sm checkbox-primary flex-none"
+                    [checked]="g.done"
+                    (change)="state.toggleGoal(nextQ1PlanId(), g.id)"
+                  />
+                  <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                    {{ g.title }}
+                  </span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs opacity-65"
+                    (click)="state.deleteGoal(nextQ1PlanId(), g.id)"
+                  >
+                    ×
+                  </button>
+                </div>
+              }
+              <form class="flex gap-2" (submit)="addNextQ1Goal($event)">
+                <input
+                  type="text"
+                  class="input input-bordered input-sm flex-1 min-w-0 min-h-10"
+                  [placeholder]="'Add a Q1 ' + nextYear() + ' outcome…'"
+                  aria-label="New next-year Q1 outcome"
+                  [value]="nextQ1GoalDraft()"
+                  (input)="nextQ1GoalDraft.set(asValue($event))"
+                />
+                <button type="submit" class="btn btn-outline btn-sm min-h-10 flex-none">Add</button>
+              </form>
+            </div>
+          </div>
+        </section>
+      </div>
+    }
   `,
 })
 export class ReviewPageComponent {
@@ -340,6 +634,12 @@ export class ReviewPageComponent {
   readonly padT = 14;
   readonly padB = 24;
 
+  readonly mode = signal<'week' | 'year'>('week');
+  readonly reviewYear = signal(yearOf(this.state.today()));
+  readonly keptBucketIds = signal<Set<string>>(new Set());
+  readonly triageStaleOnly = signal(false);
+  readonly nextYearGoalDraft = signal('');
+  readonly nextQ1GoalDraft = signal('');
   readonly tip = signal<{ x: number; y: number; label: string; focusedMin: number; doneCount: number } | null>(null);
   readonly showAllFocusLog = signal(false);
   readonly wins = signal('');
@@ -375,6 +675,28 @@ export class ReviewPageComponent {
   readonly visibleFocusLog = computed(() =>
     this.showAllFocusLog() ? this.weekFocusLog() : this.weekFocusLog().slice(0, 8),
   );
+
+  readonly yearData = computed(() =>
+    yearReview(
+      this.state.tasks(),
+      this.state.days(),
+      this.state.settings().habits,
+      this.reviewYear(),
+      this.state.today(),
+    ),
+  );
+  readonly nextYear = computed(() => this.reviewYear() + 1);
+  readonly nextYearPlanId = computed(() => yearPlanId(`${this.nextYear()}-01`));
+  readonly nextQ1PlanId = computed(() => quarterPlanId(`${this.nextYear()}-01`));
+  readonly nextYearGoals = computed(() => this.state.plans()[this.nextYearPlanId()]?.goals ?? []);
+  readonly nextQ1Goals = computed(() => this.state.plans()[this.nextQ1PlanId()]?.goals ?? []);
+  readonly triageItems = computed(() => {
+    const kept = this.keptBucketIds();
+    const stale = this.yearData().staleBucketIds;
+    return this.state
+      .bucket()
+      .filter(t => !kept.has(t.id) && (!this.triageStaleOnly() || stale.has(t.id)));
+  });
 
   readonly series = computed(() => {
     const weekEnd = addDays(this.state.weekMonday(), 6);
@@ -501,6 +823,62 @@ export class ReviewPageComponent {
     );
     const ok = await copyTextToClipboard(md);
     this.toast.show(ok ? 'Copied weekly summary.' : 'Could not copy to clipboard.');
+  }
+
+  asValue(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  shiftYear(delta: number): void {
+    this.reviewYear.update(y => y + delta);
+    this.keptBucketIds.set(new Set());
+  }
+
+  formatMonthLabel(ym: string): string {
+    const [y, m] = ym.split('-').map(Number);
+    return MONTH_SHORT_FMT.format(new Date(y, m - 1, 1, 12));
+  }
+
+  yearCategoryPct(cat: { doneTasks: number; focusedMin: number }): number {
+    const cats = this.yearData().categories;
+    const hasFocus = cats.some(c => c.focusedMin > 0);
+    const val = hasFocus ? cat.focusedMin : cat.doneTasks;
+    const max = Math.max(1, ...cats.map(c => (hasFocus ? c.focusedMin : c.doneTasks)));
+    return Math.round((val / max) * 100);
+  }
+
+  keepBucketTask(id: string): void {
+    this.keptBucketIds.update(prev => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  }
+
+  async addNextYearGoal(event: Event): Promise<void> {
+    event.preventDefault();
+    const val = this.nextYearGoalDraft().trim();
+    if (!val) return;
+    await this.state.addGoal(this.nextYearPlanId(), val);
+    this.nextYearGoalDraft.set('');
+  }
+
+  async addNextQ1Goal(event: Event): Promise<void> {
+    event.preventDefault();
+    const val = this.nextQ1GoalDraft().trim();
+    if (!val) return;
+    await this.state.addGoal(this.nextQ1PlanId(), val);
+    this.nextQ1GoalDraft.set('');
+  }
+
+  async copyYearSummary(): Promise<void> {
+    const md = formatYearReviewMarkdown(
+      this.yearData(),
+      this.nextYearGoals(),
+      this.nextQ1Goals(),
+    );
+    const ok = await copyTextToClipboard(md);
+    this.toast.show(ok ? 'Copied year-in-review summary.' : 'Could not copy to clipboard.');
   }
 
   onChartPointer(event: PointerEvent): void {
