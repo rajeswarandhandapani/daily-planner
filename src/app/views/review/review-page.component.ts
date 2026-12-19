@@ -9,16 +9,20 @@ import {
 } from '@angular/core';
 import { barPath, pointerIn } from '../../kit/chart-kit';
 import { dayLetter, shortDate } from '../../kit/dates';
+import { ToastService } from '../../kit/toast.service';
 import {
   addDays,
+  focusLogForDates,
   focusSeries,
   formatDuration,
+  formatWeeklySummaryMarkdown,
   mondayOf,
   niceHourScale,
   planningStreak,
   weekPlanId,
   weeklyReview,
 } from '../../domain/logic';
+import { copyTextToClipboard } from '../../services/clipboard';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 @Component({
@@ -158,6 +162,62 @@ import { PlannerStateService } from '../../services/planner-state.service';
     }
 
     <!-- Unfinished tasks rollover -->
+    @if (weekFocusLog().length > 0) {
+      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-focus-log">
+        <div class="card-body p-4 gap-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-base font-bold m-0">
+              Focus log ({{ weekFocusLog().length }})
+            </h2>
+            <button
+              type="button"
+              class="btn btn-outline btn-xs min-h-8"
+              data-testid="copy-weekly-summary-btn"
+              (click)="copyWeeklySummary()"
+            >
+              Copy weekly summary
+            </button>
+          </div>
+          <div class="flex flex-col gap-1.5 text-xs">
+            @for (entry of visibleFocusLog(); track entry.id) {
+              <div class="flex items-start justify-between gap-2 py-1 border-t border-base-300 first-of-type:border-t-0">
+                <div class="flex items-start gap-2 min-w-0 flex-1">
+                  <span class="font-mono opacity-60 flex-none pt-0.5">
+                    {{ formatShort(entry.date) }}@if (entry.timeLabel) { · {{ entry.timeLabel }}}
+                  </span>
+                  @if (entry.colorVar) {
+                    <i class="cat-dot mt-1" [style.background]="'var(' + entry.colorVar + ')'"></i>
+                  }
+                  <div class="min-w-0 flex-1">
+                    <div class="font-medium break-words">
+                      {{ entry.focusGoal || entry.taskTitle }}
+                    </div>
+                    @if (entry.focusGoal && entry.focusGoal !== entry.taskTitle) {
+                      <div class="opacity-65 break-words">{{ entry.taskTitle }}</div>
+                    }
+                  </div>
+                </div>
+                <span class="badge badge-ghost badge-xs font-mono flex-none">
+                  {{ formatDur(entry.minutes) }}
+                </span>
+              </div>
+            }
+          </div>
+          @if (weekFocusLog().length > 8) {
+            <div>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs"
+                (click)="showAllFocusLog.set(!showAllFocusLog())"
+              >
+                {{ showAllFocusLog() ? 'Show fewer' : 'Show all (' + weekFocusLog().length + ')' }}
+              </button>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
     @if (review().unfinished.length > 0) {
       <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-unfinished">
         <div class="card-body p-4 gap-3">
@@ -270,6 +330,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
 })
 export class ReviewPageComponent {
   readonly state = inject(PlannerStateService);
+  private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly chartW = 560;
@@ -280,6 +341,7 @@ export class ReviewPageComponent {
   readonly padB = 24;
 
   readonly tip = signal<{ x: number; y: number; label: string; focusedMin: number; doneCount: number } | null>(null);
+  readonly showAllFocusLog = signal(false);
   readonly wins = signal('');
   readonly slipped = signal('');
   readonly nextFocus = signal('');
@@ -305,6 +367,13 @@ export class ReviewPageComponent {
       this.state.weekMonday(),
       this.state.settings().habits,
     ),
+  );
+
+  readonly weekFocusLog = computed(() =>
+    focusLogForDates(this.review().dates, this.state.days(), this.state.tasks()),
+  );
+  readonly visibleFocusLog = computed(() =>
+    this.showAllFocusLog() ? this.weekFocusLog() : this.weekFocusLog().slice(0, 8),
   );
 
   readonly series = computed(() => {
@@ -420,6 +489,18 @@ export class ReviewPageComponent {
     const ids = this.review().unfinished.map(t => t.id);
     const target = addDays(mondayOf(this.state.weekMonday()), 7);
     void this.state.rolloverTasks(ids, target);
+  }
+
+  async copyWeeklySummary(): Promise<void> {
+    const plan = this.state.plans()[this.planId()];
+    const md = formatWeeklySummaryMarkdown(
+      this.review(),
+      this.weekFocusLog(),
+      plan?.goals ?? [],
+      plan?.reflection,
+    );
+    const ok = await copyTextToClipboard(md);
+    this.toast.show(ok ? 'Copied weekly summary.' : 'Could not copy to clipboard.');
   }
 
   onChartPointer(event: PointerEvent): void {

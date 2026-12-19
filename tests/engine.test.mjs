@@ -14,14 +14,18 @@ import {
   dayStatus,
   detectConflicts,
   focusByTask,
+  focusLogForDates,
   focusSeries,
+  formatDayFocusMarkdown,
   formatDuration,
+  formatWeeklySummaryMarkdown,
   groupTasksByCategory,
   habitHasHistory,
   habitStreak,
   isIsoDate,
   isPomodoroSession,
   isoDateOfTimestamp,
+  localTimeOfTimestamp,
   makeBackup,
   monthGridDates,
   monthKey,
@@ -795,6 +799,60 @@ test('dayPomodoroCount counts completed or >=15m focus sessions and cleanSetting
 
   const roundTrip = parseBackup(makeBackup([], [day], [], cleanSettings({ dailyFocusTarget: 6 })));
   assert.equal(roundTrip.settings.dailyFocusTarget, 6);
+});
+
+test('focusLogForDates and Markdown summary formatters output chronological logs, categories, goals, and reflection', () => {
+  const tasks = [
+    task({ id: 't1', title: 'Design sync', category: 'work', done: true }),
+    task({ id: 't2', title: 'Pay rent', category: 'finance', done: false }),
+  ];
+  const days = {
+    '2026-11-25': {
+      date: '2026-11-25',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 's2', taskId: 't1', kind: 'focus', minutes: 25, endedAt: '2026-11-25T16:00:00.000Z', completed: true, focusGoal: 'Finalize slides' },
+        { id: 'b1', taskId: null, kind: 'break', minutes: 5, endedAt: '2026-11-25T15:30:00.000Z', completed: true },
+        { id: 's1', taskId: 't1', kind: 'focus', minutes: 35, endedAt: '2026-11-25T15:00:00.000Z', completed: true, focusGoal: 'Review mockups' },
+        { id: 's3', taskId: 'deleted-id', kind: 'focus', minutes: 20, endedAt: '2026-11-25T17:00:00.000Z', completed: true, focusGoal: 'Quick triage' },
+      ],
+    },
+  };
+
+  assert.equal(localTimeOfTimestamp('bad'), '');
+  assert.match(localTimeOfTimestamp('2026-11-25T15:00:00.000Z'), /^\d{2}:\d{2}$/);
+
+  const entries = focusLogForDates(['2026-11-25'], days, tasks);
+  assert.deepEqual(entries.map(e => e.id), ['s1', 's2', 's3']);
+  assert.equal(entries[0].taskTitle, 'Design sync');
+  assert.equal(entries[0].categoryLabel, 'Work');
+  assert.equal(entries[2].taskTitle, 'Quick triage');
+  assert.equal(entries[2].category, null);
+  assert.equal(entries[2].categoryLabel, 'Other');
+
+  const dayMd = formatDayFocusMarkdown('2026-11-25', entries, [tasks[0]]);
+  assert.match(dayMd, /## Focus Log — 2026-11-25 \(1h 20m · 3 sessions\)/);
+  assert.match(dayMd, /\*\*Design sync\*\* — Review mockups \(35m\)/);
+  assert.match(dayMd, /### Completed/);
+  assert.match(dayMd, /- \[x\] Design sync \(Work\)/);
+
+  const review = weeklyReview(tasks, days, '2026-11-23', []);
+  const weekMd = formatWeeklySummaryMarkdown(
+    review,
+    entries,
+    [{ id: 'g1', title: 'Ship Q4', done: true }],
+    { wins: 'Strong deep work', slipped: '', nextFocus: 'Plan 2027' },
+  );
+  assert.match(weekMd, /## Weekly Summary — 2026-11-23 to 2026-11-29/);
+  assert.match(weekMd, /### Weekly Goals/);
+  assert.match(weekMd, /- \[x\] Ship Q4/);
+  assert.match(weekMd, /### Focus Highlights/);
+  assert.match(weekMd, /- \*\*Work\*\* \(1h\)/);
+  assert.match(weekMd, /- \*\*Other\*\* \(20m\)/);
+  assert.match(weekMd, /### Reflection/);
+  assert.match(weekMd, /\*\*Wins:\*\* Strong deep work/);
+  assert.match(weekMd, /\*\*Next week:\*\* Plan 2027/);
 });
 
 

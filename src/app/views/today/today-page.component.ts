@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { dayLetter, longDate, shortDate } from '../../kit/dates';
+import { ToastService } from '../../kit/toast.service';
 import {
   addDays,
   bucketIdsInPlan,
@@ -17,6 +18,8 @@ import {
   dayPomodoroCount,
   dayStatus,
   detectConflicts,
+  focusLogForDates,
+  formatDayFocusMarkdown,
   formatDuration,
   groupTasksByCategory,
   mondayOf,
@@ -27,6 +30,7 @@ import {
   weekPlanId,
 } from '../../domain/logic';
 import type { TaskItem } from '../../domain/models';
+import { copyTextToClipboard } from '../../services/clipboard';
 import { PlannerStateService } from '../../services/planner-state.service';
 import { HabitStripComponent } from './habit-strip.component';
 import { QuickAddComponent } from './quick-add.component';
@@ -243,6 +247,64 @@ import { TaskCardComponent } from './task-card.component';
             }
           </div>
         </section>
+
+        @if (todayFocusLog().length > 0) {
+          <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="today-focus-log">
+            <div class="card-body p-3 sm:p-4 gap-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer font-bold text-sm"
+                  data-testid="today-focus-log-toggle"
+                  [attr.aria-expanded]="'' + isFocusLogExpanded()"
+                  (click)="toggleFocusLog()"
+                >
+                  <span>{{ isFocusLogExpanded() ? '▾' : '▸' }} Focus log</span>
+                  <span class="badge badge-sm badge-ghost">
+                    {{ todayFocusLog().length }} {{ todayFocusLog().length === 1 ? 'session' : 'sessions' }} · {{ formatDur(todayFocusTotalMin()) }}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn btn-outline btn-xs min-h-8"
+                  data-testid="copy-day-summary-btn"
+                  (click)="copyDaySummary()"
+                >
+                  Copy summary
+                </button>
+              </div>
+
+              @if (isFocusLogExpanded()) {
+                <div class="flex flex-col gap-1.5 pt-1 border-t border-base-300" data-testid="today-focus-log-list">
+                  @for (entry of todayFocusLog(); track entry.id) {
+                    <div class="flex items-start justify-between gap-2 text-xs py-1">
+                      <div class="flex items-start gap-2 min-w-0 flex-1">
+                        @if (entry.timeLabel) {
+                          <span class="font-mono opacity-60 flex-none pt-0.5">{{ entry.timeLabel }}</span>
+                        }
+                        @if (entry.colorVar) {
+                          <i class="cat-dot mt-1" [style.background]="'var(' + entry.colorVar + ')'"></i>
+                        }
+                        <div class="min-w-0 flex-1">
+                          <div class="font-medium break-words">
+                            {{ entry.focusGoal || entry.taskTitle }}
+                          </div>
+                          @if (entry.focusGoal && entry.focusGoal !== entry.taskTitle) {
+                            <div class="opacity-65 break-words">{{ entry.taskTitle }}</div>
+                          }
+                        </div>
+                      </div>
+                      <span class="badge badge-ghost badge-xs font-mono flex-none">
+                        {{ formatDur(entry.minutes) }}
+                      </span>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </section>
+        }
       </div>
 
       <!-- Context Right Rail: Bucket + Weekly Goals -->
@@ -430,12 +492,14 @@ import { TaskCardComponent } from './task-card.component';
 })
 export class TodayPageComponent {
   readonly state = inject(PlannerStateService);
+  private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly quickAddRef = viewChild<QuickAddComponent>('quickAdd');
 
   readonly noteDraft = signal('');
   readonly noteStatus = signal('');
   readonly isBucketExpanded = signal(true);
+  readonly isFocusLogExpanded = signal(false);
   readonly selectedBucketIds = signal<Set<string>>(new Set());
 
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -493,6 +557,13 @@ export class TodayPageComponent {
   );
   readonly focusTargetMet = computed(
     () => this.dailyFocusTarget() > 0 && this.dayPomodoros() >= this.dailyFocusTarget(),
+  );
+
+  readonly todayFocusLog = computed(() =>
+    focusLogForDates([this.state.selectedDate()], this.state.days(), this.state.tasks()),
+  );
+  readonly todayFocusTotalMin = computed(() =>
+    this.todayFocusLog().reduce((sum, e) => sum + e.minutes, 0),
   );
 
   readonly pulledOnSelectedDate = computed(() => {
@@ -621,6 +692,20 @@ export class TodayPageComponent {
 
   toggleBucket(): void {
     this.isBucketExpanded.update(open => !open);
+  }
+
+  toggleFocusLog(): void {
+    this.isFocusLogExpanded.update(open => !open);
+  }
+
+  async copyDaySummary(): Promise<void> {
+    const md = formatDayFocusMarkdown(
+      this.state.selectedDate(),
+      this.todayFocusLog(),
+      this.visibleTasks().filter(t => t.done),
+    );
+    const ok = await copyTextToClipboard(md);
+    this.toast.show(ok ? 'Copied daily focus summary.' : 'Could not copy to clipboard.');
   }
 
   toggleBucketSelection(id: string): void {

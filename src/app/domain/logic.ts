@@ -883,6 +883,156 @@ export function niceHourScale(peakMin: number): { step: number; top: number } {
   return { step, top };
 }
 
+export interface FocusLogEntry {
+  id: string;
+  date: string;
+  timeLabel: string;
+  minutes: number;
+  taskId: string | null;
+  taskTitle: string;
+  focusGoal: string | null;
+  category: CategoryId | null;
+  categoryLabel: string;
+  colorVar: string | null;
+  completed: boolean;
+}
+
+export function localTimeOfTimestamp(value: string | null | undefined): string {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function focusLogForDates(
+  dates: readonly string[],
+  days: Record<string, DayRecord>,
+  tasks: readonly TaskItem[],
+): FocusLogEntry[] {
+  const taskById = new Map<string, TaskItem>();
+  for (const t of tasks) taskById.set(t.id, t);
+  const catById = new Map<CategoryId, CategoryMeta>();
+  for (const c of CATEGORIES) catById.set(c.id, c);
+
+  const entries: FocusLogEntry[] = [];
+  for (const date of dates) {
+    const rec = days[date];
+    if (!rec?.sessions?.length) continue;
+    const focusSessions = rec.sessions
+      .filter(s => s.kind === 'focus' && s.minutes > 0)
+      .sort((a, b) => a.endedAt.localeCompare(b.endedAt));
+    for (const s of focusSessions) {
+      const task = s.taskId ? taskById.get(s.taskId) : undefined;
+      const cat = task ? catById.get(task.category) : undefined;
+      const focusGoal = s.focusGoal?.trim() || null;
+      entries.push({
+        id: s.id,
+        date,
+        timeLabel: localTimeOfTimestamp(s.endedAt),
+        minutes: s.minutes,
+        taskId: s.taskId,
+        taskTitle: task?.title ?? (focusGoal || 'Focus session'),
+        focusGoal,
+        category: cat?.id ?? null,
+        categoryLabel: cat?.label ?? 'Other',
+        colorVar: cat?.colorVar ?? null,
+        completed: isPomodoroSession(s),
+      });
+    }
+  }
+  return entries;
+}
+
+export function formatDayFocusMarkdown(
+  date: string,
+  entries: readonly FocusLogEntry[],
+  doneTasks: readonly TaskItem[] = [],
+): string {
+  const totalMin = entries.reduce((sum, e) => sum + e.minutes, 0);
+  const catById = new Map<CategoryId, CategoryMeta>();
+  for (const c of CATEGORIES) catById.set(c.id, c);
+
+  const lines: string[] = [
+    `## Focus Log — ${date} (${formatDuration(totalMin)} · ${entries.length} ${entries.length === 1 ? 'session' : 'sessions'})`,
+  ];
+
+  for (const e of entries) {
+    const prefix = e.timeLabel ? `${e.timeLabel} · ` : '';
+    const detail = e.focusGoal && e.focusGoal !== e.taskTitle ? ` — ${e.focusGoal}` : '';
+    lines.push(`- ${prefix}**${e.taskTitle}**${detail} (${formatDuration(e.minutes)})`);
+  }
+
+  if (doneTasks.length > 0) {
+    lines.push('', '### Completed');
+    for (const t of doneTasks) {
+      const catLabel = catById.get(t.category)?.label;
+      lines.push(catLabel ? `- [x] ${t.title} (${catLabel})` : `- [x] ${t.title}`);
+    }
+  }
+
+  return lines.join('\n').trim();
+}
+
+export function formatWeeklySummaryMarkdown(
+  review: WeeklyReviewData,
+  entries: readonly FocusLogEntry[],
+  goals: readonly GoalItem[] = [],
+  reflection?: WeeklyReflection,
+): string {
+  const endDate = review.dates[review.dates.length - 1] ?? review.monday;
+  const lines: string[] = [
+    `## Weekly Summary — ${review.monday} to ${endDate}`,
+    `- **Focused:** ${formatDuration(review.focusedMin)} (${entries.length} ${entries.length === 1 ? 'session' : 'sessions'}) · **Tasks:** ${review.doneTasks}/${review.totalTasks} (${review.completionPct}%) · **Habits:** ${review.habitPct}%`,
+  ];
+
+  if (goals.length > 0) {
+    lines.push('', '### Weekly Goals');
+    for (const g of goals) {
+      lines.push(`- [${g.done ? 'x' : ' '}] ${g.title}`);
+    }
+  }
+
+  if (entries.length > 0) {
+    lines.push('', '### Focus Highlights');
+    const grouped = new Map<string, { label: string; totalMin: number; subjects: Map<string, number> }>();
+    const orderKeys: string[] = [...CATEGORIES.map(c => c.id), '__other__'];
+    for (const e of entries) {
+      const key = e.category ?? '__other__';
+      let bucket = grouped.get(key);
+      if (!bucket) {
+        bucket = { label: e.categoryLabel, totalMin: 0, subjects: new Map() };
+        grouped.set(key, bucket);
+      }
+      bucket.totalMin += e.minutes;
+      const subject =
+        e.focusGoal && e.focusGoal !== e.taskTitle
+          ? `${e.taskTitle} — ${e.focusGoal}`
+          : e.taskTitle;
+      bucket.subjects.set(subject, (bucket.subjects.get(subject) ?? 0) + e.minutes);
+    }
+    for (const key of orderKeys) {
+      const bucket = grouped.get(key);
+      if (!bucket) continue;
+      lines.push(`- **${bucket.label}** (${formatDuration(bucket.totalMin)})`);
+      for (const [subject, mins] of bucket.subjects.entries()) {
+        lines.push(`  - ${subject} (${formatDuration(mins)})`);
+      }
+    }
+  }
+
+  const wins = reflection?.wins.trim();
+  const slipped = reflection?.slipped.trim();
+  const nextFocus = reflection?.nextFocus.trim();
+  if (wins || slipped || nextFocus) {
+    lines.push('', '### Reflection');
+    if (wins) lines.push(`- **Wins:** ${wins}`);
+    if (slipped) lines.push(`- **Slipped:** ${slipped}`);
+    if (nextFocus) lines.push(`- **Next week:** ${nextFocus}`);
+  }
+
+  return lines.join('\n').trim();
+}
+
 export interface ReminderSummary {
   title: string;
   body: string;

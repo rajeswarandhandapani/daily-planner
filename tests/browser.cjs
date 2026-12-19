@@ -662,6 +662,14 @@ async function noOverflow(page, label) {
   await page.locator('[data-testid="daily-focus-target"]', { hasText: '4/4 deep work' }).waitFor();
   assert.equal(await page.locator('[data-testid="daily-focus-target"]').getAttribute('data-met'), 'true');
 
+  // Focus log toggle & copy daily summary Markdown on Today
+  await page.locator('[data-testid="today-focus-log-toggle"]').click();
+  await page.locator('[data-testid="today-focus-log-list"]').getByText('Review Q4 mockups').waitFor();
+  await page.locator('[data-testid="today-focus-log-list"]').getByText('Finalize action items').waitFor();
+  await noOverflow(page, 'Today focus log (390px)');
+  await page.locator('[data-testid="copy-day-summary-btn"]').click();
+  await page.locator('#toast', { hasText: 'Copied daily focus summary.' }).waitFor();
+
   // 6. Automatic daily carry-forward: create pending task on Yesterday, reload, assert auto-carried to Today with ↻ 1
   await page.getByRole('button', { name: 'Previous day' }).click();
   await page.getByRole('heading', { name: 'Tuesday, November 24' }).waitFor();
@@ -747,6 +755,9 @@ async function noOverflow(page, label) {
   await page.getByRole('heading', { name: 'Weekly Review' }).waitFor();
   await page.locator('.bar-focus').first().waitFor();
   await page.locator('[data-testid="category-breakdown"]').waitFor();
+  await page.locator('[data-testid="review-focus-log"]').getByText('Review Q4 mockups').waitFor();
+  await page.locator('[data-testid="copy-weekly-summary-btn"]').click();
+  await page.locator('#toast', { hasText: 'Copied weekly summary.' }).waitFor();
   await page.getByRole('textbox', { name: 'What went well' }).fill('Shipped daily planner MVP');
   await page.clock.runFor(500);
   await page.locator('[data-testid="reflection-status"]', { hasText: 'Saved' }).waitFor();
