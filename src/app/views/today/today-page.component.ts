@@ -10,23 +10,32 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { dayLetter, longDate, shortDate } from '../../kit/dates';
+import { ToastService } from '../../kit/toast.service';
 import {
   addDays,
   bucketIdsInPlan,
   dayLoad,
+  dayPomodoroCount,
   dayStatus,
   detectConflicts,
+  filterTasksByLens,
+  focusLogForDates,
+  formatDayFocusMarkdown,
   formatDuration,
   groupTasksByCategory,
+  isWaitingTask,
   mondayOf,
+  recurrenceShortLabel,
   sortTasksByPriority,
   sortTimedTasks,
   tasksForDayView,
   weekDates,
   weekPlanId,
 } from '../../domain/logic';
-import type { TaskItem } from '../../domain/models';
+import type { GoalItem, Recurrence, TaskItem } from '../../domain/models';
+import { copyTextToClipboard } from '../../services/clipboard';
 import { PlannerStateService } from '../../services/planner-state.service';
+import { DailyRitualModalComponent } from '../../components/daily-ritual-modal.component';
 import { HabitStripComponent } from './habit-strip.component';
 import { QuickAddComponent } from './quick-add.component';
 import { TaskCardComponent } from './task-card.component';
@@ -35,7 +44,13 @@ import { TaskCardComponent } from './task-card.component';
   selector: 'dp-today-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, QuickAddComponent, TaskCardComponent, HabitStripComponent],
+  imports: [
+    RouterLink,
+    QuickAddComponent,
+    TaskCardComponent,
+    HabitStripComponent,
+    DailyRitualModalComponent,
+  ],
   template: `
     <!-- Command Center Header: Date Switcher, 7-Day Strip & Top-Right Add Task Button -->
     <header class="today-header">
@@ -139,6 +154,113 @@ import { TaskCardComponent } from './task-card.component';
     </div>
 
     <!-- Main 2-Column Split Workspace -->
+    <div class="flex flex-wrap items-center justify-between gap-2" data-testid="context-lens-bar">
+      <div class="inline-flex p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5" role="group" aria-label="Context filter">
+        <button
+          type="button"
+          class="btn btn-xs border-0"
+          [class.btn-primary]="state.contextLens() === 'all'"
+          [class.btn-ghost]="state.contextLens() !== 'all'"
+          [attr.aria-pressed]="'' + (state.contextLens() === 'all')"
+          data-testid="lens-all"
+          (click)="state.setContextLens('all')"
+        >
+          All
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs border-0"
+          [class.btn-primary]="state.contextLens() === 'work'"
+          [class.btn-ghost]="state.contextLens() !== 'work'"
+          [attr.aria-pressed]="'' + (state.contextLens() === 'work')"
+          data-testid="lens-work"
+          (click)="state.setContextLens('work')"
+        >
+          Work
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs border-0"
+          [class.btn-primary]="state.contextLens() === 'personal'"
+          [class.btn-ghost]="state.contextLens() !== 'personal'"
+          [attr.aria-pressed]="'' + (state.contextLens() === 'personal')"
+          data-testid="lens-personal"
+          (click)="state.setContextLens('personal')"
+        >
+          Personal
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        @if (hiddenByLensCount() > 0) {
+          <span class="text-xs opacity-70 flex items-center gap-1.5" data-testid="lens-hidden-hint">
+            <span>{{ hiddenByLensCount() }} hidden by {{ state.contextLens() === 'work' ? 'Work' : 'Personal' }} filter</span>
+            <button type="button" class="link" (click)="state.setContextLens('all')">Show all</button>
+          </span>
+        }
+        <button
+          type="button"
+          class="btn btn-outline btn-xs"
+          data-testid="open-command-palette-btn"
+          aria-label="Search and commands"
+          title="Search & commands (Cmd/Ctrl+K)"
+          (click)="state.openCommandPalette()"
+        >
+          ⌕ Search
+          <kbd class="hidden sm:inline kbd kbd-xs ml-0.5">⌘K</kbd>
+        </button>
+        <button
+          type="button"
+          class="btn btn-outline btn-xs"
+          data-testid="open-kickoff-btn"
+          (click)="ritualModal.openMorning()"
+        >
+          ☀ Kickoff
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs btn-outline"
+          [class.btn-success]="isShutdownDone()"
+          data-testid="open-shutdown-btn"
+          (click)="ritualModal.openEvening()"
+        >
+          {{ isShutdownDone() ? '☾ Wrapped ✓' : '☾ Wrap up' }}
+        </button>
+      </div>
+    </div>
+
+    @if (showHandoffBanner()) {
+      <div
+        class="card bg-base-100 border border-primary/40 shadow-xs"
+        data-testid="morning-handoff-banner"
+      >
+        <div class="card-body py-2.5 px-3.5 flex-row flex-wrap items-center justify-between gap-2">
+          <span class="text-xs sm:text-sm min-w-0 flex-1 break-words">
+            <span class="font-semibold text-primary">First thing today:</span>
+            {{ yesterdayHandoff() }}
+          </span>
+          <div class="flex items-center gap-1.5 flex-none">
+            <button
+              type="button"
+              class="btn btn-primary btn-xs"
+              data-testid="handoff-add-task-btn"
+              (click)="addHandoffTask()"
+            >
+              + Add task
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs"
+              aria-label="Dismiss morning handoff"
+              (click)="dismissHandoff()"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
     <div class="today-grid">
       <!-- Primary Left Column: Daily Plan -->
       <div class="today-main">
@@ -157,6 +279,25 @@ import { TaskCardComponent } from './task-card.component';
                   </span>
                 }
               </div>
+
+              @if (dailyFocusTarget() > 0) {
+                <div
+                  class="deep-work-meter"
+                  [class.is-met]="focusTargetMet()"
+                  data-testid="daily-focus-target"
+                  [attr.data-met]="'' + focusTargetMet()"
+                  [attr.title]="'Daily deep-work target: ' + dayPomodoros() + '/' + dailyFocusTarget() + ' focus sessions' + (load().focusedMin > 0 ? ' (' + formatDur(load().focusedMin) + ' focused)' : '')"
+                >
+                  <span class="deep-work-dots" aria-hidden="true">
+                    @for (filled of focusTargetDots(); track $index) {
+                      <i class="deep-work-dot" [class.filled]="filled"></i>
+                    }
+                  </span>
+                  <span class="text-xs font-medium whitespace-nowrap">
+                    {{ dayPomodoros() }}/{{ dailyFocusTarget() }} deep work@if (focusTargetMet()) { ✓ }
+                  </span>
+                </div>
+              }
             </div>
 
             @if (load().totalCount > 0) {
@@ -168,9 +309,12 @@ import { TaskCardComponent } from './task-card.component';
               ></progress>
             }
 
-            @if (visibleTasks().length === 0) {
+            @if (filteredTasks().length === 0) {
               <div class="py-4 text-center text-sm opacity-75">
-                @if (state.bucket().length > 0) {
+                @if (visibleTasks().length > 0 && state.contextLens() !== 'all') {
+                  No {{ state.contextLens() === 'work' ? 'Work' : 'Personal' }} tasks for {{ pullTargetLabel() }}.
+                  <button type="button" class="link ml-1" (click)="state.setContextLens('all')">Show all</button>
+                } @else if (state.bucket().length > 0) {
                   No tasks scheduled for {{ pullTargetLabel() }} yet. Pull tasks from your Bucket or click + Add task.
                 } @else {
                   No tasks planned for {{ pullTargetLabel() }} yet. Click + Add task (or press N) to add one.
@@ -178,6 +322,17 @@ import { TaskCardComponent } from './task-card.component';
               </div>
             } @else {
               <div class="flex flex-col gap-3">
+                @if (spotlightTask(); as main) {
+                  <section class="flex flex-col gap-2 pb-2 border-b border-base-300" data-testid="spotlight-section">
+                    <div class="flex items-center justify-between gap-2">
+                      <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0 text-warning">
+                        <span>★ Main event</span>
+                      </h3>
+                    </div>
+                    <dp-task-card [task]="main" [conflict]="conflicts().has(main.id)" [showCategory]="true" />
+                  </section>
+                }
+
                 @if (scheduledTasks().length > 0) {
                   <section class="flex flex-col gap-2" data-testid="scheduled-section">
                     <div class="flex items-center justify-between gap-2">
@@ -219,16 +374,96 @@ import { TaskCardComponent } from './task-card.component';
                     }
                   </div>
                 }
+
+                @if (waitingTasks().length > 0) {
+                  <section class="flex flex-col gap-2 pt-2 border-t border-base-300" data-testid="waiting-section">
+                    <button
+                      type="button"
+                      class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer text-xs font-bold uppercase tracking-wide opacity-75"
+                      data-testid="waiting-section-toggle"
+                      [attr.aria-expanded]="'' + isWaitingExpanded()"
+                      (click)="isWaitingExpanded.set(!isWaitingExpanded())"
+                    >
+                      <span>{{ isWaitingExpanded() ? '▾' : '▸' }} Waiting on</span>
+                      <span class="badge badge-xs badge-ghost">{{ waitingTasks().length }}</span>
+                    </button>
+                    @if (isWaitingExpanded()) {
+                      <div class="sticky-board-grid">
+                        @for (t of waitingTasks(); track t.id) {
+                          <dp-task-card [task]="t" [conflict]="false" [showCategory]="true" />
+                        }
+                      </div>
+                    }
+                  </section>
+                }
               </div>
             }
           </div>
         </section>
+
+        @if (todayFocusLog().length > 0) {
+          <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="today-focus-log">
+            <div class="card-body p-3 sm:p-4 gap-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer font-bold text-sm"
+                  data-testid="today-focus-log-toggle"
+                  [attr.aria-expanded]="'' + isFocusLogExpanded()"
+                  (click)="toggleFocusLog()"
+                >
+                  <span>{{ isFocusLogExpanded() ? '▾' : '▸' }} Focus log</span>
+                  <span class="badge badge-sm badge-ghost">
+                    {{ todayFocusLog().length }} {{ todayFocusLog().length === 1 ? 'session' : 'sessions' }} · {{ formatDur(todayFocusTotalMin()) }}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn btn-outline btn-xs min-h-8"
+                  data-testid="copy-day-summary-btn"
+                  (click)="copyDaySummary()"
+                >
+                  Copy summary
+                </button>
+              </div>
+
+              @if (isFocusLogExpanded()) {
+                <div class="flex flex-col gap-1.5 pt-1 border-t border-base-300" data-testid="today-focus-log-list">
+                  @for (entry of todayFocusLog(); track entry.id) {
+                    <div class="flex items-start justify-between gap-2 text-xs py-1">
+                      <div class="flex items-start gap-2 min-w-0 flex-1">
+                        @if (entry.timeLabel) {
+                          <span class="font-mono opacity-60 flex-none pt-0.5">{{ entry.timeLabel }}</span>
+                        }
+                        @if (entry.colorVar) {
+                          <i class="cat-dot mt-1" [style.background]="'var(' + entry.colorVar + ')'"></i>
+                        }
+                        <div class="min-w-0 flex-1">
+                          <div class="font-medium break-words">
+                            {{ entry.focusGoal || entry.taskTitle }}
+                          </div>
+                          @if (entry.focusGoal && entry.focusGoal !== entry.taskTitle) {
+                            <div class="opacity-65 break-words">{{ entry.taskTitle }}</div>
+                          }
+                        </div>
+                      </div>
+                      <span class="badge badge-ghost badge-xs font-mono flex-none">
+                        {{ formatDur(entry.minutes) }}
+                      </span>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </section>
+        }
       </div>
 
       <!-- Context Right Rail: Bucket + Weekly Goals -->
       <aside class="today-rail" aria-label="Planning sidebar">
         <!-- Bucket (grouped by category & priority; multi-select pull into Daily plan) -->
-        @if (state.bucket().length > 0) {
+        @if (filteredBucket().length > 0) {
           <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="bucket-panel">
             <div class="card-body p-3 sm:p-4 gap-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -239,7 +474,13 @@ import { TaskCardComponent } from './task-card.component';
                   (click)="toggleBucket()"
                 >
                   <span>{{ isBucketExpanded() ? '▾' : '▸' }} Bucket</span>
-                  <span class="badge badge-sm badge-ghost">{{ state.bucket().length }}</span>
+                  <span class="badge badge-sm badge-ghost">
+                    @if (state.contextLens() !== 'all' && filteredBucket().length !== state.bucket().length) {
+                      {{ filteredBucket().length }}/{{ state.bucket().length }}
+                    } @else {
+                      {{ filteredBucket().length }}
+                    }
+                  </span>
                 </button>
 
                 <div class="flex items-center gap-1.5">
@@ -306,8 +547,8 @@ import { TaskCardComponent } from './task-card.component';
                                 @if (t.priority === 'high') {
                                   <span class="badge badge-error badge-outline badge-xs">High</span>
                                 }
-                                @if (t.recurrence === 'monthly') {
-                                  <span class="badge badge-info badge-outline badge-xs" data-testid="bucket-monthly-badge">↻ Monthly</span>
+                                @if (recurrenceLabel(t.recurrence); as recLabel) {
+                                  <span class="badge badge-info badge-outline badge-xs" data-testid="bucket-recurrence-badge">↻ {{ recLabel }}</span>
                                 }
                                 @if (t.subtasks.length > 0) {
                                   <span>{{ doneSubCount(t) }}/{{ t.subtasks.length }} steps</span>
@@ -384,18 +625,58 @@ import { TaskCardComponent } from './task-card.component';
             } @else {
               <div class="flex flex-col gap-1.5">
                 @for (g of weeklyGoals(); track g.id) {
-                  <label class="flex items-center gap-2 text-sm cursor-pointer">
-                    <input
-                      type="checkbox"
-                      class="checkbox checkbox-xs checkbox-primary flex-none"
-                      [checked]="g.done"
-                      [attr.aria-label]="'Toggle weekly goal ' + g.title"
-                      (change)="state.toggleGoal(currentWeekPlanId(), g.id)"
-                    />
-                    <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
-                      {{ g.title }}
-                    </span>
-                  </label>
+                  <div class="flex flex-wrap items-center gap-1.5 text-sm">
+                    <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                      <input
+                        type="checkbox"
+                        class="checkbox checkbox-xs checkbox-primary flex-none"
+                        [checked]="g.done"
+                        [attr.aria-label]="'Toggle weekly goal ' + g.title"
+                        (change)="state.toggleGoal(currentWeekPlanId(), g.id)"
+                      />
+                      <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                        {{ g.title }}
+                      </span>
+                    </label>
+                    @if (goalProgressLabel(g.id); as prog) {
+                      <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                        {{ prog }}
+                      </span>
+                    }
+                    @if (!g.done) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-xs px-1.5 flex-none"
+                        data-testid="today-goal-spawn-btn"
+                        [attr.aria-label]="'Add task for goal ' + g.title"
+                        (click)="spawnGoalTask(g)"
+                      >
+                        + Plan
+                      </button>
+                    }
+                  </div>
+                }
+
+                @if (waitingTasks().length > 0) {
+                  <section class="flex flex-col gap-2 pt-2 border-t border-base-300" data-testid="waiting-section">
+                    <button
+                      type="button"
+                      class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer text-xs font-bold uppercase tracking-wide opacity-75"
+                      data-testid="waiting-section-toggle"
+                      [attr.aria-expanded]="'' + isWaitingExpanded()"
+                      (click)="isWaitingExpanded.set(!isWaitingExpanded())"
+                    >
+                      <span>{{ isWaitingExpanded() ? '▾' : '▸' }} Waiting on</span>
+                      <span class="badge badge-xs badge-ghost">{{ waitingTasks().length }}</span>
+                    </button>
+                    @if (isWaitingExpanded()) {
+                      <div class="sticky-board-grid">
+                        @for (t of waitingTasks(); track t.id) {
+                          <dp-task-card [task]="t" [conflict]="false" [showCategory]="true" />
+                        }
+                      </div>
+                    }
+                  </section>
                 }
               </div>
             }
@@ -406,16 +687,21 @@ import { TaskCardComponent } from './task-card.component';
 
     <!-- Floating '+' button & Add Task popup -->
     <dp-quick-add #quickAdd [selectedDate]="state.selectedDate()" />
+    <dp-daily-ritual-modal #ritualModal [selectedDate]="state.selectedDate()" />
   `,
 })
 export class TodayPageComponent {
   readonly state = inject(PlannerStateService);
+  private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly quickAddRef = viewChild<QuickAddComponent>('quickAdd');
 
   readonly noteDraft = signal('');
   readonly noteStatus = signal('');
   readonly isBucketExpanded = signal(true);
+  readonly isFocusLogExpanded = signal(false);
+  readonly isWaitingExpanded = signal(false);
+  readonly dismissedHandoffDate = signal<string | null>(null);
   readonly selectedBucketIds = signal<Set<string>>(new Set());
 
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -456,12 +742,45 @@ export class TodayPageComponent {
     sortTasksByPriority(tasksForDayView(this.state.tasks(), this.state.selectedDate())),
   );
 
+  readonly filteredTasks = computed(() =>
+    filterTasksByLens(this.visibleTasks(), this.state.contextLens()),
+  );
+
+  readonly filteredBucket = computed(() =>
+    filterTasksByLens(this.state.bucket(), this.state.contextLens()),
+  );
+
+  readonly hiddenByLensCount = computed(
+    () =>
+      this.visibleTasks().length -
+      this.filteredTasks().length +
+      (this.state.bucket().length - this.filteredBucket().length),
+  );
+
   readonly load = computed(() =>
     dayLoad(
       this.visibleTasks(),
       this.state.days()[this.state.selectedDate()],
       this.state.settings().dailyCapacityMin,
     ),
+  );
+
+  readonly dailyFocusTarget = computed(() => this.state.settings().dailyFocusTarget);
+  readonly dayPomodoros = computed(() =>
+    dayPomodoroCount(this.state.days()[this.state.selectedDate()]),
+  );
+  readonly focusTargetDots = computed(() =>
+    Array.from({ length: this.dailyFocusTarget() }, (_, i) => i < this.dayPomodoros()),
+  );
+  readonly focusTargetMet = computed(
+    () => this.dailyFocusTarget() > 0 && this.dayPomodoros() >= this.dailyFocusTarget(),
+  );
+
+  readonly todayFocusLog = computed(() =>
+    focusLogForDates([this.state.selectedDate()], this.state.days(), this.state.tasks()),
+  );
+  readonly todayFocusTotalMin = computed(() =>
+    this.todayFocusLog().reduce((sum, e) => sum + e.minutes, 0),
   );
 
   readonly pulledOnSelectedDate = computed(() => {
@@ -484,12 +803,11 @@ export class TodayPageComponent {
     bucketIdsInPlan(this.visibleTasks(), this.state.selectedDate()),
   );
 
-  readonly bucketCategoryGroups = computed(() => groupTasksByCategory(this.state.bucket()));
+  readonly bucketCategoryGroups = computed(() => groupTasksByCategory(this.filteredBucket()));
 
   readonly pullableBucketIds = computed(() => {
     const inPlan = this.inPlanOnSelectedDate();
-    return this.state
-      .bucket()
+    return this.filteredBucket()
       .filter(t => !inPlan.has(t.id))
       .map(t => t.id);
   });
@@ -508,20 +826,44 @@ export class TodayPageComponent {
     return ids.length > 0 && ids.every(id => this.selectedBucketIds().has(id));
   });
 
-  readonly conflicts = computed(() => detectConflicts(this.visibleTasks()));
+  readonly yesterdayHandoff = computed(
+    () => this.state.days()[addDays(this.state.selectedDate(), -1)]?.firstThingNext?.trim() || '',
+  );
+  readonly showHandoffBanner = computed(
+    () => Boolean(this.yesterdayHandoff()) && this.dismissedHandoffDate() !== this.state.selectedDate(),
+  );
+  readonly isShutdownDone = computed(
+    () => Boolean(this.state.days()[this.state.selectedDate()]?.shutdownAt),
+  );
+
+  readonly waitingTasks = computed(() => this.filteredTasks().filter(isWaitingTask));
+  readonly activeFilteredTasks = computed(() =>
+    this.filteredTasks().filter(t => !isWaitingTask(t)),
+  );
+  readonly spotlightTask = computed(
+    () => this.activeFilteredTasks().find(t => t.spotlight) ?? null,
+  );
+  readonly remainingActiveTasks = computed(() => {
+    const spId = this.spotlightTask()?.id;
+    return spId
+      ? this.activeFilteredTasks().filter(t => t.id !== spId)
+      : this.activeFilteredTasks();
+  });
+
+  readonly conflicts = computed(() => detectConflicts(this.activeFilteredTasks()));
 
   readonly currentWeekPlanId = computed(() => weekPlanId(this.state.selectedDate()));
   readonly weeklyGoals = computed(() => this.state.plans()[this.currentWeekPlanId()]?.goals ?? []);
   readonly weeklyGoalsDone = computed(() => this.weeklyGoals().filter(g => g.done).length);
 
   readonly scheduledTasks = computed(() =>
-    sortTimedTasks(this.visibleTasks().filter(t => t.startTime !== null)),
+    sortTimedTasks(this.remainingActiveTasks().filter(t => t.startTime !== null)),
   );
   readonly scheduledDoneCount = computed(
     () => this.scheduledTasks().filter(t => t.done).length,
   );
   readonly untimedGroups = computed(() =>
-    groupTasksByCategory(this.visibleTasks().filter(t => t.startTime === null)),
+    groupTasksByCategory(this.remainingActiveTasks().filter(t => t.startTime === null)),
   );
 
   constructor() {
@@ -572,6 +914,10 @@ export class TodayPageComponent {
     return formatDuration(min);
   }
 
+  recurrenceLabel(rec: Recurrence | undefined): string {
+    return recurrenceShortLabel(rec);
+  }
+
   doneSubCount(t: TaskItem): number {
     return t.subtasks.filter(s => s.done).length;
   }
@@ -588,8 +934,50 @@ export class TodayPageComponent {
     return this.state.bucketStats()[taskId]?.daysWorked ?? 0;
   }
 
+  goalProgressLabel(goalId: string): string {
+    const p = this.state.goalStats()[goalId];
+    if (!p) return '';
+    const parts: string[] = [];
+    if (p.totalTasks > 0) parts.push(`${p.doneTasks}/${p.totalTasks} tasks`);
+    if (p.focusSessions > 0) {
+      parts.push(`${p.focusSessions} focus · ${formatDuration(p.focusMinutes)}`);
+    } else if (p.focusMinutes > 0) {
+      parts.push(`${formatDuration(p.focusMinutes)} focused`);
+    }
+    return parts.join(' · ');
+  }
+
+  spawnGoalTask(goal: GoalItem): void {
+    void this.state.createTaskFromGoal(goal, this.state.selectedDate());
+  }
+
   toggleBucket(): void {
     this.isBucketExpanded.update(open => !open);
+  }
+
+  toggleFocusLog(): void {
+    this.isFocusLogExpanded.update(open => !open);
+  }
+
+  dismissHandoff(): void {
+    this.dismissedHandoffDate.set(this.state.selectedDate());
+  }
+
+  async addHandoffTask(): Promise<void> {
+    const title = this.yesterdayHandoff();
+    if (!title) return;
+    const created = await this.state.addTask({ title, date: this.state.selectedDate() });
+    if (created) this.dismissHandoff();
+  }
+
+  async copyDaySummary(): Promise<void> {
+    const md = formatDayFocusMarkdown(
+      this.state.selectedDate(),
+      this.todayFocusLog(),
+      this.visibleTasks().filter(t => t.done),
+    );
+    const ok = await copyTextToClipboard(md);
+    this.toast.show(ok ? 'Copied daily focus summary.' : 'Could not copy to clipboard.');
   }
 
   toggleBucketSelection(id: string): void {

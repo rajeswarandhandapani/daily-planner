@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, effect, inject, signal } from '@angular/core';
+import { MAX_TITLE_LEN } from '../domain/models';
 import { FocusTimerService } from './focus-timer.service';
 import { PlannerStateService } from './planner-state.service';
 
@@ -13,6 +14,8 @@ interface PipDomRefs {
   runningTitle: HTMLElement;
   countdown: HTMLElement;
   progressFill: HTMLElement;
+  pauseBtn: HTMLButtonElement;
+  parkInput: HTMLInputElement;
   completeView: HTMLElement;
   completeBadge: HTMLElement;
   completeMinutes: HTMLElement;
@@ -20,6 +23,8 @@ interface PipDomRefs {
   completeTask: HTMLElement;
   breakBtn: HTMLButtonElement;
   nextBtn: HTMLButtonElement;
+  flowBtn: HTMLButtonElement;
+  stepDoneBtn: HTMLButtonElement;
   doneBtn: HTMLButtonElement;
 }
 
@@ -153,6 +158,30 @@ const PIP_CSS = `
     font-weight: 700;
     line-height: 1.2;
   }
+  .pip-park {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+  }
+  .pip-park-input {
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    background: color-mix(in srgb, var(--pip-fg, #f3f4f6) 10%, transparent);
+    color: inherit;
+    border: 1px solid color-mix(in srgb, var(--pip-fg, #f3f4f6) 24%, transparent);
+    outline: none;
+  }
+  .pip-park-input::placeholder {
+    color: color-mix(in srgb, var(--pip-fg, #f3f4f6) 55%, transparent);
+  }
+  .pip-park-input:focus {
+    border-color: var(--pip-accent, #5e81ac);
+  }
   .pip-track {
     position: absolute;
     left: 0;
@@ -191,6 +220,7 @@ export class FocusPipService {
   constructor() {
     effect(() => {
       const running = this.timer.running();
+      const paused = this.timer.paused();
       const kind = this.timer.kind();
       const label = this.timer.label();
       const focusGoal = this.timer.focusGoal();
@@ -210,7 +240,8 @@ export class FocusPipService {
       if (running) {
         dom.runningView.hidden = false;
         dom.completeView.hidden = true;
-        dom.kindBadge.textContent = kind === 'break' ? 'Break' : 'Focus';
+        dom.kindBadge.textContent = paused ? 'Paused' : (kind === 'break' ? 'Break' : 'Focus');
+        dom.pauseBtn.textContent = paused ? 'Resume' : 'Pause';
         dom.runningTitle.textContent = displayTarget;
         dom.runningTitle.title =
           kind === 'focus' && focusGoal && focusGoal !== label ? `${focusGoal} — ${label}` : displayTarget;
@@ -236,8 +267,13 @@ export class FocusPipService {
         dom.nextBtn.textContent = `Start P${alert.pomodoroNumber + 1}`;
         const task = alert.taskId ? tasks.find(t => t.id === alert.taskId) : undefined;
         const canContinue = Boolean(task && !task.done);
+        const hasOpenStep = Boolean(
+          alert.subtaskId && task?.subtasks.some(s => s.id === alert.subtaskId && !s.done),
+        );
         dom.nextBtn.hidden = !canContinue;
+        dom.flowBtn.hidden = !canContinue;
         dom.doneBtn.hidden = !canContinue;
+        dom.stepDoneBtn.hidden = !hasOpenStep;
         win.document.title = `Pomodoro P${alert.pomodoroNumber} complete!`;
         return;
       }
@@ -271,7 +307,7 @@ export class FocusPipService {
 
     let win: Window;
     try {
-      win = await api.requestWindow({ width: 320, height: 136 });
+      win = await api.requestWindow({ width: 320, height: 178 });
     } catch {
       return;
     }
@@ -313,6 +349,7 @@ export class FocusPipService {
     if (!dom || !win || win.closed) return;
 
     if (this.timer.running()) {
+      const paused = this.timer.paused();
       const kind = this.timer.kind();
       const label = this.timer.label();
       const focusGoal = this.timer.focusGoal();
@@ -320,7 +357,8 @@ export class FocusPipService {
       const formatted = this.timer.formattedTime();
       dom.runningView.hidden = false;
       dom.completeView.hidden = true;
-      dom.kindBadge.textContent = kind === 'break' ? 'Break' : 'Focus';
+      dom.kindBadge.textContent = paused ? 'Paused' : (kind === 'break' ? 'Break' : 'Focus');
+      dom.pauseBtn.textContent = paused ? 'Resume' : 'Pause';
       dom.runningTitle.textContent = displayTarget;
       dom.runningTitle.title =
         kind === 'focus' && focusGoal && focusGoal !== label ? `${focusGoal} — ${label}` : displayTarget;
@@ -347,8 +385,13 @@ export class FocusPipService {
       dom.nextBtn.textContent = `Start P${alert.pomodoroNumber + 1}`;
       const task = alert.taskId ? this.state.tasks().find(t => t.id === alert.taskId) : undefined;
       const canContinue = Boolean(task && !task.done);
+      const hasOpenStep = Boolean(
+        alert.subtaskId && task?.subtasks.some(s => s.id === alert.subtaskId && !s.done),
+      );
       dom.nextBtn.hidden = !canContinue;
+      dom.flowBtn.hidden = !canContinue;
       dom.doneBtn.hidden = !canContinue;
+      dom.stepDoneBtn.hidden = !hasOpenStep;
       win.document.title = `Pomodoro P${alert.pomodoroNumber} complete!`;
     }
   }
@@ -427,9 +470,13 @@ export class FocusPipService {
 
     const runControls = doc.createElement('div');
     runControls.className = 'pip-controls';
+    const pauseBtn = makeBtn('Pause', 'pip-btn', () => this.timer.togglePause(), {
+      'data-pip-pause': '',
+    });
     runControls.append(
       makeBtn('−5', 'pip-btn', () => this.timer.adjust(-5), { 'aria-label': '5 minutes less' }),
       makeBtn('+5', 'pip-btn', () => this.timer.adjust(5), { 'aria-label': '5 minutes more' }),
+      pauseBtn,
       makeBtn('Stop', 'pip-btn pip-btn-danger', () => this.timer.stop()),
     );
     runMain.append(countdown, runControls);
@@ -441,7 +488,40 @@ export class FocusPipService {
     progressFill.className = 'pip-fill';
     track.appendChild(progressFill);
 
-    runningView.append(runTop, runMain, track);
+    const parkForm = doc.createElement('form');
+    parkForm.className = 'pip-park';
+    parkForm.setAttribute('data-pip-park-form', '');
+    const parkInput = doc.createElement('input');
+    parkInput.type = 'text';
+    parkInput.className = 'pip-park-input';
+    parkInput.maxLength = MAX_TITLE_LEN;
+    parkInput.placeholder = 'Park thought → Bucket…';
+    parkInput.setAttribute('aria-label', 'Park a distracting thought');
+    parkInput.setAttribute('data-pip-park-input', '');
+
+    let parkFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let parkBtn!: HTMLButtonElement;
+    const submitPark = async (): Promise<void> => {
+      const created = await this.timer.parkThought(parkInput.value);
+      if (!created) return;
+      parkInput.value = '';
+      parkBtn.textContent = 'Parked ✓';
+      if (parkFeedbackTimer) clearTimeout(parkFeedbackTimer);
+      parkFeedbackTimer = setTimeout(() => {
+        parkFeedbackTimer = null;
+        parkBtn.textContent = 'Park';
+      }, 1500);
+    };
+    parkBtn = makeBtn('Park', 'pip-btn', () => void submitPark(), {
+      'data-pip-park-submit': '',
+    });
+    parkForm.addEventListener('submit', e => {
+      e.preventDefault();
+      void submitPark();
+    });
+    parkForm.append(parkInput, parkBtn);
+
+    runningView.append(runTop, runMain, parkForm, track);
 
     // Completion view
     const completeView = doc.createElement('div');
@@ -474,9 +554,15 @@ export class FocusPipService {
       if (alert) this.timer.startBreakFromAlert(alert.breakMinutes);
     });
     const nextBtn = makeBtn('Start next', 'pip-btn', () => this.timer.startNextPomodoroFromAlert());
+    const flowBtn = makeBtn('+10m Flow', 'pip-btn', () => this.timer.keepFlowingFromAlert(10), {
+      'data-pip-flow': '',
+    });
+    const stepDoneBtn = makeBtn('✓ Step', 'pip-btn', () => void this.timer.completeSubtaskFromAlert(), {
+      'data-pip-step-done': '',
+    });
     const doneBtn = makeBtn('Mark done', 'pip-btn', () => this.timer.markTaskDoneFromAlert());
     const compDismissBtn = makeBtn('Close', 'pip-btn', () => this.close());
-    compControls.append(compDismissBtn, doneBtn, nextBtn, breakBtn);
+    compControls.append(compDismissBtn, stepDoneBtn, doneBtn, flowBtn, nextBtn, breakBtn);
 
     completeView.append(compTop, completeHeading, compControls);
 
@@ -490,6 +576,8 @@ export class FocusPipService {
       runningTitle,
       countdown,
       progressFill,
+      pauseBtn,
+      parkInput,
       completeView,
       completeBadge,
       completeMinutes,
@@ -497,6 +585,8 @@ export class FocusPipService {
       completeTask,
       breakBtn,
       nextBtn,
+      flowBtn,
+      stepDoneBtn,
       doneBtn,
     };
   }

@@ -516,6 +516,39 @@ async function noOverflow(page, label) {
   await page.locator('[data-testid="focus-pip-btn"]').click();
   await page.waitForFunction(() => window.__pipWindows.length === 2, null, { timeout: 3000 });
 
+  // Mid-focus Parking Lot capture from Focus Bar (390px) and Document PiP mini timer
+  await page.locator('[data-testid="focus-park-toggle"]').click();
+  await page.locator('[data-testid="focus-park-input"]').waitFor({ state: 'visible' });
+  await noOverflow(page, 'Focus bar park input (390px)');
+  await page.locator('[data-testid="focus-park-input"]').fill('Email Alex about Q1 budget');
+  await page.locator('[data-testid="focus-park-submit"]').click();
+  await page.locator('#focus').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="focus-park-count"]', { hasText: '(1)' }).waitFor();
+  await page.locator('[data-bucket-category="parked"]').getByText('Email Alex about Q1 budget').waitFor();
+
+  await page.evaluate(() => {
+    const doc = window.__pipWindows[1].document;
+    const input = doc.querySelector('[data-pip-park-input]');
+    input.value = 'Renew passport';
+    doc.querySelector('[data-pip-park-submit]').click();
+  });
+  await page.locator('[data-bucket-category="parked"]').getByText('Renew passport').waitFor();
+  await page.locator('[data-testid="focus-park-count"]', { hasText: '(2)' }).waitFor();
+  assert.equal(await page.locator('#focus').isVisible(), true, 'Parking a thought keeps focus timer running');
+
+  // Pause/Resume keeps countdown frozen and reflects Paused state in Focus Bar + PiP
+  await page.locator('[data-testid="focus-pause-btn"]').click();
+  await page.locator('[data-testid="focus-pause-btn"]', { hasText: 'Resume' }).waitFor();
+  const pausedTimeBefore = await page.locator('#focus-time').textContent();
+  const pipPausedBadge = await page.evaluate(
+    () => window.__pipWindows[1].document.querySelector('.pip-pill')?.textContent,
+  );
+  assert.equal(pipPausedBadge, 'Paused', 'Mini timer shows Paused badge');
+  await page.clock.fastForward(5 * 60 * 1000);
+  assert.equal(await page.locator('#focus-time').textContent(), pausedTimeBefore, 'Countdown stays frozen while paused');
+  await page.locator('[data-testid="focus-pause-btn"]').click();
+  await page.locator('[data-testid="focus-pause-btn"]', { hasText: 'Pause' }).waitFor();
+
   await page.clock.fastForward(65 * 1000);
   await page.waitForFunction(() => window.__badges.at(-1) === 24, null, { timeout: 3000 });
   const pipUpdatedTime = await page.evaluate(() => window.__pipWindows[1].document.querySelector('[data-pip-time]')?.textContent);
@@ -555,6 +588,17 @@ async function noOverflow(page, label) {
     'Synced day payload marks completed Pomodoro session with focusGoal',
   );
 
+  // "+10m Keep flowing" extends P1 in place (25m -> 35m) without creating P2
+  await completeDialog.locator('[data-testid="keep-flowing-btn"]').click();
+  await completeDialog.waitFor({ state: 'hidden' });
+  await page.locator('#focus').waitFor({ state: 'visible' });
+  assert.match((await page.locator('#focus-time').textContent()) || '', /^10:|^9:59/, 'Keep flowing starts 10m block');
+  await page.clock.fastForward(10 * 60 * 1000 + 1000);
+  await completeDialog.waitFor({ state: 'visible' });
+  await completeDialog.getByRole('heading', { name: 'Pomodoro P1 complete!' }).waitFor();
+  assert.match(await completeDialog.textContent(), /35m/, 'Extended P1 reports combined 35m duration');
+  assert.match((await p1Pill.getAttribute('title')) || '', /35m/, 'P1 pill tooltip updated to 35m');
+
   // Starting P2 from the completion dialog also asks what single thing to focus on next
   await completeDialog.getByRole('button', { name: 'Start P2' }).click();
   await completeDialog.waitFor({ state: 'hidden' });
@@ -593,6 +637,102 @@ async function noOverflow(page, label) {
   await page.locator('[data-bucket-category="family"] [data-testid="bucket-days-worked"]', { hasText: '1d worked' }).waitFor();
   await page.locator('[data-bucket-category="family"] [data-testid="bucket-focus-sessions"]', { hasText: '1 focus session · 23m' }).waitFor();
 
+  // Per-session length override (15m) + subtask selection & "✓ Step done" from completion modal
+  await designCard.getByRole('button', { name: 'Edit Design sync' }).click();
+  await designCard.getByRole('textbox', { name: 'New subtask' }).fill('Polish header spacing');
+  await designCard.getByRole('button', { name: '+ Step' }).click();
+  await designCard.getByText('Polish header spacing').waitFor();
+  await designCard.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('button', { name: 'Focus on Design sync' }).click();
+  await focusStartDialog.waitFor({ state: 'visible' });
+  await focusStartDialog.locator('[data-testid="focus-len-pill"][data-minutes="15"]').click();
+  await focusStartDialog.locator('[data-testid="focus-step-chip"]', { hasText: 'Polish header spacing' }).click();
+  await startFocusSubmit.click();
+  await focusStartDialog.waitFor({ state: 'hidden' });
+  await page.locator('#focus').waitFor({ state: 'visible' });
+  assert.match((await page.locator('#focus-time').textContent()) || '', /^15:|^14:59/, 'Per-session 15m pill sets timer to 15m');
+  await page.clock.fastForward(15 * 60 * 1000 + 1000);
+  await completeDialog.waitFor({ state: 'visible' });
+  await completeDialog.locator('[data-testid="complete-subtask-btn"]').click();
+  await completeDialog.locator('[data-testid="subtask-completed-badge"]').waitFor();
+  await completeDialog.getByRole('button', { name: 'Dismiss' }).click();
+  await completeDialog.waitFor({ state: 'hidden' });
+  await designCard.getByText('1/1 steps').waitFor();
+  await page.locator('[data-testid="daily-focus-target"]', { hasText: '4/4 deep work' }).waitFor();
+  assert.equal(await page.locator('[data-testid="daily-focus-target"]').getAttribute('data-met'), 'true');
+
+  // Focus log toggle & copy daily summary Markdown on Today
+  await page.locator('[data-testid="today-focus-log-toggle"]').click();
+  await page.locator('[data-testid="today-focus-log-list"]').getByText('Review Q4 mockups').waitFor();
+  await page.locator('[data-testid="today-focus-log-list"]').getByText('Finalize action items').waitFor();
+  await noOverflow(page, 'Today focus log (390px)');
+  await page.locator('[data-testid="copy-day-summary-btn"]').click();
+  await page.locator('#toast', { hasText: 'Copied daily focus summary.' }).waitFor();
+
+  // Work / Personal context lens filter on Today (resets back to All afterwards)
+  await page.locator('[data-testid="lens-work"]').click();
+  await page.locator('dp-task-card', { hasText: 'Design sync' }).waitFor({ state: 'visible' });
+  await page.locator('dp-task-card', { hasText: 'Book family flight' }).waitFor({ state: 'hidden' });
+  await page.locator('[data-testid="lens-hidden-hint"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="lens-personal"]').click();
+  await page.locator('dp-task-card', { hasText: 'Book family flight' }).waitFor({ state: 'visible' });
+  await page.locator('dp-task-card', { hasText: 'Design sync' }).waitFor({ state: 'hidden' });
+  await page.locator('[data-testid="lens-all"]').click();
+  await page.locator('dp-task-card', { hasText: 'Design sync' }).waitFor({ state: 'visible' });
+  await page.locator('dp-task-card', { hasText: 'Book family flight' }).waitFor({ state: 'visible' });
+
+  // Single Daily Spotlight (Main event) + Waiting On state & Unblock
+  await designCard.locator('[data-testid="spotlight-btn"]').click();
+  await page.locator('[data-testid="spotlight-section"]').getByText('Design sync').waitFor();
+  assert.equal(await page.locator('dp-task-card', { hasText: 'Design sync' }).count(), 1, 'Spotlight moves card without duplicating');
+  await noOverflow(page, 'Today spotlight (390px)');
+  await designCard.locator('[data-testid="spotlight-btn"]').click();
+  await page.locator('[data-testid="spotlight-section"]').waitFor({ state: 'hidden' });
+
+  const familyCard = page.locator('dp-task-card', { hasText: 'Book family flight' });
+  await familyCard.getByRole('button', { name: 'Edit Book family flight' }).click();
+  await familyCard.getByLabel('Waiting on').fill('Airline confirmation');
+  await familyCard.getByRole('button', { name: 'Save changes' }).click();
+  await page.locator('[data-testid="waiting-section"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="waiting-section-toggle"]').click();
+  await page.locator('[data-testid="waiting-section"] [data-testid="waiting-badge"]', { hasText: 'Waiting: Airline confirmation' }).waitFor();
+  await page.locator('[data-testid="waiting-section"] [data-testid="unblock-btn"]').click();
+  await page.locator('[data-testid="waiting-section"]').waitFor({ state: 'hidden' });
+  await page.locator('[data-category="family"]').getByText('Book family flight').waitFor();
+
+  // Morning Kickoff & Evening Shutdown ("First thing tomorrow" handoff)
+  await page.locator('[data-testid="open-kickoff-btn"]').click();
+  await page.locator('[data-testid="morning-kickoff-dialog"]').waitFor({ state: 'visible' });
+  await noOverflow(page, 'Morning kickoff (390px)');
+  await page.locator('[data-testid="morning-kickoff-dialog"]').getByRole('button', { name: 'Start my day' }).click();
+  await page.locator('[data-testid="morning-kickoff-dialog"]').waitFor({ state: 'hidden' });
+
+  await page.locator('[data-testid="open-shutdown-btn"]').click();
+  await page.locator('[data-testid="evening-shutdown-dialog"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="first-thing-tomorrow-input"]').fill('Draft Q1 roadmap outline');
+  await page.locator('[data-testid="complete-shutdown-btn"]').click();
+  await page.locator('[data-testid="evening-shutdown-dialog"]').waitFor({ state: 'hidden' });
+  await page.locator('#toast', { hasText: 'Day wrapped up — enjoy your evening.' }).waitFor();
+  await page.locator('[data-testid="open-shutdown-btn"]', { hasText: 'Wrapped ✓' }).waitFor();
+
+  await page.getByRole('button', { name: 'Next day' }).click();
+  await page.locator('[data-testid="morning-handoff-banner"]').getByText('Draft Q1 roadmap outline').waitFor();
+  await page.getByRole('button', { name: 'Back to today →' }).click();
+  await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+
+  // Expanded recurrence: create Weekly task and verify next occurrence spawns on complete
+  await openAddPopup();
+  await titleInput.fill('Weekly sync prep');
+  await addDialog.getByRole('button', { name: 'Set date to selected day' }).click();
+  await addDialog.locator('[data-testid="recurrence-select"]').selectOption('weekly');
+  await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
+  const weeklyCard = page.locator('dp-task-card', { hasText: 'Weekly sync prep' });
+  await weeklyCard.locator('[data-testid="recurrence-badge"]', { hasText: '↻ Weekly' }).waitFor();
+  await weeklyCard.getByRole('button', { name: 'Complete Weekly sync prep' }).click();
+  await page.locator('#toast', { hasText: 'Next weekly task created' }).waitFor();
+
   // 6. Automatic daily carry-forward: create pending task on Yesterday, reload, assert auto-carried to Today with ↻ 1
   await page.getByRole('button', { name: 'Previous day' }).click();
   await page.getByRole('heading', { name: 'Tuesday, November 24' }).waitFor();
@@ -614,6 +754,24 @@ async function noOverflow(page, label) {
     .locator('[data-testid="rollover-badge"]', { hasText: '↻ 1' })
     .waitFor();
 
+  // Roll 'Pay electric bill' over twice more to reach ↻ 3 and verify Stuck + Unstick flow
+  const electricCard = page.locator('dp-task-card', { hasText: 'Pay electric bill' });
+  for (const nextCount of [2, 3]) {
+    await electricCard.getByRole('button', { name: 'Edit Pay electric bill' }).click();
+    await electricCard.getByLabel('Edit task date').fill('2026-11-24');
+    await electricCard.getByRole('button', { name: 'Save changes' }).click();
+    await electricCard.waitFor({ state: 'hidden' });
+    await page.reload();
+    await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+    await electricCard.locator('[data-testid="rollover-badge"]', { hasText: `↻ ${nextCount}` }).waitFor();
+  }
+  await electricCard.locator('[data-testid="unstick-btn"]').click();
+  await electricCard.locator('[data-testid="unstick-panel"]').waitFor({ state: 'visible' });
+  await noOverflow(page, 'Unstick panel (390px)');
+  await electricCard.locator('[data-testid="unstick-step-input"]').fill('Log into utility portal');
+  await electricCard.locator('[data-testid="unstick-step-submit"]').click();
+  await electricCard.getByText('0/1 steps').waitFor();
+
   // 7. Habits from Today + Daily Note with XSS payload + reload persistence
   const habitsBoxMobile = await page.locator('[data-testid="habits-card"]').boundingBox();
   const noteBoxMobile = await page.locator('[data-testid="daily-note-card"]').boundingBox();
@@ -631,6 +789,14 @@ async function noOverflow(page, label) {
   await page.locator('[data-testid="habits-card"] button[type="submit"]').click();
   await page.getByRole('button', { name: 'Habit Morning walk' }).click();
   await page.locator('[data-testid="habits-card"]', { hasText: '🔥 1' }).waitFor();
+
+  // Flexible weekly habit target (Gym 4x/wk)
+  await page.locator('[data-testid="habits-card"]').getByRole('button', { name: '+ Habit' }).click();
+  await page.getByRole('textbox', { name: 'New habit name' }).fill('Gym');
+  await page.locator('[data-testid="new-habit-target"]').selectOption('4');
+  await page.locator('[data-testid="habits-card"] button[type="submit"]').click();
+  await page.getByRole('button', { name: 'Habit Gym' }).click();
+  await page.locator('[data-testid="habits-card"]', { hasText: '1/4 wk' }).waitFor();
 
   const note = page.getByRole('textbox', { name: 'Note for this day' });
   await note.fill('<img src=x onerror="window.__xss=1">');
@@ -652,13 +818,26 @@ async function noOverflow(page, label) {
   await page.getByRole('textbox', { name: 'New weekly goal' }).fill('Finish Q4 launch');
   await page.locator('[data-testid="week-goals"] button[type="submit"]').click();
   await page.getByText('Finish Q4 launch').waitFor();
+  await page.locator('[data-testid="week-goals"] [data-testid="goal-to-bucket-btn"]').first().click();
+  await page.locator('[data-testid="week-undated"]').getByText('Finish Q4 launch').waitFor();
+  await page.locator('[data-testid="week-goals"] [data-testid="goal-progress-badge"]', { hasText: '0/1 tasks' }).waitFor();
   await page.getByRole('button', { name: 'Move Pay electric bill later' }).click();
   await page.locator('[data-week-day="2026-11-26"]').getByText('Pay electric bill').waitFor();
   await noOverflow(page, 'Week (390px)');
   await page.screenshot({ path: path.join(OUT, 'week.png'), fullPage: true });
 
-  // 9. Month view: add goal, select date, compact Move button + date picker, Open day
+  // 9. Month view: Annual & Quarterly Compass, add goals, Goal->Bucket link, select date, Move, Open day
   await nav(page, 'Month');
+  await page.locator('[data-testid="year-quarter-compass"]').getByText('2026 Annual themes').waitFor();
+  await page.locator('[data-testid="year-quarter-compass"]').getByText('Q4 2026 outcomes').waitFor();
+  await page.getByRole('textbox', { name: 'New annual goal' }).fill('Ship calm tools');
+  await page.locator('[data-testid="year-goals"] button[type="submit"]').click();
+  await page.locator('[data-testid="year-goals"]').getByText('Ship calm tools').waitFor();
+  await page.getByRole('textbox', { name: 'New quarterly goal' }).fill('Reach 100 focus hours');
+  await page.locator('[data-testid="quarter-goals"] button[type="submit"]').click();
+  await page.locator('[data-testid="quarter-goals"]').getByText('Reach 100 focus hours').waitFor();
+  await page.locator('[data-testid="quarter-goals"] [data-testid="goal-to-bucket-btn"]').first().click();
+  await page.locator('[data-testid="quarter-goals"] [data-testid="goal-progress-badge"]', { hasText: '0/1 tasks' }).waitFor();
   await page.locator('[data-testid="month-goals"]').waitFor();
   await page.getByRole('textbox', { name: 'New monthly goal' }).fill('Close November sprint');
   await page.locator('[data-testid="month-goals"] button[type="submit"]').click();
@@ -681,7 +860,7 @@ async function noOverflow(page, label) {
   await openAddPopup();
   await titleInput.fill('Pay HOA');
   await catSelect.selectOption('finance');
-  await addDialog.locator('[data-testid="monthly-toggle-btn"]').click();
+  await addDialog.locator('[data-testid="recurrence-select"]').selectOption('monthly');
   await addDialog.locator('[data-testid="next-month-btn"]').click();
   await addDialog.locator('[data-testid="monthly-preview"]', { hasText: 'Dec - Pay HOA' }).waitFor();
   await addBtn.click();
@@ -697,7 +876,7 @@ async function noOverflow(page, label) {
   await openAddPopup();
   await titleInput.fill('Pay water bill');
   await catSelect.selectOption('finance');
-  await addDialog.locator('[data-testid="monthly-toggle-btn"]').click();
+  await addDialog.locator('[data-testid="recurrence-select"]').selectOption('monthly');
   await addDialog.locator('[data-testid="monthly-preview"]', { hasText: 'Nov - Pay water bill' }).waitFor();
   await addBtn.click();
   await addDialog.waitFor({ state: 'hidden' });
@@ -756,15 +935,61 @@ async function noOverflow(page, label) {
   await nav(page, 'Review');
   await page.getByRole('heading', { name: 'Weekly Review' }).waitFor();
   await page.locator('.bar-focus').first().waitFor();
+  await page.locator('[data-testid="peak-hours-card"]').waitFor();
+  await page.locator('[data-testid="peak-hours-badge"]', { hasText: 'Peak:' }).waitFor();
   await page.locator('[data-testid="category-breakdown"]').waitFor();
+  await page.locator('[data-testid="review-stuck-tasks"]').getByText('Pay electric bill').waitFor();
+  await page.locator('[data-testid="review-stuck-tasks"]').getByText('↻ 3').waitFor();
+  await page.locator('table').getByText('1/4').waitFor();
+  await page.locator('[data-testid="review-focus-log"]').getByText('Review Q4 mockups').waitFor();
+  await page.locator('[data-testid="copy-weekly-summary-btn"]').click();
+  await page.locator('#toast', { hasText: 'Copied weekly summary.' }).waitFor();
   await page.getByRole('textbox', { name: 'What went well' }).fill('Shipped daily planner MVP');
   await page.clock.runFor(500);
   await page.locator('[data-testid="reflection-status"]', { hasText: 'Saved' }).waitFor();
   await noOverflow(page, 'Review (390px)');
   await page.screenshot({ path: path.join(OUT, 'review.png'), fullPage: true });
+  await page.locator('[data-testid="review-mode-year"]').click();
+  await page.locator('[data-testid="year-review-panel"]').getByRole('heading', { name: '2026 Year in Review' }).waitFor();
+  const triageKeepBtn = page.locator('[data-testid="year-bucket-triage"]').getByRole('button', { name: 'Keep' }).first();
+  await triageKeepBtn.waitFor();
+  const triageBefore = await page.locator('[data-testid="year-bucket-triage"]').getByRole('button', { name: 'Keep' }).count();
+  await triageKeepBtn.click();
+  await page.locator('[data-testid="year-bucket-triage"]').getByRole('heading', { name: `Clean slate: Bucket triage (${triageBefore - 1})` }).waitFor();
+  await page.getByRole('textbox', { name: 'New next-year theme' }).fill('Build deep focus habits');
+  await page.locator('[data-testid="new-year-reset-goals"] button[type="submit"]').first().click();
+  await page.locator('[data-testid="new-year-reset-goals"]').getByText('Build deep focus habits').waitFor();
+  await page.locator('[data-testid="copy-year-summary-btn"]').click();
+  await page.locator('#toast', { hasText: 'Copied year-in-review summary.' }).waitFor();
+  await noOverflow(page, 'Year in Review (390px)');
+  await page.locator('[data-testid="review-mode-weekly"]').click();
   await page.reload();
   await page.getByRole('heading', { name: 'Weekly Review' }).waitFor();
   assert.equal(await page.getByRole('textbox', { name: 'What went well' }).inputValue(), 'Shipped daily planner MVP');
+
+  // 10b. Global Search & Command Palette (Cmd/Ctrl+K)
+  await page.keyboard.press('Control+k');
+  const palette = page.locator('[data-testid="command-palette"]');
+  await palette.waitFor({ state: 'visible' });
+  await noOverflow(page, 'Command palette (390px)');
+  const paletteInput = page.locator('[data-testid="command-palette-input"]');
+  await paletteInput.fill('mockups');
+  await palette.locator('[data-testid="palette-hit-focus"]', { hasText: 'Review Q4 mockups' }).waitFor();
+  await paletteInput.fill('calm tools');
+  await palette.locator('[data-testid="palette-hit-goal"]', { hasText: 'Ship calm tools' }).waitFor();
+  await paletteInput.fill('Call dentist');
+  await palette.locator('[data-testid="palette-add-bucket"]').click();
+  await palette.waitFor({ state: 'hidden' });
+  await page.locator('#toast', { hasText: 'Added to Bucket.' }).waitFor();
+  await page.keyboard.press('Control+k');
+  await palette.waitFor({ state: 'visible' });
+  await palette.getByRole('option', { name: /Go to Today/ }).click();
+  await palette.waitFor({ state: 'hidden' });
+  await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+  await page.locator('[data-testid="open-command-palette-btn"]').click();
+  await palette.waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  await palette.waitFor({ state: 'hidden' });
 
   // 11. Data view: theme switch, both .ics downloads, backup, erase, bad backup refusal, restore
   await nav(page, 'Data');
@@ -773,6 +998,32 @@ async function noOverflow(page, label) {
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate');
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('system');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), null);
+
+  await page.locator('[data-testid="daily-focus-target-select"]').selectOption('0');
+  await nav(page, 'Today');
+  await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+  assert.equal(await page.locator('[data-testid="daily-focus-target"]').count(), 0, 'Deep-work meter hides when Off');
+  await nav(page, 'Data');
+  await page.locator('[data-testid="daily-focus-target-select"]').selectOption('6');
+  await nav(page, 'Today');
+  await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+  await page.locator('[data-testid="daily-focus-target"]', { hasText: '4/6 deep work' }).waitFor();
+  assert.equal(await page.locator('[data-testid="daily-focus-target"]').getAttribute('data-met'), 'false');
+  await nav(page, 'Data');
+  await page.locator('[data-testid="daily-focus-target-select"]').selectOption('4');
+  assert.equal(await page.getByLabel('Weekly target for Gym').inputValue(), '4');
+  await page.getByLabel('Weekly target for Gym').selectOption('3');
+  assert.equal(await page.getByLabel('Weekly target for Gym').inputValue(), '3');
+
+  // Checklist Templates: create template in Data, use on Today, verify steps
+  const tplCard = page.locator('[data-testid="templates-card"]');
+  await tplCard.getByLabel('New template title').fill('Release checklist');
+  await tplCard.getByLabel('Template steps').fill('Run tests\nTag release');
+  await tplCard.getByRole('button', { name: 'Save template' }).click();
+  await tplCard.getByText('Release checklist').waitFor();
+  await tplCard.getByText('2 steps').waitFor();
+  await tplCard.getByRole('button', { name: 'Use today' }).click();
+  await page.locator('#toast', { hasText: 'Created “Release checklist” from template.' }).waitFor();
 
   const [remDl] = await Promise.all([
     page.waitForEvent('download'),
@@ -829,6 +1080,8 @@ async function noOverflow(page, label) {
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P2' }).waitFor();
   await page.locator('[data-testid="today-week-goals"]').getByText('Finish Q4 launch').waitFor();
+  await page.locator('[data-testid="today-week-goals"] [data-testid="today-goal-spawn-btn"]').first().click();
+  await page.locator('dp-task-card', { hasText: 'Finish Q4 launch' }).locator('[data-testid="goal-badge"]', { hasText: 'Finish Q4 launch' }).waitFor();
   const habitsBoxDesktop = await page.locator('[data-testid="habits-card"]').boundingBox();
   const noteBoxDesktop = await page.locator('[data-testid="daily-note-card"]').boundingBox();
   const dailyPlanBoxDesktop = await page.locator('[data-testid="daily-plan-panel"]').boundingBox();

@@ -21,6 +21,7 @@ import {
   CATEGORY_IDS,
   type CategoryId,
   type CategoryMeta,
+  type ContextLens,
   type DayRecord,
   DEFAULT_REMINDER,
   DEFAULT_SETTINGS,
@@ -33,6 +34,7 @@ import {
   MAX_HABITS,
   MAX_NOTES_LEN,
   MAX_SUBTASKS,
+  MAX_TEMPLATES,
   MAX_TITLE_LEN,
   MAX_TOP3,
   MIN_DURATION_MIN,
@@ -40,9 +42,15 @@ import {
   type PeriodPlan,
   type PlannerSettings,
   type Priority,
+  RECURRENCE_IDS,
+  RECURRENCE_OPTIONS,
+  type Recurrence,
+  STUCK_ROLLOVER_THRESHOLD,
   type Subtask,
   type TaskItem,
+  type TaskTemplate,
   type WeeklyReflection,
+  WORK_CATEGORY_IDS,
 } from './models';
 
 export {
@@ -61,7 +69,7 @@ export {
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_KEY_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const PLAN_ID_RE = /^(?:W:\d{4}-\d{2}-\d{2}|M:\d{4}-\d{2})$/;
+const PLAN_ID_RE = /^(?:W:\d{4}-\d{2}-\d{2}|M:\d{4}-\d{2}|Q:\d{4}-Q[1-4]|Y:\d{4})$/;
 
 export function isMonthKey(value: unknown): value is string {
   return typeof value === 'string' && MONTH_KEY_RE.test(value);
@@ -187,6 +195,7 @@ export function nextMonthlyTask(
   const nextBucketMonth = nextDate === null ? monthKey(nextAnchor) : undefined;
   return {
     id: nextId,
+    ...(task.goalId ? { goalId: task.goalId } : {}),
     title: applyMonthPrefix(task.title, nextAnchor).slice(0, MAX_TITLE_LEN),
     date: nextDate,
     startTime: nextDate ? task.startTime : null,
@@ -203,6 +212,74 @@ export function nextMonthlyTask(
     createdAt,
     recurrence: 'monthly',
     ...(nextBucketMonth ? { bucketMonth: nextBucketMonth } : {}),
+  };
+}
+
+export function recurrenceShortLabel(recurrence: Recurrence | undefined): string {
+  if (!recurrence || recurrence === 'none') return '';
+  return RECURRENCE_OPTIONS.find(r => r.id === recurrence)?.shortLabel ?? '';
+}
+
+/** Advances an ISO date to the next Mon–Fri weekday. */
+export function nextWeekdayIso(iso: string): string {
+  const wd = weekdayOf(iso); // 0=Sun..6=Sat
+  if (wd === 5) return addDays(iso, 3); // Fri -> Mon
+  if (wd === 6) return addDays(iso, 2); // Sat -> Mon
+  return addDays(iso, 1);
+}
+
+export function nextRecurringDate(
+  anchorIso: string,
+  recurrence: Exclude<Recurrence, 'none'>,
+): string {
+  switch (recurrence) {
+    case 'weekdays':
+      return nextWeekdayIso(anchorIso);
+    case 'weekly':
+      return addDays(anchorIso, 7);
+    case 'biweekly':
+      return addDays(anchorIso, 14);
+    case 'monthly':
+      return addMonthsIso(anchorIso, 1);
+    case 'quarterly':
+      return addMonthsIso(anchorIso, 3);
+  }
+}
+
+/** Creates the next occurrence for any recurring task (weekdays, weekly, biweekly, monthly, quarterly). */
+export function nextRecurringTask(
+  task: TaskItem,
+  todayIso: string,
+  nextId: string,
+  nextOrder: number,
+  createdAt = new Date().toISOString(),
+): TaskItem | null {
+  const rec = task.recurrence;
+  if (!rec || rec === 'none') return null;
+  if (rec === 'monthly') {
+    return nextMonthlyTask(task, todayIso, nextId, nextOrder, createdAt);
+  }
+  const anchorIso = task.date ?? todayIso;
+  const nextAnchor = nextRecurringDate(anchorIso, rec);
+  const nextDate = task.date ? nextAnchor : null;
+  return {
+    id: nextId,
+    ...(task.goalId ? { goalId: task.goalId } : {}),
+    title: task.title.slice(0, MAX_TITLE_LEN),
+    date: nextDate,
+    startTime: nextDate ? task.startTime : null,
+    durationMin: task.durationMin,
+    priority: task.priority,
+    top3: false,
+    category: task.category,
+    subtasks: task.subtasks.map(s => ({ ...s, done: false })),
+    notes: task.notes,
+    done: false,
+    completedAt: null,
+    rolloverCount: 0,
+    order: nextOrder,
+    createdAt,
+    recurrence: rec,
   };
 }
 
@@ -226,6 +303,81 @@ export function weekPlanId(mondayIso: string): string {
 
 export function monthPlanId(ym: string): string {
   return `M:${ym}`;
+}
+
+export function yearOf(ymOrIso: string): number {
+  return Number(ymOrIso.slice(0, 4));
+}
+
+export function quarterOfMonth(ymOrIso: string): 1 | 2 | 3 | 4 {
+  const m = Number(ymOrIso.slice(5, 7));
+  return Math.max(1, Math.min(4, Math.floor((m - 1) / 3) + 1)) as 1 | 2 | 3 | 4;
+}
+
+export function quarterPlanId(ymOrIso: string): string {
+  return `Q:${yearOf(ymOrIso)}-Q${quarterOfMonth(ymOrIso)}`;
+}
+
+export function yearPlanId(ymOrIso: string): string {
+  return `Y:${yearOf(ymOrIso)}`;
+}
+
+export interface GoalProgress {
+  totalTasks: number;
+  doneTasks: number;
+  focusSessions: number;
+  focusMinutes: number;
+}
+
+/**
+ * Computes execution proof per goalId across linked tasks and focus sessions.
+ * Avoids double-counting daily slices whose Bucket parent already carries the same goalId.
+ */
+export function goalProgressMap(
+  tasks: readonly TaskItem[],
+  days: Record<string, DayRecord> = {},
+): Record<string, GoalProgress> {
+  const taskById = new Map<string, TaskItem>();
+  for (const t of tasks) taskById.set(t.id, t);
+
+  const map = new Map<string, GoalProgress>();
+  const ensure = (goalId: string): GoalProgress => {
+    let entry = map.get(goalId);
+    if (!entry) {
+      entry = { totalTasks: 0, doneTasks: 0, focusSessions: 0, focusMinutes: 0 };
+      map.set(goalId, entry);
+    }
+    return entry;
+  };
+
+  for (const t of tasks) {
+    if (!t.goalId) continue;
+    if (t.sourceTaskId && taskById.get(t.sourceTaskId)?.goalId === t.goalId) {
+      continue;
+    }
+    const entry = ensure(t.goalId);
+    entry.totalTasks += 1;
+    if (t.done) entry.doneTasks += 1;
+  }
+
+  for (const day of Object.values(days)) {
+    for (const s of day.sessions ?? []) {
+      if (s.kind !== 'focus' || !s.taskId || s.minutes <= 0) continue;
+      const task = taskById.get(s.taskId);
+      const gid =
+        task?.goalId ??
+        (task?.sourceTaskId ? taskById.get(task.sourceTaskId)?.goalId : null) ??
+        null;
+      if (!gid) continue;
+      const entry = ensure(gid);
+      entry.focusMinutes += s.minutes;
+      if (isPomodoroSession(s)) entry.focusSessions += 1;
+    }
+  }
+
+  const out: Record<string, GoalProgress> = {};
+  for (const [k, v] of map.entries()) out[k] = v;
+  return out;
 }
 
 /**
@@ -268,6 +420,19 @@ export interface CategoryGroup {
   tasks: TaskItem[];
   doneCount: number;
   totalCount: number;
+}
+
+export function matchesContextLens(category: CategoryId, lens: ContextLens): boolean {
+  if (lens === 'all') return true;
+  if (lens === 'work') return WORK_CATEGORY_IDS.has(category);
+  return !WORK_CATEGORY_IDS.has(category);
+}
+
+export function filterTasksByLens<T extends Pick<TaskItem, 'category'>>(
+  tasks: readonly T[],
+  lens: ContextLens,
+): T[] {
+  return lens === 'all' ? [...tasks] : tasks.filter(t => matchesContextLens(t.category, lens));
 }
 
 /** Groups tasks by Category (in CATEGORIES order) and sorts by Priority under each category. */
@@ -536,6 +701,15 @@ export function dayFocusMinutes(day: DayRecord | undefined): number {
   return sum;
 }
 
+export function dayPomodoroCount(day: DayRecord | undefined): number {
+  if (!day?.sessions?.length) return 0;
+  let count = 0;
+  for (const s of day.sessions) {
+    if (isPomodoroSession(s)) count += 1;
+  }
+  return count;
+}
+
 export interface DayLoad {
   totalCount: number;
   doneCount: number;
@@ -597,6 +771,27 @@ export function top3CountOnScope(
   return count;
 }
 
+/** True when an incomplete task is blocked waiting on an external dependency. */
+export function isWaitingTask(task: Pick<TaskItem, 'done' | 'waitingOn'>): boolean {
+  return !task.done && Boolean(task.waitingOn?.trim());
+}
+
+/** True when an incomplete non-waiting task has rolled over 3 or more times and needs unsticking. */
+export function isStuckTask(task: Pick<TaskItem, 'done' | 'rolloverCount' | 'waitingOn'>): boolean {
+  return !task.done && !isWaitingTask(task) && task.rolloverCount >= STUCK_ROLLOVER_THRESHOLD;
+}
+
+/** Returns incomplete tasks with rolloverCount >= 3, highest rolloverCount first. */
+export function stuckTasks(tasks: readonly TaskItem[]): TaskItem[] {
+  return tasks
+    .filter(isStuckTask)
+    .sort((a, b) => {
+      if (b.rolloverCount !== a.rolloverCount) return b.rolloverCount - a.rolloverCount;
+      if (a.priority !== b.priority) return a.priority === 'high' ? -1 : 1;
+      return (a.date ?? '').localeCompare(b.date ?? '');
+    });
+}
+
 /** Pending dated tasks strictly before `todayIso` (undated tasks are not overdue). */
 export function overdueTasks(tasks: readonly TaskItem[], todayIso: string): TaskItem[] {
   return tasks
@@ -646,7 +841,7 @@ export function rolloverTo(
       ...t,
       date: targetIso,
       top3: nextTop3,
-      rolloverCount: t.rolloverCount + 1,
+      rolloverCount: isWaitingTask(t) ? t.rolloverCount : t.rolloverCount + 1,
     };
   });
 
@@ -723,6 +918,42 @@ export function habitStreak(
   return streak;
 }
 
+export function habitTargetPerWeek(habit: Pick<HabitDef, 'targetPerWeek'>): number {
+  const n = habit.targetPerWeek;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 7 ? n : 7;
+}
+
+export function habitWeekDoneCount(
+  days: Record<string, DayRecord>,
+  habitId: string,
+  refIso: string,
+): number {
+  let count = 0;
+  for (const d of weekDates(mondayOf(refIso))) {
+    if (days[d]?.habits?.[habitId]) count += 1;
+  }
+  return count;
+}
+
+export function habitWeeklyStreak(
+  days: Record<string, DayRecord>,
+  habit: Pick<HabitDef, 'id' | 'targetPerWeek'>,
+  todayIso: string,
+): number {
+  const target = habitTargetPerWeek(habit);
+  let cursorMonday = mondayOf(todayIso);
+  if (habitWeekDoneCount(days, habit.id, cursorMonday) < target) {
+    cursorMonday = addDays(cursorMonday, -7);
+  }
+  let streak = 0;
+  for (let i = 0; i < 260; i++) {
+    if (habitWeekDoneCount(days, habit.id, cursorMonday) < target) break;
+    streak += 1;
+    cursorMonday = addDays(cursorMonday, -7);
+  }
+  return streak;
+}
+
 export function habitHasHistory(days: Record<string, DayRecord>, habitId: string): boolean {
   for (const day of Object.values(days)) {
     if (day.habits?.[habitId]) return true;
@@ -764,6 +995,8 @@ export interface HabitWeekRow {
   habit: HabitDef;
   checks: boolean[];
   doneCount: number;
+  targetPerWeek: number;
+  met: boolean;
 }
 
 export interface WeeklyReviewData {
@@ -776,6 +1009,7 @@ export interface WeeklyReviewData {
   focusedMin: number;
   categories: CategoryBreakdown[];
   unfinished: TaskItem[];
+  stuck: TaskItem[];
   habitRows: HabitWeekRow[];
   habitPct: number;
 }
@@ -848,17 +1082,20 @@ export function weeklyReview(
   const unfinished = weekTasks
     .filter(t => !t.done)
     .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || (a.top3 === b.top3 ? 0 : a.top3 ? -1 : 1));
+  const stuck = stuckTasks(weekTasks);
 
   const activeHabits = habits.filter(h => !h.archived);
-  let habitDoneTotal = 0;
+  let habitAchieved = 0;
+  let habitTargetTotal = 0;
   const habitRows: HabitWeekRow[] = activeHabits.map(habit => {
     const checks = dates.map(d => Boolean(days[d]?.habits?.[habit.id]));
     const doneCount = checks.filter(Boolean).length;
-    habitDoneTotal += doneCount;
-    return { habit, checks, doneCount };
+    const targetPerWeek = habitTargetPerWeek(habit);
+    habitAchieved += Math.min(doneCount, targetPerWeek);
+    habitTargetTotal += targetPerWeek;
+    return { habit, checks, doneCount, targetPerWeek, met: doneCount >= targetPerWeek };
   });
-  const habitSlots = activeHabits.length * 7;
-  const habitPct = habitSlots > 0 ? Math.round((habitDoneTotal / habitSlots) * 100) : 0;
+  const habitPct = habitTargetTotal > 0 ? Math.round((habitAchieved / habitTargetTotal) * 100) : 0;
 
   return {
     monday,
@@ -870,6 +1107,7 @@ export function weeklyReview(
     focusedMin,
     categories,
     unfinished,
+    stuck,
     habitRows,
     habitPct,
   };
@@ -922,6 +1160,611 @@ export function niceHourScale(peakMin: number): { step: number; top: number } {
   return { step, top };
 }
 
+export interface TimeOfDayBucket {
+  id: 'morning' | 'midday' | 'afternoon' | 'evening';
+  label: string;
+  window: string;
+  minutes: number;
+  sessions: number;
+  pct: number;
+}
+
+export function focusTimeOfDay(
+  days: Record<string, DayRecord>,
+  endIso: string,
+  numDays = 28,
+): TimeOfDayBucket[] {
+  const buckets: TimeOfDayBucket[] = [
+    { id: 'morning', label: 'Morning', window: '5am–12pm', minutes: 0, sessions: 0, pct: 0 },
+    { id: 'midday', label: 'Midday', window: '12pm–3pm', minutes: 0, sessions: 0, pct: 0 },
+    { id: 'afternoon', label: 'Afternoon', window: '3pm–6pm', minutes: 0, sessions: 0, pct: 0 },
+    { id: 'evening', label: 'Evening', window: '6pm+', minutes: 0, sessions: 0, pct: 0 },
+  ];
+  const count = Math.max(1, Math.round(numDays));
+  const startIso = addDays(endIso, -(count - 1));
+  let totalMin = 0;
+
+  for (let i = 0; i < count; i++) {
+    const date = addDays(startIso, i);
+    const rec = days[date];
+    if (!rec?.sessions?.length) continue;
+    for (const s of rec.sessions) {
+      if (s.kind !== 'focus' || s.minutes <= 0) continue;
+      const dt = new Date(s.endedAt);
+      if (Number.isNaN(dt.getTime())) continue;
+      const hour = dt.getHours();
+      const idx =
+        hour >= 5 && hour < 12 ? 0 : hour >= 12 && hour < 15 ? 1 : hour >= 15 && hour < 18 ? 2 : 3;
+      buckets[idx].minutes += s.minutes;
+      buckets[idx].sessions += 1;
+      totalMin += s.minutes;
+    }
+  }
+
+  for (const b of buckets) {
+    b.pct = totalMin > 0 ? Math.round((b.minutes / totalMin) * 100) : 0;
+  }
+  return buckets;
+}
+
+export interface WeeklyTrendDelta {
+  avgPrev4WeeksMin: number;
+  deltaMin: number;
+  prevWeeksWithFocus: number;
+  avgPrev4WeeksCompletionPct: number;
+  deltaCompletionPct: number;
+  prevWeeksWithTasks: number;
+}
+
+export function weeklyFocusTrend(
+  tasks: readonly TaskItem[],
+  days: Record<string, DayRecord>,
+  mondayIso: string,
+  habits: readonly HabitDef[] = [],
+): WeeklyTrendDelta {
+  const monday = mondayOf(mondayIso);
+  const current = weeklyReview(tasks, days, monday, habits);
+  let focusSum = 0;
+  let prevWeeksWithFocus = 0;
+  let completionSum = 0;
+  let prevWeeksWithTasks = 0;
+
+  for (let i = 1; i <= 4; i++) {
+    const prev = weeklyReview(tasks, days, addDays(monday, -7 * i), habits);
+    if (prev.focusedMin > 0) {
+      focusSum += prev.focusedMin;
+      prevWeeksWithFocus += 1;
+    }
+    if (prev.totalTasks > 0) {
+      completionSum += prev.completionPct;
+      prevWeeksWithTasks += 1;
+    }
+  }
+
+  const avgPrev4WeeksMin = prevWeeksWithFocus > 0 ? Math.round(focusSum / prevWeeksWithFocus) : 0;
+  const avgPrev4WeeksCompletionPct =
+    prevWeeksWithTasks > 0 ? Math.round(completionSum / prevWeeksWithTasks) : 0;
+
+  return {
+    avgPrev4WeeksMin,
+    deltaMin: prevWeeksWithFocus > 0 ? current.focusedMin - avgPrev4WeeksMin : 0,
+    prevWeeksWithFocus,
+    avgPrev4WeeksCompletionPct,
+    deltaCompletionPct:
+      prevWeeksWithTasks > 0 ? current.completionPct - avgPrev4WeeksCompletionPct : 0,
+    prevWeeksWithTasks,
+  };
+}
+
+export interface StaleBucketItem {
+  task: TaskItem;
+  daysIdle: number;
+  lastActiveIso: string;
+}
+
+export function staleBucketTasks(
+  tasks: readonly TaskItem[],
+  days: Record<string, DayRecord>,
+  todayIso: string,
+  thresholdDays = 14,
+): StaleBucketItem[] {
+  const progress = bucketProgress(tasks, days);
+  const items: StaleBucketItem[] = [];
+  for (const t of bucketTasks(tasks)) {
+    const lastActiveIso = progress[t.id]?.lastWorked ?? isoDateOfTimestamp(t.createdAt) ?? todayIso;
+    const daysIdle = daysBetween(lastActiveIso, todayIso);
+    if (daysIdle >= thresholdDays) {
+      items.push({ task: t, daysIdle, lastActiveIso });
+    }
+  }
+  return items.sort((a, b) => b.daysIdle - a.daysIdle || a.task.title.localeCompare(b.task.title));
+}
+
+export type SearchHitKind = 'task' | 'bucket' | 'note' | 'focus' | 'goal';
+
+export interface SearchHit {
+  kind: SearchHitKind;
+  id: string;
+  title: string;
+  subtitle: string;
+  date: string | null;
+  taskId?: string;
+  planId?: string;
+  done?: boolean;
+  category?: CategoryId;
+  colorVar?: string;
+  score: number;
+}
+
+export function searchPlanner(
+  query: string,
+  tasks: readonly TaskItem[],
+  days: Record<string, DayRecord>,
+  plans: Record<string, PeriodPlan> = {},
+  limit = 24,
+): SearchHit[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const tokens = q.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return [];
+
+  const matchesAll = (text: string): boolean => {
+    const lower = text.toLowerCase();
+    return tokens.every(tok => lower.includes(tok));
+  };
+
+  const catById = new Map<CategoryId, CategoryMeta>();
+  for (const c of CATEGORIES) catById.set(c.id, c);
+
+  const taskById = new Map<string, TaskItem>();
+  for (const t of tasks) taskById.set(t.id, t);
+
+  const hits: SearchHit[] = [];
+
+  // 1. Tasks & Bucket items
+  for (const t of tasks) {
+    const haystack = [
+      t.title,
+      t.notes,
+      t.waitingOn ?? '',
+      ...t.subtasks.map(s => s.title),
+    ].join(' ');
+    if (!matchesAll(haystack)) continue;
+
+    const titleLower = t.title.toLowerCase();
+    let score = 20;
+    if (titleLower.startsWith(q)) score = 100;
+    else if (titleLower.includes(q)) score = 60;
+    else if (matchesAll(t.title)) score = 40;
+
+    if (!t.done) score += 15;
+    const isOpenBucket = t.date === null && !t.done;
+    if (isOpenBucket) score += 5;
+
+    const cat = catById.get(t.category);
+    const parts: string[] = [t.date === null ? 'Bucket' : t.date];
+    if (cat) parts.push(cat.label);
+    if (t.done) parts.push('Done');
+    if (t.waitingOn && matchesAll(t.waitingOn)) {
+      parts.push(`Waiting: ${t.waitingOn}`);
+    }
+
+    hits.push({
+      kind: isOpenBucket ? 'bucket' : 'task',
+      id: `${isOpenBucket ? 'bucket' : 'task'}:${t.id}`,
+      title: t.title,
+      subtitle: parts.join(' · '),
+      date: t.date,
+      taskId: t.id,
+      done: t.done,
+      category: t.category,
+      colorVar: cat?.colorVar,
+      score,
+    });
+  }
+
+  // 2. Daily notes & 3. Focus log entries
+  for (const day of Object.values(days)) {
+    const note = day.note?.trim();
+    if (note && matchesAll(note)) {
+      const flat = note.replace(/\s+/g, ' ');
+      const snippet = flat.length > 80 ? `${flat.slice(0, 77)}…` : flat;
+      hits.push({
+        kind: 'note',
+        id: `note:${day.date}`,
+        title: snippet,
+        subtitle: `Daily note · ${day.date}`,
+        date: day.date,
+        score: 35,
+      });
+    }
+
+    for (const s of day.sessions ?? []) {
+      if (s.kind !== 'focus' || s.minutes <= 0) continue;
+      const focusGoal = s.focusGoal?.trim() ?? '';
+      if (!focusGoal) continue;
+      const linkedTitle = s.taskId ? taskById.get(s.taskId)?.title : undefined;
+      const combined = linkedTitle ? `${focusGoal} ${linkedTitle}` : focusGoal;
+      if (!matchesAll(combined)) continue;
+
+      const subParts = [`Focus`, day.date, formatDuration(s.minutes)];
+      if (linkedTitle && linkedTitle !== focusGoal) subParts.push(linkedTitle);
+
+      hits.push({
+        kind: 'focus',
+        id: `focus:${s.id}`,
+        title: focusGoal || linkedTitle || 'Focus session',
+        subtitle: subParts.join(' · '),
+        date: day.date,
+        taskId: s.taskId ?? undefined,
+        score: focusGoal.toLowerCase().includes(q) ? 55 : 25,
+      });
+    }
+  }
+
+  // 4. Goals
+  for (const p of Object.values(plans)) {
+    for (const g of p.goals ?? []) {
+      if (!matchesAll(g.title)) continue;
+      const score = (g.title.toLowerCase().startsWith(q) ? 80 : 45) + (g.done ? 0 : 10);
+      hits.push({
+        kind: 'goal',
+        id: `goal:${p.id}:${g.id}`,
+        title: g.title,
+        subtitle: `Goal · ${p.id}${g.done ? ' · Done' : ''}`,
+        date: null,
+        planId: p.id,
+        done: g.done,
+        score,
+      });
+    }
+  }
+
+  return hits
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        (b.date ?? '').localeCompare(a.date ?? '') ||
+        a.title.localeCompare(b.title),
+    )
+    .slice(0, Math.max(1, limit));
+}
+
+export interface FocusLogEntry {
+  id: string;
+  date: string;
+  timeLabel: string;
+  minutes: number;
+  taskId: string | null;
+  taskTitle: string;
+  focusGoal: string | null;
+  category: CategoryId | null;
+  categoryLabel: string;
+  colorVar: string | null;
+  completed: boolean;
+}
+
+export function localTimeOfTimestamp(value: string | null | undefined): string {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function focusLogForDates(
+  dates: readonly string[],
+  days: Record<string, DayRecord>,
+  tasks: readonly TaskItem[],
+): FocusLogEntry[] {
+  const taskById = new Map<string, TaskItem>();
+  for (const t of tasks) taskById.set(t.id, t);
+  const catById = new Map<CategoryId, CategoryMeta>();
+  for (const c of CATEGORIES) catById.set(c.id, c);
+
+  const entries: FocusLogEntry[] = [];
+  for (const date of dates) {
+    const rec = days[date];
+    if (!rec?.sessions?.length) continue;
+    const focusSessions = rec.sessions
+      .filter(s => s.kind === 'focus' && s.minutes > 0)
+      .sort((a, b) => a.endedAt.localeCompare(b.endedAt));
+    for (const s of focusSessions) {
+      const task = s.taskId ? taskById.get(s.taskId) : undefined;
+      const cat = task ? catById.get(task.category) : undefined;
+      const focusGoal = s.focusGoal?.trim() || null;
+      entries.push({
+        id: s.id,
+        date,
+        timeLabel: localTimeOfTimestamp(s.endedAt),
+        minutes: s.minutes,
+        taskId: s.taskId,
+        taskTitle: task?.title ?? (focusGoal || 'Focus session'),
+        focusGoal,
+        category: cat?.id ?? null,
+        categoryLabel: cat?.label ?? 'Other',
+        colorVar: cat?.colorVar ?? null,
+        completed: isPomodoroSession(s),
+      });
+    }
+  }
+  return entries;
+}
+
+export function formatDayFocusMarkdown(
+  date: string,
+  entries: readonly FocusLogEntry[],
+  doneTasks: readonly TaskItem[] = [],
+): string {
+  const totalMin = entries.reduce((sum, e) => sum + e.minutes, 0);
+  const catById = new Map<CategoryId, CategoryMeta>();
+  for (const c of CATEGORIES) catById.set(c.id, c);
+
+  const lines: string[] = [
+    `## Focus Log — ${date} (${formatDuration(totalMin)} · ${entries.length} ${entries.length === 1 ? 'session' : 'sessions'})`,
+  ];
+
+  for (const e of entries) {
+    const prefix = e.timeLabel ? `${e.timeLabel} · ` : '';
+    const detail = e.focusGoal && e.focusGoal !== e.taskTitle ? ` — ${e.focusGoal}` : '';
+    lines.push(`- ${prefix}**${e.taskTitle}**${detail} (${formatDuration(e.minutes)})`);
+  }
+
+  if (doneTasks.length > 0) {
+    lines.push('', '### Completed');
+    for (const t of doneTasks) {
+      const catLabel = catById.get(t.category)?.label;
+      lines.push(catLabel ? `- [x] ${t.title} (${catLabel})` : `- [x] ${t.title}`);
+    }
+  }
+
+  return lines.join('\n').trim();
+}
+
+export function formatWeeklySummaryMarkdown(
+  review: WeeklyReviewData,
+  entries: readonly FocusLogEntry[],
+  goals: readonly GoalItem[] = [],
+  reflection?: WeeklyReflection,
+): string {
+  const endDate = review.dates[review.dates.length - 1] ?? review.monday;
+  const lines: string[] = [
+    `## Weekly Summary — ${review.monday} to ${endDate}`,
+    `- **Focused:** ${formatDuration(review.focusedMin)} (${entries.length} ${entries.length === 1 ? 'session' : 'sessions'}) · **Tasks:** ${review.doneTasks}/${review.totalTasks} (${review.completionPct}%) · **Habits:** ${review.habitPct}%`,
+  ];
+
+  if (goals.length > 0) {
+    lines.push('', '### Weekly Goals');
+    for (const g of goals) {
+      lines.push(`- [${g.done ? 'x' : ' '}] ${g.title}`);
+    }
+  }
+
+  if (entries.length > 0) {
+    lines.push('', '### Focus Highlights');
+    const grouped = new Map<string, { label: string; totalMin: number; subjects: Map<string, number> }>();
+    const orderKeys: string[] = [...CATEGORIES.map(c => c.id), '__other__'];
+    for (const e of entries) {
+      const key = e.category ?? '__other__';
+      let bucket = grouped.get(key);
+      if (!bucket) {
+        bucket = { label: e.categoryLabel, totalMin: 0, subjects: new Map() };
+        grouped.set(key, bucket);
+      }
+      bucket.totalMin += e.minutes;
+      const subject =
+        e.focusGoal && e.focusGoal !== e.taskTitle
+          ? `${e.taskTitle} — ${e.focusGoal}`
+          : e.taskTitle;
+      bucket.subjects.set(subject, (bucket.subjects.get(subject) ?? 0) + e.minutes);
+    }
+    for (const key of orderKeys) {
+      const bucket = grouped.get(key);
+      if (!bucket) continue;
+      lines.push(`- **${bucket.label}** (${formatDuration(bucket.totalMin)})`);
+      for (const [subject, mins] of bucket.subjects.entries()) {
+        lines.push(`  - ${subject} (${formatDuration(mins)})`);
+      }
+    }
+  }
+
+  const wins = reflection?.wins.trim();
+  const slipped = reflection?.slipped.trim();
+  const nextFocus = reflection?.nextFocus.trim();
+  if (wins || slipped || nextFocus) {
+    lines.push('', '### Reflection');
+    if (wins) lines.push(`- **Wins:** ${wins}`);
+    if (slipped) lines.push(`- **Slipped:** ${slipped}`);
+    if (nextFocus) lines.push(`- **Next week:** ${nextFocus}`);
+  }
+
+  return lines.join('\n').trim();
+}
+
+export interface YearCategorySummary {
+  id: CategoryId;
+  label: string;
+  colorVar: string;
+  doneTasks: number;
+  focusedMin: number;
+}
+
+export interface YearHabitSummary {
+  id: string;
+  name: string;
+  daysDone: number;
+  longestStreak: number;
+}
+
+export interface YearReviewData {
+  year: number;
+  activeDays: number;
+  totalFocusedMin: number;
+  focusSessions: number;
+  completedTasks: number;
+  bestMonth: { ym: string; focusedMin: number } | null;
+  categories: YearCategorySummary[];
+  topHabits: YearHabitSummary[];
+  staleBucketIds: Set<string>;
+}
+
+export function yearReview(
+  tasks: readonly TaskItem[],
+  days: Record<string, DayRecord>,
+  habits: readonly HabitDef[],
+  year: number,
+  todayIso: string,
+): YearReviewData {
+  const prefix = `${year}-`;
+  const taskById = new Map<string, TaskItem>();
+  for (const t of tasks) taskById.set(t.id, t);
+
+  const activeDates = new Set<string>();
+  const monthFocus = new Map<string, number>();
+  const catMap = new Map<CategoryId, YearCategorySummary>();
+  for (const c of CATEGORIES) {
+    catMap.set(c.id, {
+      id: c.id,
+      label: c.label,
+      colorVar: c.colorVar,
+      doneTasks: 0,
+      focusedMin: 0,
+    });
+  }
+
+  let totalFocusedMin = 0;
+  let focusSessions = 0;
+  for (const day of Object.values(days)) {
+    if (!day.date.startsWith(prefix)) continue;
+    if (Object.values(day.habits ?? {}).some(Boolean)) {
+      activeDates.add(day.date);
+    }
+    for (const s of day.sessions ?? []) {
+      if (s.kind !== 'focus' || s.minutes <= 0) continue;
+      activeDates.add(day.date);
+      totalFocusedMin += s.minutes;
+      const ym = day.date.slice(0, 7);
+      monthFocus.set(ym, (monthFocus.get(ym) ?? 0) + s.minutes);
+      if (isPomodoroSession(s)) focusSessions += 1;
+      if (s.taskId) {
+        const linked = taskById.get(s.taskId);
+        const row = linked ? catMap.get(linked.category) : undefined;
+        if (row) row.focusedMin += s.minutes;
+      }
+    }
+  }
+
+  let completedTasks = 0;
+  for (const t of tasks) {
+    if (!t.done) continue;
+    const doneDate = isoDateOfTimestamp(t.completedAt) ?? t.date;
+    if (!doneDate || !doneDate.startsWith(prefix)) continue;
+    completedTasks += 1;
+    activeDates.add(doneDate);
+    const row = catMap.get(t.category);
+    if (row) row.doneTasks += 1;
+  }
+
+  let bestMonth: { ym: string; focusedMin: number } | null = null;
+  const sortedMonths = [...monthFocus.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  for (const [ym, mins] of sortedMonths) {
+    if (mins > 0 && (!bestMonth || mins > bestMonth.focusedMin)) {
+      bestMonth = { ym, focusedMin: mins };
+    }
+  }
+
+  const categories = [...catMap.values()]
+    .filter(c => c.doneTasks > 0 || c.focusedMin > 0)
+    .sort((a, b) => b.focusedMin - a.focusedMin || b.doneTasks - a.doneTasks);
+
+  const topHabits: YearHabitSummary[] = [];
+  for (const h of habits) {
+    const doneDates = Object.values(days)
+      .filter(d => d.date.startsWith(prefix) && d.habits?.[h.id])
+      .map(d => d.date)
+      .sort();
+    if (doneDates.length === 0) continue;
+    let longest = 1;
+    let current = 1;
+    for (let i = 1; i < doneDates.length; i++) {
+      if (daysBetween(doneDates[i - 1], doneDates[i]) === 1) {
+        current += 1;
+        if (current > longest) longest = current;
+      } else {
+        current = 1;
+      }
+    }
+    topHabits.push({
+      id: h.id,
+      name: h.name,
+      daysDone: doneDates.length,
+      longestStreak: longest,
+    });
+  }
+  topHabits.sort((a, b) => b.daysDone - a.daysDone || b.longestStreak - a.longestStreak);
+
+  const progress = bucketProgress(tasks, days);
+  const staleBucketIds = new Set<string>();
+  for (const t of bucketTasks(tasks)) {
+    const lastActive = progress[t.id]?.lastWorked ?? isoDateOfTimestamp(t.createdAt) ?? todayIso;
+    if (daysBetween(lastActive, todayIso) >= 14) {
+      staleBucketIds.add(t.id);
+    }
+  }
+
+  return {
+    year,
+    activeDays: activeDates.size,
+    totalFocusedMin,
+    focusSessions,
+    completedTasks,
+    bestMonth,
+    categories,
+    topHabits,
+    staleBucketIds,
+  };
+}
+
+export function formatYearReviewMarkdown(
+  data: YearReviewData,
+  nextYearGoals: readonly GoalItem[] = [],
+  q1Goals: readonly GoalItem[] = [],
+): string {
+  const lines: string[] = [
+    `## ${data.year} Year in Review`,
+    `- **Focused:** ${formatDuration(data.totalFocusedMin)} (${data.focusSessions} ${data.focusSessions === 1 ? 'session' : 'sessions'}) · **Tasks done:** ${data.completedTasks} · **Active days:** ${data.activeDays}`,
+  ];
+  if (data.bestMonth) {
+    lines.push(`- **Best month:** ${data.bestMonth.ym} (${formatDuration(data.bestMonth.focusedMin)} focused)`);
+  }
+  if (data.categories.length > 0) {
+    lines.push('', '### Categories');
+    for (const c of data.categories) {
+      lines.push(
+        `- **${c.label}:** ${c.doneTasks} done · ${formatDuration(c.focusedMin)} focused`,
+      );
+    }
+  }
+  if (data.topHabits.length > 0) {
+    lines.push('', '### Top Habits');
+    for (const h of data.topHabits) {
+      lines.push(`- **${h.name}:** ${h.daysDone} days (best streak ${h.longestStreak}d)`);
+    }
+  }
+  if (nextYearGoals.length > 0) {
+    lines.push('', `### ${data.year + 1} Annual Themes`);
+    for (const g of nextYearGoals) {
+      lines.push(`- [${g.done ? 'x' : ' '}] ${g.title}`);
+    }
+  }
+  if (q1Goals.length > 0) {
+    lines.push('', `### Q1 ${data.year + 1} Outcomes`);
+    for (const g of q1Goals) {
+      lines.push(`- [${g.done ? 'x' : ' '}] ${g.title}`);
+    }
+  }
+  return lines.join('\n').trim();
+}
+
 export interface ReminderSummary {
   title: string;
   body: string;
@@ -962,7 +1805,9 @@ export function isEmptyDayRecord(day: DayRecord | undefined): boolean {
   const hasHabits = Object.values(day.habits ?? {}).some(Boolean);
   const hasNote = Boolean(day.note?.trim());
   const hasSessions = (day.sessions?.length ?? 0) > 0;
-  return !hasHabits && !hasNote && !hasSessions;
+  const hasFirstThing = Boolean(day.firstThingNext?.trim());
+  const hasShutdown = Boolean(day.shutdownAt);
+  return !hasHabits && !hasNote && !hasSessions && !hasFirstThing && !hasShutdown;
 }
 
 // --- Sanitization & Backup ---
@@ -987,6 +1832,12 @@ export function cleanSettings(raw: unknown): PlannerSettings {
   const breakMinutes = (BREAK_PRESETS as readonly number[]).includes(breakRaw)
     ? breakRaw
     : DEFAULT_SETTINGS.breakMinutes;
+  const dailyFocusTarget = clampInt(
+    src['dailyFocusTarget'],
+    0,
+    12,
+    DEFAULT_SETTINGS.dailyFocusTarget,
+  );
   const beep = typeof src['beep'] === 'boolean' ? src['beep'] : DEFAULT_SETTINGS.beep;
 
   const habits: HabitDef[] = [];
@@ -1002,6 +1853,10 @@ export function cleanSettings(raw: unknown): PlannerSettings {
       seenHabitIds.add(id);
       const def: HabitDef = { id, name };
       if (h['archived'] === true) def.archived = true;
+      const target = Number(h['targetPerWeek']);
+      if (Number.isInteger(target) && target >= 1 && target <= 6) {
+        def.targetPerWeek = target;
+      }
       habits.push(def);
     }
   }
@@ -1023,7 +1878,49 @@ export function cleanSettings(raw: unknown): PlannerSettings {
     days: rDays,
   };
 
-  return { dailyCapacityMin, focusMinutes, breakMinutes, beep, habits, reminder };
+  const templates: TaskTemplate[] = [];
+  const seenTplIds = new Set<string>();
+  if (Array.isArray(src['templates'])) {
+    for (const item of src['templates']) {
+      if (templates.length >= MAX_TEMPLATES) break;
+      if (!item || typeof item !== 'object') continue;
+      const tpl = item as Record<string, unknown>;
+      const id = trimCap(tpl['id'], 64);
+      const title = trimCap(tpl['title'], MAX_TITLE_LEN);
+      if (!id || !title || seenTplIds.has(id)) continue;
+      seenTplIds.add(id);
+      const category: CategoryId = CATEGORY_IDS.has(tpl['category'] as CategoryId)
+        ? (tpl['category'] as CategoryId)
+        : 'work';
+      const priority: Priority = tpl['priority'] === 'high' ? 'high' : 'normal';
+      const subtasks: string[] = [];
+      if (Array.isArray(tpl['subtasks'])) {
+        for (const s of tpl['subtasks']) {
+          if (subtasks.length >= MAX_SUBTASKS) break;
+          const cleanSub = trimCap(s, MAX_TITLE_LEN);
+          if (cleanSub) subtasks.push(cleanSub);
+        }
+      }
+      const notes = typeof tpl['notes'] === 'string' ? tpl['notes'].slice(0, MAX_NOTES_LEN) : '';
+      const recRaw = tpl['recurrence'] as Recurrence;
+      const cleanedTpl: TaskTemplate = { id, title, category, priority, subtasks, notes };
+      if (RECURRENCE_IDS.has(recRaw) && recRaw !== 'none') {
+        cleanedTpl.recurrence = recRaw;
+      }
+      templates.push(cleanedTpl);
+    }
+  }
+
+  return {
+    dailyCapacityMin,
+    focusMinutes,
+    breakMinutes,
+    dailyFocusTarget,
+    beep,
+    habits,
+    ...(templates.length > 0 ? { templates } : {}),
+    reminder,
+  };
 }
 
 function cleanTask(raw: unknown): TaskItem | null {
@@ -1068,6 +1965,8 @@ function cleanTask(raw: unknown): TaskItem | null {
   const rolloverCount = clampInt(t['rolloverCount'], 0, 999, 0);
   const order = clampInt(t['order'], 0, 100000, 0);
   const sourceTaskId = trimCap(t['sourceTaskId'], 64) || null;
+  const goalId = trimCap(t['goalId'], 64) || null;
+  const waitingOn = trimCap(t['waitingOn'], MAX_TITLE_LEN) || null;
   const createdAt =
     typeof t['createdAt'] === 'string' && t['createdAt']
       ? t['createdAt'].slice(0, 40)
@@ -1091,7 +1990,11 @@ function cleanTask(raw: unknown): TaskItem | null {
     createdAt,
   };
   if (sourceTaskId) cleaned.sourceTaskId = sourceTaskId;
-  if (t['recurrence'] === 'monthly') cleaned.recurrence = 'monthly';
+  if (goalId) cleaned.goalId = goalId;
+  if (waitingOn) cleaned.waitingOn = waitingOn;
+  if (t['spotlight'] === true) cleaned.spotlight = true;
+  const recRaw = t['recurrence'] as Recurrence;
+  if (RECURRENCE_IDS.has(recRaw) && recRaw !== 'none') cleaned.recurrence = recRaw;
   if (date === null && cleaned.recurrence === 'monthly' && isMonthKey(t['bucketMonth'])) {
     cleaned.bucketMonth = t['bucketMonth'];
   }
@@ -1136,7 +2039,12 @@ function cleanDayRecord(raw: unknown): DayRecord | null {
     }
   }
 
+  const firstThingNext = trimCap(d['firstThingNext'], MAX_TITLE_LEN);
+  const shutdownAt =
+    typeof d['shutdownAt'] === 'string' && d['shutdownAt'] ? d['shutdownAt'].slice(0, 40) : '';
   const rec: DayRecord = { date: d['date'], habits, note, sessions };
+  if (firstThingNext) rec.firstThingNext = firstThingNext;
+  if (shutdownAt) rec.shutdownAt = shutdownAt;
   return isEmptyDayRecord(rec) ? null : rec;
 }
 

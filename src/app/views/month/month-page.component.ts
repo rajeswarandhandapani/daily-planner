@@ -6,10 +6,14 @@ import {
   monthGridDates,
   monthKey,
   monthPlanId,
+  quarterOfMonth,
+  quarterPlanId,
   shiftMonth,
   sortTasksByPriority,
+  yearOf,
+  yearPlanId,
 } from '../../domain/logic';
-import type { TaskItem } from '../../domain/models';
+import type { GoalItem, TaskItem } from '../../domain/models';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 const WEEKDAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
@@ -47,22 +51,167 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
       </button>
     </div>
 
+    <!-- Annual & Quarterly Compass -->
+    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="year-quarter-compass">
+      <div class="card-body p-4 gap-3">
+        <button
+          type="button"
+          class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer font-bold text-base"
+          [attr.aria-expanded]="'' + isCompassExpanded()"
+          (click)="isCompassExpanded.set(!isCompassExpanded())"
+        >
+          <span>{{ isCompassExpanded() ? '▾' : '▸' }} {{ currentYear() }} &amp; Q{{ currentQuarter() }} Compass</span>
+          @if (compassGoalCount() > 0) {
+            <span class="badge badge-sm badge-ghost">{{ compassGoalCount() }}</span>
+          }
+        </button>
+
+        @if (isCompassExpanded()) {
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 border-t border-base-300">
+            <!-- Annual Themes -->
+            <div class="flex flex-col gap-2 min-w-0" data-testid="year-goals">
+              <h2 class="text-sm font-bold m-0">{{ currentYear() }} Annual themes</h2>
+              @for (g of yearGoals(); track g.id) {
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-sm checkbox-primary flex-none"
+                    [checked]="g.done"
+                    [attr.aria-label]="'Toggle annual goal ' + g.title"
+                    (change)="state.toggleGoal(yPlanId(), g.id)"
+                  />
+                  <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                    {{ g.title }}
+                  </span>
+                  @if (goalProgressLabel(g.id); as prog) {
+                    <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                      {{ prog }}
+                    </span>
+                  }
+                  @if (!g.done) {
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-xs"
+                      data-testid="goal-to-bucket-btn"
+                      [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
+                      (click)="sendGoalToBucket(g)"
+                    >
+                      → Bucket
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs opacity-65"
+                    [attr.aria-label]="'Delete annual goal ' + g.title"
+                    (click)="state.deleteGoal(yPlanId(), g.id)"
+                  >
+                    ×
+                  </button>
+                </div>
+              }
+              <form class="flex gap-2" (submit)="addYearGoal($event)">
+                <input
+                  type="text"
+                  class="input input-bordered input-sm flex-1 min-w-0 min-h-10"
+                  placeholder="Add an annual theme or outcome…"
+                  aria-label="New annual goal"
+                  [value]="yearGoalDraft()"
+                  (input)="yearGoalDraft.set(asValue($event))"
+                />
+                <button type="submit" class="btn btn-outline btn-sm min-h-10 flex-none">Add</button>
+              </form>
+            </div>
+
+            <!-- Quarterly Outcomes -->
+            <div class="flex flex-col gap-2 min-w-0" data-testid="quarter-goals">
+              <h2 class="text-sm font-bold m-0">Q{{ currentQuarter() }} {{ currentYear() }} outcomes</h2>
+              @for (g of quarterGoals(); track g.id) {
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-sm checkbox-primary flex-none"
+                    [checked]="g.done"
+                    [attr.aria-label]="'Toggle quarterly goal ' + g.title"
+                    (change)="state.toggleGoal(qPlanId(), g.id)"
+                  />
+                  <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                    {{ g.title }}
+                  </span>
+                  @if (goalProgressLabel(g.id); as prog) {
+                    <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                      {{ prog }}
+                    </span>
+                  }
+                  @if (!g.done) {
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-xs"
+                      data-testid="goal-to-bucket-btn"
+                      [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
+                      (click)="sendGoalToBucket(g)"
+                    >
+                      → Bucket
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs opacity-65"
+                    [attr.aria-label]="'Delete quarterly goal ' + g.title"
+                    (click)="state.deleteGoal(qPlanId(), g.id)"
+                  >
+                    ×
+                  </button>
+                </div>
+              }
+              <form class="flex gap-2" (submit)="addQuarterGoal($event)">
+                <input
+                  type="text"
+                  class="input input-bordered input-sm flex-1 min-w-0 min-h-10"
+                  placeholder="Add a quarterly milestone…"
+                  aria-label="New quarterly goal"
+                  [value]="quarterGoalDraft()"
+                  (input)="quarterGoalDraft.set(asValue($event))"
+                />
+                <button type="submit" class="btn btn-outline btn-sm min-h-10 flex-none">Add</button>
+              </form>
+            </div>
+          </div>
+        }
+      </div>
+    </section>
+
     <!-- Monthly Goals -->
     <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="month-goals">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Monthly goals</h2>
         @for (g of goals(); track g.id) {
-          <div class="flex items-center gap-2 text-sm">
+          <div class="flex flex-wrap items-center gap-2 text-sm">
             <input
               type="checkbox"
-              class="checkbox checkbox-sm checkbox-primary"
+              class="checkbox checkbox-sm checkbox-primary flex-none"
               [checked]="g.done"
               [attr.aria-label]="'Toggle monthly goal ' + g.title"
               (change)="state.toggleGoal(planId(), g.id)"
             />
-            <span class="flex-1 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+            <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
               {{ g.title }}
             </span>
+            @if (goalProgressLabel(g.id); as prog) {
+              <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                {{ prog }}
+              </span>
+            }
+            @if (!g.done) {
+              <button
+                type="button"
+                class="btn btn-outline btn-xs"
+                data-testid="goal-to-bucket-btn"
+                [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
+                (click)="sendGoalToBucket(g)"
+              >
+                → Bucket
+              </button>
+            }
             <button
               type="button"
               class="btn btn-ghost btn-xs opacity-65"
@@ -230,6 +379,9 @@ export class MonthPageComponent {
 
   readonly weekdays = WEEKDAY_HEADERS;
   readonly goalDraft = signal('');
+  readonly yearGoalDraft = signal('');
+  readonly quarterGoalDraft = signal('');
+  readonly isCompassExpanded = signal(true);
   readonly taskDraft = signal('');
   readonly selectedIso = signal(this.state.selectedDate());
   readonly movingTaskId = signal<string | null>(null);
@@ -237,8 +389,15 @@ export class MonthPageComponent {
   readonly dragTarget = signal<string | null>(null);
 
   readonly currentMonth = computed(() => monthKey(this.state.today()));
+  readonly currentYear = computed(() => yearOf(this.state.month()));
+  readonly currentQuarter = computed(() => quarterOfMonth(this.state.month()));
+  readonly yPlanId = computed(() => yearPlanId(this.state.month()));
+  readonly qPlanId = computed(() => quarterPlanId(this.state.month()));
   readonly planId = computed(() => monthPlanId(this.state.month()));
+  readonly yearGoals = computed(() => this.state.plans()[this.yPlanId()]?.goals ?? []);
+  readonly quarterGoals = computed(() => this.state.plans()[this.qPlanId()]?.goals ?? []);
   readonly goals = computed(() => this.state.plans()[this.planId()]?.goals ?? []);
+  readonly compassGoalCount = computed(() => this.yearGoals().length + this.quarterGoals().length);
 
   readonly monthHeading = computed(() => {
     const [y, m] = this.state.month().split('-').map(Number);
@@ -311,6 +470,39 @@ export class MonthPageComponent {
     if (!val) return;
     await this.state.addGoal(this.planId(), val);
     this.goalDraft.set('');
+  }
+
+  async addYearGoal(event: Event): Promise<void> {
+    event.preventDefault();
+    const val = this.yearGoalDraft().trim();
+    if (!val) return;
+    await this.state.addGoal(this.yPlanId(), val);
+    this.yearGoalDraft.set('');
+  }
+
+  async addQuarterGoal(event: Event): Promise<void> {
+    event.preventDefault();
+    const val = this.quarterGoalDraft().trim();
+    if (!val) return;
+    await this.state.addGoal(this.qPlanId(), val);
+    this.quarterGoalDraft.set('');
+  }
+
+  sendGoalToBucket(goal: GoalItem): void {
+    void this.state.createTaskFromGoal(goal, null);
+  }
+
+  goalProgressLabel(goalId: string): string {
+    const p = this.state.goalStats()[goalId];
+    if (!p) return '';
+    const parts: string[] = [];
+    if (p.totalTasks > 0) parts.push(`${p.doneTasks}/${p.totalTasks} tasks`);
+    if (p.focusSessions > 0) {
+      parts.push(`${p.focusSessions} focus · ${formatDuration(p.focusMinutes)}`);
+    } else if (p.focusMinutes > 0) {
+      parts.push(`${formatDuration(p.focusMinutes)} focused`);
+    }
+    return parts.join(' · ');
   }
 
   async addTaskToSelected(event: Event): Promise<void> {

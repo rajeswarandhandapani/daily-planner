@@ -8,7 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { MAX_TITLE_LEN } from '../domain/models';
+import { FOCUS_PRESETS, MAX_TITLE_LEN } from '../domain/models';
 import { FocusTimerService } from '../services/focus-timer.service';
 import { PlannerStateService } from '../services/planner-state.service';
 
@@ -34,11 +34,26 @@ import { PlannerStateService } from '../services/planner-state.service';
         >
           <div class="card-body p-5 gap-3">
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
                 <span class="badge badge-primary font-mono font-bold">
                   P{{ nextPomodoro() }}
                 </span>
-                <span class="badge badge-ghost badge-sm">{{ focusMinutes() }}m</span>
+                <div class="flex items-center gap-1" role="group" aria-label="Focus session length">
+                  @for (m of focusPresets; track m) {
+                    <button
+                      type="button"
+                      class="btn btn-xs font-mono px-2"
+                      [class.btn-primary]="selectedMinutes() === m"
+                      [class.btn-outline]="selectedMinutes() !== m"
+                      data-testid="focus-len-pill"
+                      [attr.data-minutes]="m"
+                      [attr.aria-pressed]="'' + (selectedMinutes() === m)"
+                      (click)="selectedMinutes.set(m)"
+                    >
+                      {{ m }}m
+                    </button>
+                  }
+                </div>
               </div>
               <button
                 type="button"
@@ -71,7 +86,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                 placeholder="One specific outcome or step…"
                 aria-label="What are you focusing on?"
                 [value]="goal()"
-                (input)="goal.set(asValue($event))"
+                (input)="onGoalInput($event)"
               />
 
               <div class="flex flex-col gap-1.5">
@@ -81,9 +96,11 @@ import { PlannerStateService } from '../services/planner-state.service';
                     @for (sub of openSubtasks(); track sub.id) {
                       <button
                         type="button"
-                        class="btn btn-outline btn-xs max-w-full h-auto py-1 text-left"
+                        class="btn btn-xs max-w-full h-auto py-1 text-left"
+                        [class.btn-primary]="selectedSubtaskId() === sub.id"
+                        [class.btn-outline]="selectedSubtaskId() !== sub.id"
                         data-testid="focus-step-chip"
-                        (click)="pickSuggestion(sub.title)"
+                        (click)="pickSubtask(sub.id, sub.title)"
                       >
                         <span class="truncate">{{ sub.title }}</span>
                       </button>
@@ -132,9 +149,11 @@ export class FocusStartModalComponent {
   private readonly goalInputRef = viewChild<ElementRef<HTMLInputElement>>('goalInput');
 
   readonly maxLen = MAX_TITLE_LEN;
+  readonly focusPresets = FOCUS_PRESETS;
   readonly goal = signal('');
+  readonly selectedMinutes = signal(25);
+  readonly selectedSubtaskId = signal<string | null>(null);
   readonly trimmedGoal = computed(() => this.goal().trim());
-  readonly focusMinutes = computed(() => this.state.settings().focusMinutes);
   readonly nextPomodoro = computed(() => {
     const task = this.focusTimer.pendingFocusTask();
     if (!task) return 1;
@@ -151,6 +170,8 @@ export class FocusStartModalComponent {
       const task = this.focusTimer.pendingFocusTask();
       if (task) {
         this.goal.set('');
+        this.selectedSubtaskId.set(null);
+        this.selectedMinutes.set(this.state.settings().focusMinutes);
         setTimeout(() => this.goalInputRef()?.nativeElement.focus(), 0);
       }
     });
@@ -160,7 +181,26 @@ export class FocusStartModalComponent {
     return (event.target as HTMLInputElement).value;
   }
 
+  onGoalInput(event: Event): void {
+    const val = this.asValue(event);
+    this.goal.set(val);
+    const subId = this.selectedSubtaskId();
+    if (subId) {
+      const matched = this.openSubtasks().find(s => s.id === subId);
+      if (!matched || matched.title !== val.trim()) {
+        this.selectedSubtaskId.set(null);
+      }
+    }
+  }
+
+  pickSubtask(subtaskId: string, text: string): void {
+    this.selectedSubtaskId.set(subtaskId);
+    this.goal.set(text.slice(0, MAX_TITLE_LEN));
+    setTimeout(() => this.goalInputRef()?.nativeElement.focus(), 0);
+  }
+
   pickSuggestion(text: string): void {
+    this.selectedSubtaskId.set(null);
     this.goal.set(text.slice(0, MAX_TITLE_LEN));
     setTimeout(() => this.goalInputRef()?.nativeElement.focus(), 0);
   }
@@ -171,7 +211,10 @@ export class FocusStartModalComponent {
       this.goalInputRef()?.nativeElement.focus();
       return;
     }
-    this.focusTimer.confirmStartFocus(this.goal());
+    this.focusTimer.confirmStartFocus(this.goal(), {
+      minutes: this.selectedMinutes(),
+      subtaskId: this.selectedSubtaskId(),
+    });
   }
 
   cancel(): void {

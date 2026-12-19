@@ -10,36 +10,65 @@ import {
   carryForwardPending,
   cleanSettings,
   dayLoad,
+  dayPomodoroCount,
   dayStatus,
   detectConflicts,
   effectiveBucketMonth,
+  filterTasksByLens,
   focusByTask,
+  focusLogForDates,
   focusSeries,
+  focusTimeOfDay,
+  formatDayFocusMarkdown,
   formatDuration,
   formatMonthKey,
+  formatWeeklySummaryMarkdown,
+  formatYearReviewMarkdown,
+  goalProgressMap,
   groupTasksByCategory,
   habitHasHistory,
   habitStreak,
+  habitTargetPerWeek,
+  habitWeekDoneCount,
+  habitWeeklyStreak,
+  isEmptyDayRecord,
   isIsoDate,
   isPomodoroSession,
+  isStuckTask,
+  isWaitingTask,
   isoDateOfTimestamp,
+  localTimeOfTimestamp,
   makeBackup,
+  matchesContextLens,
   monthGridDates,
   monthKey,
   nextMonthlyTask,
+  nextRecurringDate,
+  nextRecurringTask,
+  nextWeekdayIso,
   niceHourScale,
   overdueTasks,
   parseBackup,
   planningStreak,
   pomodoroSessionsByTask,
   pomodorosByTask,
+  quarterOfMonth,
+  quarterPlanId,
+  recurrenceShortLabel,
   reminderSummary,
+  searchPlanner,
   shiftMonth,
   sortTasksByPriority,
   sortTimedTasks,
+  staleBucketTasks,
   stripMonthPrefix,
+  stuckTasks,
   tasksForDayView,
+  weeklyFocusTrend,
   weeklyReview,
+  yearOf,
+  yearPlanId,
+  yearReview,
 } from '../src/app/domain/logic.ts';
 import { escapeIcsText, foldIcsLine, makeReminderIcs, makeScheduleIcs } from '../src/app/domain/calendar-ics.ts';
 import { CATEGORIES, DEFAULT_SETTINGS } from '../src/app/domain/models.ts';
@@ -69,13 +98,15 @@ const task = (overrides = {}) => ({
   ...overrides,
 });
 
-test('categories include career, household, family, and children', () => {
+test('categories include parked first, career, household, family, and children', () => {
   const ids = CATEGORIES.map(c => c.id);
+  assert.ok(ids.includes('parked'));
+  assert.equal(ids[0], 'parked');
   assert.ok(ids.includes('career'));
   assert.ok(ids.includes('household'));
   assert.ok(ids.includes('family'));
   assert.ok(ids.includes('children'));
-  assert.equal(ids.length, 9);
+  assert.equal(ids.length, 10);
 });
 
 test('month grid covers Monday to Sunday across DST and year boundaries', () => {
@@ -836,6 +867,493 @@ test('carryForwardPending skips excluded IDs, completed Bucket parents, and dupl
   assert.equal(res.tasks.find(t => t.id === 's-newer')?.date, '2026-11-25');
   assert.equal(res.tasks.find(t => t.id === 'undone-by-user')?.date, '2026-11-24');
   assert.equal(res.tasks.find(t => t.id === 'regular-old')?.date, '2026-11-25');
+});
+
+test('dayPomodoroCount counts completed or >=15m focus sessions and cleanSettings sanitizes dailyFocusTarget', () => {
+  assert.equal(dayPomodoroCount(undefined), 0);
+  const day = {
+    date: '2026-11-25',
+    habits: {},
+    note: '',
+    sessions: [
+      { id: 's1', taskId: 't1', kind: 'focus', minutes: 25, endedAt: '2026-11-25T10:00:00Z', completed: true },
+      { id: 's2', taskId: 't1', kind: 'focus', minutes: 16, endedAt: '2026-11-25T11:00:00Z', completed: false },
+      { id: 's3', taskId: 't1', kind: 'focus', minutes: 7, endedAt: '2026-11-25T11:30:00Z', completed: false },
+      { id: 's4', taskId: null, kind: 'break', minutes: 15, endedAt: '2026-11-25T11:45:00Z', completed: true },
+    ],
+  };
+  assert.equal(dayPomodoroCount(day), 2);
+
+  assert.equal(cleanSettings({}).dailyFocusTarget, 4);
+  assert.equal(cleanSettings({ dailyFocusTarget: 0 }).dailyFocusTarget, 0);
+  assert.equal(cleanSettings({ dailyFocusTarget: 6 }).dailyFocusTarget, 6);
+  assert.equal(cleanSettings({ dailyFocusTarget: 99 }).dailyFocusTarget, 12);
+  assert.equal(cleanSettings({ dailyFocusTarget: -3 }).dailyFocusTarget, 0);
+
+  const roundTrip = parseBackup(makeBackup([], [day], [], cleanSettings({ dailyFocusTarget: 6 })));
+  assert.equal(roundTrip.settings.dailyFocusTarget, 6);
+});
+
+test('focusLogForDates and Markdown summary formatters output chronological logs, categories, goals, and reflection', () => {
+  const tasks = [
+    task({ id: 't1', title: 'Design sync', category: 'work', done: true }),
+    task({ id: 't2', title: 'Pay rent', category: 'finance', done: false }),
+  ];
+  const days = {
+    '2026-11-25': {
+      date: '2026-11-25',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 's2', taskId: 't1', kind: 'focus', minutes: 25, endedAt: '2026-11-25T16:00:00.000Z', completed: true, focusGoal: 'Finalize slides' },
+        { id: 'b1', taskId: null, kind: 'break', minutes: 5, endedAt: '2026-11-25T15:30:00.000Z', completed: true },
+        { id: 's1', taskId: 't1', kind: 'focus', minutes: 35, endedAt: '2026-11-25T15:00:00.000Z', completed: true, focusGoal: 'Review mockups' },
+        { id: 's3', taskId: 'deleted-id', kind: 'focus', minutes: 20, endedAt: '2026-11-25T17:00:00.000Z', completed: true, focusGoal: 'Quick triage' },
+      ],
+    },
+  };
+
+  assert.equal(localTimeOfTimestamp('bad'), '');
+  assert.match(localTimeOfTimestamp('2026-11-25T15:00:00.000Z'), /^\d{2}:\d{2}$/);
+
+  const entries = focusLogForDates(['2026-11-25'], days, tasks);
+  assert.deepEqual(entries.map(e => e.id), ['s1', 's2', 's3']);
+  assert.equal(entries[0].taskTitle, 'Design sync');
+  assert.equal(entries[0].categoryLabel, 'Work');
+  assert.equal(entries[2].taskTitle, 'Quick triage');
+  assert.equal(entries[2].category, null);
+  assert.equal(entries[2].categoryLabel, 'Other');
+
+  const dayMd = formatDayFocusMarkdown('2026-11-25', entries, [tasks[0]]);
+  assert.match(dayMd, /## Focus Log — 2026-11-25 \(1h 20m · 3 sessions\)/);
+  assert.match(dayMd, /\*\*Design sync\*\* — Review mockups \(35m\)/);
+  assert.match(dayMd, /### Completed/);
+  assert.match(dayMd, /- \[x\] Design sync \(Work\)/);
+
+  const review = weeklyReview(tasks, days, '2026-11-23', []);
+  const weekMd = formatWeeklySummaryMarkdown(
+    review,
+    entries,
+    [{ id: 'g1', title: 'Ship Q4', done: true }],
+    { wins: 'Strong deep work', slipped: '', nextFocus: 'Plan 2027' },
+  );
+  assert.match(weekMd, /## Weekly Summary — 2026-11-23 to 2026-11-29/);
+  assert.match(weekMd, /### Weekly Goals/);
+  assert.match(weekMd, /- \[x\] Ship Q4/);
+  assert.match(weekMd, /### Focus Highlights/);
+  assert.match(weekMd, /- \*\*Work\*\* \(1h\)/);
+  assert.match(weekMd, /- \*\*Other\*\* \(20m\)/);
+  assert.match(weekMd, /### Reflection/);
+  assert.match(weekMd, /\*\*Wins:\*\* Strong deep work/);
+  assert.match(weekMd, /\*\*Next week:\*\* Plan 2027/);
+});
+
+test('annual & quarterly plan IDs, goalProgressMap, and backup round-trip work without double counting', () => {
+  assert.equal(yearOf('2027-01'), 2027);
+  assert.equal(yearPlanId('2027-01'), 'Y:2027');
+  assert.equal(quarterOfMonth('2027-01'), 1);
+  assert.equal(quarterPlanId('2027-01'), 'Q:2027-Q1');
+  assert.equal(quarterPlanId('2026-11-25'), 'Q:2026-Q4');
+
+  const tasks = [
+    task({ id: 'b1', title: 'Ship launch', date: null, goalId: 'g-q4', done: false }),
+    task({ id: 's1', sourceTaskId: 'b1', title: 'Ship launch', date: '2026-11-25', goalId: 'g-q4', done: true }),
+    task({ id: 't2', title: 'Write docs', date: '2026-11-25', goalId: 'g-q4', done: true }),
+  ];
+  const days = {
+    '2026-11-25': {
+      date: '2026-11-25',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 'fs1', taskId: 's1', kind: 'focus', minutes: 25, endedAt: '2026-11-25T10:00:00Z', completed: true },
+        { id: 'fs2', taskId: 't2', kind: 'focus', minutes: 10, endedAt: '2026-11-25T11:00:00Z', completed: false },
+      ],
+    },
+  };
+  const stats = goalProgressMap(tasks, days);
+  assert.deepEqual(stats['g-q4'], {
+    totalTasks: 2,
+    doneTasks: 1,
+    focusSessions: 1,
+    focusMinutes: 35,
+  });
+
+  const plans = [
+    { id: 'Y:2026', goals: [{ id: 'g-y', title: 'Build calmly', done: false }] },
+    { id: 'Q:2026-Q4', goals: [{ id: 'g-q4', title: 'Launch planner', done: false }] },
+  ];
+  const parsed = parseBackup(makeBackup(tasks, Object.values(days), plans, DEFAULT_SETTINGS));
+  assert.equal(parsed.plans.length, 2);
+  assert.equal(parsed.plans.find(p => p.id === 'Y:2026')?.goals[0].title, 'Build calmly');
+  assert.equal(parsed.plans.find(p => p.id === 'Q:2026-Q4')?.goals[0].title, 'Launch planner');
+  assert.equal(parsed.tasks.find(t => t.id === 'b1')?.goalId, 'g-q4');
+});
+
+test('yearReview aggregates yearly stats, best month, habit streaks, stale bucket items, and Markdown export', () => {
+  const habits = [{ id: 'h1', name: 'Walk' }];
+  const tasks = [
+    task({ id: 't1', category: 'work', date: '2026-10-10', done: true, completedAt: '2026-10-10T18:00:00Z' }),
+    task({ id: 't2', category: 'health', date: '2026-11-20', done: true, completedAt: '2026-11-20T18:00:00Z' }),
+    task({ id: 't-old-yr', category: 'work', date: '2025-12-30', done: true, completedAt: '2025-12-30T18:00:00Z' }),
+    task({ id: 'b-stale', title: 'Old idea', date: null, done: false, createdAt: '2026-10-01T08:00:00Z' }),
+    task({ id: 'b-fresh', title: 'Fresh idea', date: null, done: false, createdAt: '2026-11-24T08:00:00Z' }),
+  ];
+  const days = {
+    '2026-10-10': {
+      date: '2026-10-10',
+      habits: { h1: true },
+      note: '',
+      sessions: [
+        { id: 's1', taskId: 't1', kind: 'focus', minutes: 60, endedAt: '2026-10-10T12:00:00Z', completed: true },
+        { id: 'b1', taskId: null, kind: 'break', minutes: 10, endedAt: '2026-10-10T12:10:00Z', completed: true },
+      ],
+    },
+    '2026-10-11': { date: '2026-10-11', habits: { h1: true }, note: '', sessions: [] },
+    '2026-10-12': { date: '2026-10-12', habits: { h1: true }, note: '', sessions: [] },
+    '2026-11-20': {
+      date: '2026-11-20',
+      habits: { h1: true },
+      note: '',
+      sessions: [{ id: 's2', taskId: 't2', kind: 'focus', minutes: 25, endedAt: '2026-11-20T12:00:00Z', completed: true }],
+    },
+    '2025-12-30': {
+      date: '2025-12-30',
+      habits: { h1: true },
+      note: '',
+      sessions: [{ id: 's-old', taskId: 't-old-yr', kind: 'focus', minutes: 90, endedAt: '2025-12-30T12:00:00Z', completed: true }],
+    },
+  };
+
+  const yr = yearReview(tasks, days, habits, 2026, '2026-11-25');
+  assert.equal(yr.totalFocusedMin, 85);
+  assert.equal(yr.focusSessions, 2);
+  assert.equal(yr.completedTasks, 2);
+  assert.equal(yr.activeDays, 4);
+  assert.deepEqual(yr.bestMonth, { ym: '2026-10', focusedMin: 60 });
+  assert.equal(yr.categories[0].id, 'work');
+  assert.equal(yr.topHabits[0].daysDone, 4);
+  assert.equal(yr.topHabits[0].longestStreak, 3);
+  assert.equal(yr.staleBucketIds.has('b-stale'), true);
+  assert.equal(yr.staleBucketIds.has('b-fresh'), false);
+
+  const md = formatYearReviewMarkdown(yr, [{ id: 'gy', title: 'Focus deeply', done: false }]);
+  assert.match(md, /## 2026 Year in Review/);
+  assert.match(md, /\*\*Focused:\*\* 1h 25m/);
+  assert.match(md, /### 2027 Annual Themes/);
+  assert.match(md, /- \[ \] Focus deeply/);
+});
+
+test('isStuckTask, stuckTasks, and weeklyReview().stuck flag tasks rolled over 3+ times', () => {
+  const list = [
+    task({ id: 'ok', rolloverCount: 2, done: false }),
+    task({ id: 'stuck-a', rolloverCount: 3, priority: 'normal', done: false }),
+    task({ id: 'stuck-b', rolloverCount: 5, priority: 'normal', done: false }),
+    task({ id: 'stuck-c', rolloverCount: 3, priority: 'high', done: false }),
+    task({ id: 'stuck-done', rolloverCount: 6, done: true }),
+  ];
+
+  assert.equal(isStuckTask(list[0]), false);
+  assert.equal(isStuckTask(list[1]), true);
+  assert.equal(isStuckTask(list[4]), false);
+  assert.deepEqual(stuckTasks(list).map(t => t.id), ['stuck-b', 'stuck-c', 'stuck-a']);
+
+  const review = weeklyReview(list, {}, '2026-11-23', []);
+  assert.deepEqual(review.stuck.map(t => t.id), ['stuck-b', 'stuck-c', 'stuck-a']);
+});
+
+test('matchesContextLens and filterTasksByLens partition work/career from personal categories', () => {
+  const list = [
+    task({ id: 'w', category: 'work' }),
+    task({ id: 'c', category: 'career' }),
+    task({ id: 'p', category: 'personal' }),
+    task({ id: 'f', category: 'family' }),
+    task({ id: 'pk', category: 'parked' }),
+  ];
+
+  assert.equal(matchesContextLens('work', 'work'), true);
+  assert.equal(matchesContextLens('career', 'work'), true);
+  assert.equal(matchesContextLens('family', 'work'), false);
+  assert.equal(matchesContextLens('family', 'personal'), true);
+  assert.equal(matchesContextLens('parked', 'personal'), true);
+  assert.equal(matchesContextLens('work', 'all'), true);
+
+  assert.deepEqual(filterTasksByLens(list, 'all').map(t => t.id), ['w', 'c', 'p', 'f', 'pk']);
+  assert.deepEqual(filterTasksByLens(list, 'work').map(t => t.id), ['w', 'c']);
+  assert.deepEqual(filterTasksByLens(list, 'personal').map(t => t.id), ['p', 'f', 'pk']);
+});
+
+test('isWaitingTask skips stuck flag and rolloverCount increment while backup round-trips waitingOn and spotlight', () => {
+  const waiting = task({ id: 'w1', date: '2026-11-24', rolloverCount: 4, waitingOn: 'PR review', done: false });
+  const waitingDone = task({ id: 'w2', date: '2026-11-24', rolloverCount: 0, waitingOn: 'Reply', done: true });
+  const spot = task({ id: 'sp1', date: '2026-11-25', spotlight: true });
+
+  assert.equal(isWaitingTask(waiting), true);
+  assert.equal(isWaitingTask(waitingDone), false);
+  assert.equal(isStuckTask(waiting), false);
+
+  const carried = carryForwardPending([waiting], '2026-11-25');
+  assert.equal(carried.movedCount, 1);
+  assert.equal(carried.tasks[0].date, '2026-11-25');
+  assert.equal(carried.tasks[0].rolloverCount, 4, 'waiting task rolloverCount does not increment');
+
+  const roundTrip = parseBackup(makeBackup([waiting, spot], [], [], DEFAULT_SETTINGS));
+  assert.equal(roundTrip.tasks.find(t => t.id === 'w1')?.waitingOn, 'PR review');
+  assert.equal(roundTrip.tasks.find(t => t.id === 'sp1')?.spotlight, true);
+});
+
+test('isEmptyDayRecord and backup round-trip preserve evening shutdown and firstThingNext', () => {
+  const onlyFirstThing = { date: '2026-11-25', habits: {}, note: '', sessions: [], firstThingNext: 'Draft RFC' };
+  const onlyShutdown = { date: '2026-11-26', habits: {}, note: '', sessions: [], shutdownAt: '2026-11-26T22:00:00Z' };
+  const empty = { date: '2026-11-27', habits: {}, note: '', sessions: [] };
+
+  assert.equal(isEmptyDayRecord(onlyFirstThing), false);
+  assert.equal(isEmptyDayRecord(onlyShutdown), false);
+  assert.equal(isEmptyDayRecord(empty), true);
+
+  const parsed = parseBackup(makeBackup([], [onlyFirstThing, onlyShutdown, empty], [], DEFAULT_SETTINGS));
+  assert.equal(parsed.days.length, 2);
+  assert.equal(parsed.days.find(d => d.date === '2026-11-25')?.firstThingNext, 'Draft RFC');
+  assert.equal(parsed.days.find(d => d.date === '2026-11-26')?.shutdownAt, '2026-11-26T22:00:00Z');
+});
+
+test('flexible weekly habit targets compute week progress, weekly streaks, weighted habitPct, and backup round-trip', () => {
+  const gym = { id: 'gym', name: 'Gym', targetPerWeek: 3 };
+  const daily = { id: 'read', name: 'Read' };
+  assert.equal(habitTargetPerWeek(gym), 3);
+  assert.equal(habitTargetPerWeek(daily), 7);
+  assert.equal(habitTargetPerWeek({ targetPerWeek: 99 }), 7);
+
+  const days = {
+    // Previous week (Mon Nov 16 - Sun Nov 22): 3 Gym days -> met!
+    '2026-11-16': { date: '2026-11-16', habits: { gym: true }, note: '', sessions: [] },
+    '2026-11-18': { date: '2026-11-18', habits: { gym: true }, note: '', sessions: [] },
+    '2026-11-20': { date: '2026-11-20', habits: { gym: true }, note: '', sessions: [] },
+    // Current week (Mon Nov 23 - Sun Nov 29): 4 Gym days -> met (capped at 3 for habitPct)!
+    '2026-11-23': { date: '2026-11-23', habits: { gym: true }, note: '', sessions: [] },
+    '2026-11-24': { date: '2026-11-24', habits: { gym: true }, note: '', sessions: [] },
+    '2026-11-25': { date: '2026-11-25', habits: { gym: true }, note: '', sessions: [] },
+    '2026-11-26': { date: '2026-11-26', habits: { gym: true }, note: '', sessions: [] },
+  };
+  assert.equal(habitWeekDoneCount(days, 'gym', '2026-11-25'), 4);
+  assert.equal(habitWeeklyStreak(days, gym, '2026-11-25'), 2);
+
+  const review = weeklyReview([], days, '2026-11-23', [gym]);
+  assert.equal(review.habitPct, 100);
+  assert.equal(review.habitRows[0].targetPerWeek, 3);
+  assert.equal(review.habitRows[0].met, true);
+
+  const cleaned = cleanSettings({
+    habits: [
+      { id: 'gym', name: 'Gym', targetPerWeek: 3 },
+      { id: 'read', name: 'Read', targetPerWeek: 7 },
+    ],
+  });
+  assert.equal(cleaned.habits[0].targetPerWeek, 3);
+  assert.equal('targetPerWeek' in cleaned.habits[1], false);
+
+  const roundTrip = parseBackup(makeBackup([], [], [], cleaned));
+  assert.equal(roundTrip.settings.habits[0].targetPerWeek, 3);
+});
+
+test('expanded recurrences (weekdays/weekly/biweekly/quarterly) and checklist templates round-trip cleanly', () => {
+  assert.equal(nextWeekdayIso('2026-11-27'), '2026-11-30'); // Fri -> Mon
+  assert.equal(nextWeekdayIso('2026-11-28'), '2026-11-30'); // Sat -> Mon
+  assert.equal(nextWeekdayIso('2026-11-25'), '2026-11-26'); // Wed -> Thu
+
+  assert.equal(nextRecurringDate('2026-11-25', 'weekly'), '2026-12-02');
+  assert.equal(nextRecurringDate('2026-11-25', 'biweekly'), '2026-12-09');
+  assert.equal(nextRecurringDate('2026-11-30', 'quarterly'), '2027-02-28');
+  assert.equal(recurrenceShortLabel('biweekly'), 'Biweekly');
+  assert.equal(recurrenceShortLabel('none'), '');
+
+  const weekly = task({
+    id: 'w1',
+    title: 'Weekly sync prep',
+    date: '2026-11-25',
+    recurrence: 'weekly',
+    goalId: 'g-q4',
+    spotlight: true,
+    waitingOn: 'Slides',
+    done: true,
+    subtasks: [{ id: 's1', title: 'Gather metrics', done: true }],
+  });
+  const next = nextRecurringTask(weekly, '2026-11-25', 'w2', 1);
+  assert.ok(next);
+  assert.equal(next.date, '2026-12-02');
+  assert.equal(next.title, 'Weekly sync prep');
+  assert.equal(next.recurrence, 'weekly');
+  assert.equal(next.goalId, 'g-q4');
+  assert.equal(next.done, false);
+  assert.equal(next.subtasks[0].done, false);
+  assert.equal(next.spotlight, undefined);
+  assert.equal(next.waitingOn, undefined);
+
+  const settings = cleanSettings({
+    templates: [
+      {
+        id: 'tpl-1',
+        title: 'Release checklist',
+        category: 'work',
+        priority: 'high',
+        subtasks: ['Run tests', 'Deploy'],
+        notes: 'Check canary',
+        recurrence: 'weekly',
+      },
+    ],
+  });
+  const roundTrip = parseBackup(makeBackup([weekly], [], [], settings));
+  assert.equal(roundTrip.tasks[0].recurrence, 'weekly');
+  assert.equal(roundTrip.settings.templates?.length, 1);
+  assert.deepEqual(roundTrip.settings.templates[0].subtasks, ['Run tests', 'Deploy']);
+  assert.equal(roundTrip.settings.templates[0].recurrence, 'weekly');
+});
+
+test('focusTimeOfDay, weeklyFocusTrend, and staleBucketTasks summarize peak hours, 4-week deltas, and idle bucket items', () => {
+  const days = {
+    // Current week: Mon 2026-11-23 .. Sun 2026-11-29
+    '2026-11-25': {
+      date: '2026-11-25',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 's-am', taskId: 't1', kind: 'focus', minutes: 50, endedAt: new Date(2026, 10, 25, 9, 30, 0).toISOString(), completed: true },
+        { id: 's-mid', taskId: 't1', kind: 'focus', minutes: 25, endedAt: new Date(2026, 10, 25, 13, 0, 0).toISOString(), completed: true },
+        { id: 's-pm', taskId: 't1', kind: 'focus', minutes: 15, endedAt: new Date(2026, 10, 25, 16, 15, 0).toISOString(), completed: true },
+        { id: 's-eve', taskId: 't1', kind: 'focus', minutes: 10, endedAt: new Date(2026, 10, 25, 20, 0, 0).toISOString(), completed: false },
+        { id: 'b-am', taskId: null, kind: 'break', minutes: 10, endedAt: new Date(2026, 10, 25, 10, 0, 0).toISOString(), completed: true },
+      ],
+    },
+    // Previous week 1: Mon 2026-11-16
+    '2026-11-16': {
+      date: '2026-11-16',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 's-p1', taskId: 'p1', kind: 'focus', minutes: 60, endedAt: new Date(2026, 10, 16, 10, 0, 0).toISOString(), completed: true },
+      ],
+    },
+    // Previous week 2: Mon 2026-11-09
+    '2026-11-09': {
+      date: '2026-11-09',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 's-p2', taskId: 'p2', kind: 'focus', minutes: 40, endedAt: new Date(2026, 10, 9, 10, 0, 0).toISOString(), completed: true },
+      ],
+    },
+    // Outside 28d window (should be excluded from peakHours)
+    '2026-10-01': {
+      date: '2026-10-01',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 's-old', taskId: 'p2', kind: 'focus', minutes: 120, endedAt: new Date(2026, 9, 1, 21, 0, 0).toISOString(), completed: true },
+      ],
+    },
+  };
+
+  const peaks = focusTimeOfDay(days, '2026-11-25', 28);
+  assert.deepEqual(peaks.map(b => [b.id, b.minutes, b.pct]), [
+    ['morning', 150, 75],
+    ['midday', 25, 13],
+    ['afternoon', 15, 8],
+    ['evening', 10, 5],
+  ]);
+
+  const tasks = [
+    task({ id: 't1', date: '2026-11-25', done: true }),
+    task({ id: 'p1', date: '2026-11-16', done: true }),
+    task({ id: 'p2', date: '2026-11-09', done: false }),
+    task({ id: 'p2b', date: '2026-11-10', done: true }),
+    task({ id: 'b-oldest', title: 'Oldest idea', date: null, done: false, createdAt: '2026-10-20T09:00:00Z' }),
+    task({ id: 'b-stale', title: 'Stale idea', date: null, done: false, createdAt: '2026-11-10T09:00:00Z' }),
+    task({ id: 'b-worked', title: 'Recently worked', date: null, done: false, createdAt: '2026-10-01T09:00:00Z' }),
+    task({ id: 'b-worked-slice', title: 'Recently worked', sourceTaskId: 'b-worked', date: '2026-11-20', done: true }),
+    task({ id: 'b-fresh', title: 'Fresh idea', date: null, done: false, createdAt: '2026-11-20T09:00:00Z' }),
+  ];
+
+  const trend = weeklyFocusTrend(tasks, days, '2026-11-23', []);
+  assert.equal(trend.prevWeeksWithFocus, 2);
+  assert.equal(trend.avgPrev4WeeksMin, 50);
+  assert.equal(trend.deltaMin, 50); // 100 current - 50 avg
+  assert.equal(trend.prevWeeksWithTasks, 2);
+  assert.equal(trend.avgPrev4WeeksCompletionPct, 75); // (100% + 50%) / 2
+  assert.equal(trend.deltaCompletionPct, 25); // 100% current - 75% avg
+
+  const stale = staleBucketTasks(tasks, days, '2026-11-25', 14);
+  assert.deepEqual(stale.map(item => [item.task.id, item.daysIdle]), [
+    ['b-oldest', 36],
+    ['b-stale', 15],
+  ]);
+});
+
+test('searchPlanner matches tasks, bucket items, subtasks, notes, focus goals, and period goals with ranking', () => {
+  const tasks = [
+    task({ id: 't1', title: 'Ship launch blog post', category: 'work', date: '2026-11-25', done: false }),
+    task({ id: 't2', title: 'Prepare deck', notes: 'Include launch metrics', category: 'career', date: '2026-11-24', done: true }),
+    task({
+      id: 'b1',
+      title: 'Garage cleanup',
+      category: 'household',
+      date: null,
+      done: false,
+      subtasks: [{ id: 'st1', title: 'Sort paint cans', done: false }],
+    }),
+  ];
+  const days = {
+    '2026-11-25': {
+      date: '2026-11-25',
+      habits: {},
+      note: 'Great momentum on launch day checklist and retro.',
+      sessions: [
+        {
+          id: 's1',
+          taskId: 't1',
+          kind: 'focus',
+          minutes: 25,
+          endedAt: new Date(2026, 10, 25, 10, 0, 0).toISOString(),
+          completed: true,
+          focusGoal: 'Draft launch headline',
+        },
+        {
+          id: 's2',
+          taskId: 't1',
+          kind: 'focus',
+          minutes: 20,
+          endedAt: new Date(2026, 10, 25, 11, 0, 0).toISOString(),
+          completed: true,
+        },
+      ],
+    },
+  };
+  const plans = {
+    'Q:2026-Q4': {
+      id: 'Q:2026-Q4',
+      goals: [{ id: 'g1', title: 'Launch v2 cleanly', done: false }],
+    },
+  };
+
+  assert.deepEqual(searchPlanner('   ', tasks, days, plans), []);
+
+  const launchHits = searchPlanner('launch', tasks, days, plans);
+  assert.deepEqual(
+    launchHits.map(h => h.kind),
+    ['goal', 'task', 'focus', 'note', 'task'],
+  );
+  assert.equal(launchHits[0].title, 'Launch v2 cleanly');
+  assert.equal(launchHits[1].title, 'Ship launch blog post');
+  assert.equal(launchHits[2].title, 'Draft launch headline');
+  assert.equal(launchHits[4].done, true);
+
+  const subHits = searchPlanner('paint cans', tasks, days, plans);
+  assert.equal(subHits.length, 1);
+  assert.equal(subHits[0].kind, 'bucket');
+  assert.equal(subHits[0].title, 'Garage cleanup');
+
+  const multiHits = searchPlanner('momentum retro', tasks, days, plans);
+  assert.equal(multiHits.length, 1);
+  assert.equal(multiHits[0].kind, 'note');
 });
 
 

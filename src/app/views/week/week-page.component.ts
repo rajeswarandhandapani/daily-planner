@@ -13,13 +13,14 @@ import {
   addDays,
   bucketTasks,
   dayLoad,
+  filterTasksByLens,
   formatDuration,
   mondayOf,
   sortTasksByPriority,
   weekDates,
   weekPlanId,
 } from '../../domain/logic';
-import type { TaskItem } from '../../domain/models';
+import type { GoalItem, TaskItem } from '../../domain/models';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
@@ -56,6 +57,42 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
       </button>
     </div>
 
+    <!-- Context Lens Filter -->
+    <div class="flex justify-center" data-testid="week-context-lens-bar">
+      <div class="inline-flex p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5" role="group" aria-label="Context filter">
+        <button
+          type="button"
+          class="btn btn-xs border-0"
+          [class.btn-primary]="state.contextLens() === 'all'"
+          [class.btn-ghost]="state.contextLens() !== 'all'"
+          [attr.aria-pressed]="'' + (state.contextLens() === 'all')"
+          (click)="state.setContextLens('all')"
+        >
+          All
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs border-0"
+          [class.btn-primary]="state.contextLens() === 'work'"
+          [class.btn-ghost]="state.contextLens() !== 'work'"
+          [attr.aria-pressed]="'' + (state.contextLens() === 'work')"
+          (click)="state.setContextLens('work')"
+        >
+          Work
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs border-0"
+          [class.btn-primary]="state.contextLens() === 'personal'"
+          [class.btn-ghost]="state.contextLens() !== 'personal'"
+          [attr.aria-pressed]="'' + (state.contextLens() === 'personal')"
+          (click)="state.setContextLens('personal')"
+        >
+          Personal
+        </button>
+      </div>
+    </div>
+
     <!-- Weekly Goals & Load Summary -->
     <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="week-goals">
       <div class="card-body p-4 gap-3">
@@ -67,17 +104,42 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
         </div>
 
         @for (g of goals(); track g.id) {
-          <div class="flex items-center gap-2 text-sm">
+          <div class="flex flex-wrap items-center gap-2 text-sm">
             <input
               type="checkbox"
-              class="checkbox checkbox-sm checkbox-primary"
+              class="checkbox checkbox-sm checkbox-primary flex-none"
               [checked]="g.done"
               [attr.aria-label]="'Toggle weekly goal ' + g.title"
               (change)="state.toggleGoal(planId(), g.id)"
             />
-            <span class="flex-1 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+            <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
               {{ g.title }}
             </span>
+            @if (goalProgressLabel(g.id); as prog) {
+              <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                {{ prog }}
+              </span>
+            }
+            @if (!g.done) {
+              <button
+                type="button"
+                class="btn btn-outline btn-xs"
+                data-testid="goal-to-today-btn"
+                [attr.aria-label]="'Add ' + g.title + ' to Today'"
+                (click)="sendGoalToToday(g)"
+              >
+                → Today
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline btn-xs"
+                data-testid="goal-to-bucket-btn"
+                [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
+                (click)="sendGoalToBucket(g)"
+              >
+                → Bucket
+              </button>
+            }
             <button
               type="button"
               class="btn btn-ghost btn-xs opacity-65"
@@ -267,7 +329,7 @@ export class WeekPageComponent {
     const monday = this.state.weekMonday();
     const dates = weekDates(monday);
     const refIso = dates.includes(this.state.today()) ? this.state.today() : addDays(monday, 6);
-    return bucketTasks(this.state.tasks(), refIso);
+    return filterTasksByLens(bucketTasks(this.state.tasks(), refIso), this.state.contextLens());
   });
 
   readonly weekHeading = computed(() => {
@@ -282,7 +344,10 @@ export class WeekPageComponent {
     const days = this.state.days();
     const cap = this.state.settings().dailyCapacityMin;
     return dates.map(iso => {
-      const tasks = sortTasksByPriority(byDate[iso] ?? []);
+      const tasks = filterTasksByLens(
+        sortTasksByPriority(byDate[iso] ?? []),
+        this.state.contextLens(),
+      );
       const dt = new Date(`${iso}T12:00:00`);
       const label = `${SHORT_DAY.format(dt)} ${Number(iso.slice(8, 10))}`;
       return {
@@ -333,6 +398,27 @@ export class WeekPageComponent {
     if (!val) return;
     await this.state.addGoal(this.planId(), val);
     this.goalDraft.set('');
+  }
+
+  sendGoalToToday(goal: GoalItem): void {
+    void this.state.createTaskFromGoal(goal, this.state.today());
+  }
+
+  sendGoalToBucket(goal: GoalItem): void {
+    void this.state.createTaskFromGoal(goal, null);
+  }
+
+  goalProgressLabel(goalId: string): string {
+    const p = this.state.goalStats()[goalId];
+    if (!p) return '';
+    const parts: string[] = [];
+    if (p.totalTasks > 0) parts.push(`${p.doneTasks}/${p.totalTasks} tasks`);
+    if (p.focusSessions > 0) {
+      parts.push(`${p.focusSessions} focus · ${formatDuration(p.focusMinutes)}`);
+    } else if (p.focusMinutes > 0) {
+      parts.push(`${formatDuration(p.focusMinutes)} focused`);
+    }
+    return parts.join(' · ');
   }
 
   startAddingDay(iso: string): void {

@@ -45,16 +45,30 @@ import { PlannerStateService } from '../services/planner-state.service';
                 Pomodoro P{{ alert.pomodoroNumber }} complete!
               </h2>
               @if (alert.focusGoal && alert.focusGoal !== alert.taskTitle) {
-                <p class="text-sm font-medium m-0 break-words" data-testid="complete-focus-goal">
-                  {{ alert.focusGoal }}
-                </p>
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="text-sm font-medium m-0 break-words" data-testid="complete-focus-goal">
+                    {{ alert.focusGoal }}
+                  </p>
+                  @if (focusedSubtask()?.done) {
+                    <span class="badge badge-success badge-outline badge-sm" data-testid="subtask-completed-badge">
+                      Step done ✓
+                    </span>
+                  }
+                </div>
                 <p class="text-xs opacity-70 m-0 break-words">
                   Task: {{ alert.taskTitle }}
                 </p>
               } @else {
-                <p class="text-sm opacity-85 m-0 break-words">
-                  {{ alert.taskTitle }}
-                </p>
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="text-sm opacity-85 m-0 break-words">
+                    {{ alert.taskTitle }}
+                  </p>
+                  @if (focusedSubtask()?.done) {
+                    <span class="badge badge-success badge-outline badge-sm" data-testid="subtask-completed-badge">
+                      Step done ✓
+                    </span>
+                  }
+                </div>
               }
             </div>
 
@@ -66,6 +80,18 @@ import { PlannerStateService } from '../services/planner-state.service';
               >
                 Dismiss
               </button>
+              @if (focusedSubtask(); as sub) {
+                @if (!sub.done) {
+                  <button
+                    type="button"
+                    class="btn btn-success btn-outline btn-sm"
+                    data-testid="complete-subtask-btn"
+                    (click)="focusTimer.completeSubtaskFromAlert()"
+                  >
+                    ✓ Step done
+                  </button>
+                }
+              }
               @if (taskAvailable()) {
                 <button
                   type="button"
@@ -73,6 +99,14 @@ import { PlannerStateService } from '../services/planner-state.service';
                   (click)="focusTimer.markTaskDoneFromAlert()"
                 >
                   Mark done
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  data-testid="keep-flowing-btn"
+                  (click)="focusTimer.keepFlowingFromAlert(10)"
+                >
+                  +10m Keep flowing
                 </button>
                 <button
                   type="button"
@@ -105,6 +139,13 @@ export class FocusCompleteModalComponent {
     if (!alert?.taskId) return false;
     const task = this.state.tasks().find(t => t.id === alert.taskId);
     return Boolean(task && !task.done);
+  });
+
+  readonly focusedSubtask = computed(() => {
+    const alert = this.focusTimer.completionAlert();
+    if (!alert?.taskId || !alert?.subtaskId) return null;
+    const task = this.state.tasks().find(t => t.id === alert.taskId);
+    return task?.subtasks.find(s => s.id === alert.subtaskId) ?? null;
   });
 
   dismiss(): void {

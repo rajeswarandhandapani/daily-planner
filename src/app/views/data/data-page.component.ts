@@ -12,14 +12,21 @@ import {
   cleanSettings,
   fromIso,
   habitHasHistory,
+  habitTargetPerWeek,
   isoDateOfTimestamp,
   makeBackup,
+  recurrenceShortLabel,
   reminderSummary,
 } from '../../domain/logic';
 import {
   BREAK_PRESETS,
+  CATEGORIES,
+  type CategoryId,
+  DAILY_FOCUS_TARGET_PRESETS,
   FOCUS_PRESETS,
+  HABIT_WEEKLY_TARGETS,
   type HabitDef,
+  type Recurrence,
 } from '../../domain/models';
 import { PlannerStateService } from '../../services/planner-state.service';
 import { PlannerStoreService } from '../../services/planner-store.service';
@@ -97,6 +104,23 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
           </select>
         </label>
 
+        <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <span class="text-sm opacity-80">Daily deep-work target</span>
+          <select
+            class="select select-bordered w-full sm:w-56 min-h-11"
+            aria-label="Daily deep-work target"
+            data-testid="daily-focus-target-select"
+            [value]="'' + state.settings().dailyFocusTarget"
+            (change)="onDailyFocusTargetChange($event)"
+          >
+            @for (n of dailyFocusTargetPresets; track n) {
+              <option [value]="n" [selected]="n === state.settings().dailyFocusTarget">
+                {{ n === 0 ? 'Off' : n + ' focus sessions / day' }}
+              </option>
+            }
+          </select>
+        </label>
+
         <label class="flex items-center gap-2.5 min-h-11 cursor-pointer">
           <input
             type="checkbox"
@@ -113,24 +137,51 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Habits</h2>
-        <form class="flex gap-2" (submit)="addHabit($event)">
+        <form class="flex flex-wrap gap-2" (submit)="addHabit($event)">
           <input
             type="text"
-            class="input input-bordered flex-1 min-h-11"
+            class="input input-bordered flex-1 min-w-[140px] min-h-11"
             placeholder="New habit name…"
             aria-label="Add habit"
             [value]="newHabit()"
             (input)="newHabit.set(asValue($event))"
           />
+          <select
+            class="select select-bordered w-auto min-h-11"
+            aria-label="New habit weekly target"
+            [value]="'' + newHabitTarget()"
+            (change)="newHabitTarget.set(asNumber($event))"
+          >
+            @for (t of habitTargets; track t) {
+              <option [value]="t" [selected]="t === newHabitTarget()">
+                {{ t === 7 ? 'Daily' : t + '×/wk' }}
+              </option>
+            }
+          </select>
           <button type="submit" class="btn btn-outline min-h-11">Add</button>
         </form>
 
         @for (h of state.settings().habits; track h.id) {
-          <div class="flex items-center justify-between gap-2 py-1.5 border-t border-base-300">
+          <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-base-300">
             <span class="text-sm" [class.opacity-50]="h.archived" [class.line-through]="h.archived">
               {{ h.name }}
             </span>
             <div class="flex items-center gap-2 text-xs">
+              @if (!h.archived) {
+                <select
+                  class="select select-bordered select-xs w-auto"
+                  data-testid="habit-target-select"
+                  [attr.aria-label]="'Weekly target for ' + h.name"
+                  [value]="'' + targetOf(h)"
+                  (change)="onHabitTargetChange(h.id, $event)"
+                >
+                  @for (t of habitTargets; track t) {
+                    <option [value]="t" [selected]="t === targetOf(h)">
+                      {{ t === 7 ? 'Daily' : t + '×/wk' }}
+                    </option>
+                  }
+                </select>
+              }
               <button
                 type="button"
                 class="link opacity-80"
@@ -148,6 +199,78 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
                   Delete
                 </button>
               }
+            </div>
+          </div>
+        }
+      </div>
+    </section>
+
+    <!-- Checklist Templates -->
+    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="templates-card">
+      <div class="card-body p-4 gap-3">
+        <h2 class="text-base font-bold m-0">Templates</h2>
+        <form class="flex flex-col gap-2" (submit)="addTemplate($event)">
+          <div class="flex flex-wrap gap-2">
+            <input
+              type="text"
+              class="input input-bordered flex-1 min-w-[160px] min-h-10"
+              placeholder="Template title (e.g. Release checklist)…"
+              aria-label="New template title"
+              [value]="newTplTitle()"
+              (input)="newTplTitle.set(asValue($event))"
+            />
+            <select
+              class="select select-bordered w-auto min-h-10"
+              aria-label="New template category"
+              [value]="newTplCategory()"
+              (change)="newTplCategory.set(asCategory($event))"
+            >
+              @for (c of categories; track c.id) {
+                <option [value]="c.id" [selected]="c.id === newTplCategory()">{{ c.label }}</option>
+              }
+            </select>
+          </div>
+          <textarea
+            rows="2"
+            class="textarea textarea-bordered textarea-sm w-full"
+            placeholder="Checklist steps (one per line or comma-separated)…"
+            aria-label="Template steps"
+            [value]="newTplSteps()"
+            (input)="newTplSteps.set(asValue($event))"
+          ></textarea>
+          <div>
+            <button type="submit" class="btn btn-outline btn-sm min-h-10">Save template</button>
+          </div>
+        </form>
+
+        @for (tpl of state.templates(); track tpl.id) {
+          <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-base-300">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+              <i class="cat-dot" [style.background]="'var(' + categoryColorVar(tpl.category) + ')'"></i>
+              <span class="text-sm font-medium break-words">{{ tpl.title }}</span>
+              @if (tpl.subtasks.length > 0) {
+                <span class="badge badge-ghost badge-xs">{{ tpl.subtasks.length }} steps</span>
+              }
+              @if (recurrenceLabel(tpl.recurrence); as recLabel) {
+                <span class="badge badge-info badge-outline badge-xs">↻ {{ recLabel }}</span>
+              }
+            </div>
+            <div class="flex items-center gap-2 text-xs flex-none">
+              <button
+                type="button"
+                class="btn btn-outline btn-xs"
+                (click)="state.createTaskFromTemplate(tpl.id, state.today())"
+              >
+                Use today
+              </button>
+              <button
+                type="button"
+                class="link text-error"
+                [attr.aria-label]="'Delete template ' + tpl.title"
+                (click)="state.deleteTemplate(tpl.id)"
+              >
+                Delete
+              </button>
             </div>
           </div>
         }
@@ -268,7 +391,14 @@ export class DataPageComponent {
   readonly themes = KIT_THEMES;
   readonly focusPresets = FOCUS_PRESETS;
   readonly breakPresets = BREAK_PRESETS;
+  readonly dailyFocusTargetPresets = DAILY_FOCUS_TARGET_PRESETS;
+  readonly habitTargets = HABIT_WEEKLY_TARGETS;
+  readonly categories = CATEGORIES;
   readonly newHabit = signal('');
+  readonly newHabitTarget = signal(7);
+  readonly newTplTitle = signal('');
+  readonly newTplCategory = signal<CategoryId>('work');
+  readonly newTplSteps = signal('');
 
   readonly dayChips = DAY_ORDER.map(d => {
     const dt = fromIso(addDays('2026-11-23', (d + 6) % 7));
@@ -297,6 +427,49 @@ export class DataPageComponent {
     return (event.target as HTMLInputElement).value;
   }
 
+  asNumber(event: Event): number {
+    return Number((event.target as HTMLSelectElement).value);
+  }
+
+  asCategory(event: Event): CategoryId {
+    return (event.target as HTMLSelectElement).value as CategoryId;
+  }
+
+  categoryColorVar(category: CategoryId): string {
+    return CATEGORIES.find(c => c.id === category)?.colorVar ?? '--dp-cat-work';
+  }
+
+  recurrenceLabel(rec: Recurrence | undefined): string {
+    return recurrenceShortLabel(rec);
+  }
+
+  async addTemplate(event: Event): Promise<void> {
+    event.preventDefault();
+    const subtasks = this.newTplSteps()
+      .split(/[\n,]/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    const ok = await this.state.addTemplate({
+      title: this.newTplTitle(),
+      category: this.newTplCategory(),
+      priority: 'normal',
+      subtasks,
+      notes: '',
+    });
+    if (ok) {
+      this.newTplTitle.set('');
+      this.newTplSteps.set('');
+    }
+  }
+
+  targetOf(habit: HabitDef): number {
+    return habitTargetPerWeek(habit);
+  }
+
+  onHabitTargetChange(habitId: string, event: Event): void {
+    void this.state.setHabitTarget(habitId, this.asNumber(event));
+  }
+
   hasHistory(habit: HabitDef): boolean {
     return habitHasHistory(this.state.days(), habit.id);
   }
@@ -315,6 +488,11 @@ export class DataPageComponent {
     void this.state.updateSettings(prev => ({ ...prev, breakMinutes }));
   }
 
+  onDailyFocusTargetChange(event: Event): void {
+    const dailyFocusTarget = Number((event.target as HTMLSelectElement).value);
+    void this.state.updateSettings(prev => ({ ...prev, dailyFocusTarget }));
+  }
+
   onBeepChange(event: Event): void {
     const beep = (event.target as HTMLInputElement).checked;
     void this.state.updateSettings(prev => ({ ...prev, beep }));
@@ -322,8 +500,11 @@ export class DataPageComponent {
 
   async addHabit(event: Event): Promise<void> {
     event.preventDefault();
-    const ok = await this.state.addHabit(this.newHabit());
-    if (ok) this.newHabit.set('');
+    const ok = await this.state.addHabit(this.newHabit(), this.newHabitTarget());
+    if (ok) {
+      this.newHabit.set('');
+      this.newHabitTarget.set(7);
+    }
   }
 
   async onReminderToggle(event: Event): Promise<void> {

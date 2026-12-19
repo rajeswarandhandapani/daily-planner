@@ -14,6 +14,8 @@ import {
   CATEGORIES,
   type CategoryId,
   type Priority,
+  RECURRENCE_OPTIONS,
+  type Recurrence,
   type TaskItem,
 } from '../../domain/models';
 import {
@@ -22,7 +24,11 @@ import {
   formatMonthKey,
   isMonthKey,
   monthKey,
+  monthPlanId,
+  quarterPlanId,
   shiftMonth,
+  weekPlanId,
+  yearPlanId,
 } from '../../domain/logic';
 import { PlannerStateService } from '../../services/planner-state.service';
 
@@ -56,6 +62,24 @@ import { PlannerStateService } from '../../services/planner-state.service';
           </div>
 
           <form class="flex flex-col gap-3.5 pt-3.5" (submit)="submit($event, true)">
+            @if (!editingTask() && state.templates().length > 0) {
+              <div class="flex flex-col gap-1.5" data-testid="quick-add-templates">
+                <span class="text-xs font-medium opacity-75">Use template</span>
+                <div class="flex flex-wrap gap-1.5">
+                  @for (tpl of state.templates(); track tpl.id) {
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-xs"
+                      data-testid="quick-add-template-btn"
+                      (click)="applyTemplate(tpl.id)"
+                    >
+                      + {{ tpl.title }}@if (tpl.subtasks.length > 0) { ({{ tpl.subtasks.length }})}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+
             <label class="flex flex-col gap-1">
               <span class="text-xs font-medium opacity-75">Title</span>
               <input
@@ -146,20 +170,41 @@ import { PlannerStateService } from '../../services/planner-state.service';
               </button>
 
               @if (!editingTask()?.sourceTaskId) {
-                <button
-                  type="button"
-                  class="btn btn-sm btn-outline chip-btn min-h-9"
-                  aria-label="Repeat monthly"
-                  data-testid="monthly-toggle-btn"
-                  [attr.aria-pressed]="'' + monthly()"
-                  (click)="toggleMonthly()"
-                >
-                  ↻ Monthly
-                </button>
+                <label class="flex flex-col gap-1">
+                  <span class="opacity-75">Repeat</span>
+                  <select
+                    class="select select-bordered select-sm min-h-9 w-auto"
+                    aria-label="Task recurrence"
+                    data-testid="recurrence-select"
+                    [value]="recurrence()"
+                    (change)="setRecurrence(asValue($event))"
+                  >
+                    @for (opt of recurrenceOptions; track opt.id) {
+                      <option [value]="opt.id" [selected]="opt.id === recurrence()">{{ opt.label }}</option>
+                    }
+                  </select>
+                </label>
+              }
+
+              @if (availableGoals().length > 0) {
+                <label class="flex flex-col gap-1 min-w-0">
+                  <span class="opacity-75">Goal</span>
+                  <select
+                    class="select select-bordered select-sm min-h-9 max-w-[200px]"
+                    aria-label="Linked goal"
+                    [value]="goalId()"
+                    (change)="goalId.set(asValue($event))"
+                  >
+                    <option value="">None</option>
+                    @for (g of availableGoals(); track g.id) {
+                      <option [value]="g.id" [selected]="g.id === goalId()">{{ g.label }}</option>
+                    }
+                  </select>
+                </label>
               }
             </div>
 
-            @if (monthly()) {
+            @if (recurrence() === 'monthly') {
               <div class="flex flex-col gap-1.5">
                 @if (!taskDate() && !startTime()) {
                   <div class="flex flex-wrap items-end gap-2 text-xs">
@@ -331,6 +376,7 @@ export class QuickAddComponent {
   private readonly inputRef = viewChild<ElementRef<HTMLInputElement>>('titleInput');
 
   readonly categories = CATEGORIES;
+  readonly recurrenceOptions = RECURRENCE_OPTIONS;
 
   readonly open = signal(false);
   readonly editingTaskId = signal<string | null>(null);
@@ -339,8 +385,9 @@ export class QuickAddComponent {
   readonly startTime = signal('');
   readonly category = signal<CategoryId>('work');
   readonly priority = signal<Priority>('normal');
-  readonly monthly = signal(false);
+  readonly recurrence = signal<Recurrence>('none');
   readonly bucketMonth = signal('');
+  readonly goalId = signal('');
   readonly notes = signal('');
   readonly newSubtask = signal('');
 
@@ -349,6 +396,34 @@ export class QuickAddComponent {
   readonly effectiveMonth = computed(() =>
     isMonthKey(this.bucketMonth()) ? this.bucketMonth() : monthKey(this.selectedDate()),
   );
+
+  readonly availableGoals = computed(() => {
+    const anchor = this.taskDate() || this.selectedDate();
+    const ym = monthKey(anchor);
+    const scopes: Array<{ id: string; tag: string }> = [
+      { id: weekPlanId(anchor), tag: 'Week' },
+      { id: monthPlanId(ym), tag: 'Month' },
+      { id: quarterPlanId(ym), tag: 'Quarter' },
+      { id: yearPlanId(ym), tag: 'Year' },
+    ];
+    const plans = this.state.plans();
+    const seen = new Set<string>();
+    const out: Array<{ id: string; label: string }> = [];
+    const currentId = this.goalId();
+    for (const scope of scopes) {
+      for (const g of plans[scope.id]?.goals ?? []) {
+        if (seen.has(g.id)) continue;
+        if (g.done && g.id !== currentId) continue;
+        seen.add(g.id);
+        out.push({ id: g.id, label: `${scope.tag}: ${g.title}` });
+      }
+    }
+    if (currentId && !seen.has(currentId)) {
+      const title = this.state.goalTitleById()[currentId];
+      if (title) out.push({ id: currentId, label: title });
+    }
+    return out;
+  });
 
   readonly editingTask = computed(() => {
     const id = this.editingTaskId();
@@ -359,7 +434,7 @@ export class QuickAddComponent {
   readonly destinationHint = computed(() => {
     const resolved = this.taskDate() || (this.startTime() ? this.selectedDate() : null);
     if (!resolved) {
-      if (this.monthly() && this.effectiveMonth() > monthKey(this.selectedDate())) {
+      if (this.recurrence() === 'monthly' && this.effectiveMonth() > monthKey(this.selectedDate())) {
         return `Will appear in your Bucket starting ${formatMonthKey(this.effectiveMonth())}.`;
       }
       return this.editingTask()
@@ -396,6 +471,7 @@ export class QuickAddComponent {
   openModal(): void {
     this.editingTaskId.set(null);
     this.resetFields();
+    this.category.set(this.state.contextLens() === 'personal' ? 'personal' : 'work');
     this.open.set(true);
     setTimeout(() => this.inputRef()?.nativeElement.focus(), 0);
   }
@@ -407,10 +483,11 @@ export class QuickAddComponent {
     this.startTime.set(task.startTime ?? '');
     this.category.set(task.category);
     this.priority.set(task.priority);
-    this.monthly.set(task.recurrence === 'monthly');
+    this.recurrence.set(task.recurrence ?? 'none');
     this.bucketMonth.set(
       effectiveBucketMonth(task) ?? monthKey(task.date ?? this.selectedDate()),
     );
+    this.goalId.set(task.goalId ?? '');
     this.notes.set(task.notes);
     this.newSubtask.set('');
     this.open.set(true);
@@ -430,9 +507,23 @@ export class QuickAddComponent {
     this.category.set(val as CategoryId);
   }
 
+  setRecurrence(val: string): void {
+    const next = val as Recurrence;
+    this.recurrence.set(next);
+    if (next === 'monthly' && !isMonthKey(this.bucketMonth())) {
+      this.bucketMonth.set(monthKey(this.taskDate() || this.selectedDate()));
+    }
+  }
+
+  async applyTemplate(templateId: string): Promise<void> {
+    const target = this.taskDate() || this.selectedDate();
+    const created = await this.state.createTaskFromTemplate(templateId, target);
+    if (created) this.closeModal();
+  }
+
   clearDate(): void {
     const cur = this.taskDate();
-    if (cur && this.monthly()) {
+    if (cur && this.recurrence() === 'monthly') {
       this.bucketMonth.set(monthKey(cur));
     }
     this.taskDate.set('');
@@ -454,14 +545,6 @@ export class QuickAddComponent {
 
   toggleHigh(): void {
     this.priority.update(p => (p === 'high' ? 'normal' : 'high'));
-  }
-
-  toggleMonthly(): void {
-    const next = !this.monthly();
-    this.monthly.set(next);
-    if (next && !isMonthKey(this.bucketMonth())) {
-      this.bucketMonth.set(monthKey(this.taskDate() || this.selectedDate()));
-    }
   }
 
   onBucketMonthInput(event: Event): void {
@@ -501,7 +584,8 @@ export class QuickAddComponent {
 
     const editing = this.editingTask();
     if (editing) {
-      const isMonthly = !editing.sourceTaskId && this.monthly();
+      const nextRec: Recurrence = editing.sourceTaskId ? 'none' : this.recurrence();
+      const isMonthly = nextRec === 'monthly';
       const ok = await this.state.updateTask(editing.id, {
         title: this.title(),
         date: resolvedDate,
@@ -509,14 +593,16 @@ export class QuickAddComponent {
         priority: this.priority(),
         category: this.category(),
         notes: this.notes(),
-        recurrence: isMonthly ? 'monthly' : 'none',
+        goalId: this.goalId() || null,
+        recurrence: nextRec,
         bucketMonth: !resolvedDate && isMonthly ? this.effectiveMonth() : undefined,
       });
       if (ok) this.closeModal();
       return;
     }
 
-    const isMonthly = this.monthly();
+    const nextRec = this.recurrence();
+    const isMonthly = nextRec === 'monthly';
     const created = await this.state.addTask({
       title: this.title(),
       date: resolvedDate,
@@ -524,7 +610,8 @@ export class QuickAddComponent {
       priority: this.priority(),
       category: this.category(),
       notes: this.notes(),
-      recurrence: isMonthly ? 'monthly' : 'none',
+      goalId: this.goalId() || null,
+      recurrence: nextRec,
       bucketMonth: !resolvedDate && isMonthly ? this.effectiveMonth() : null,
     });
     if (!created) return;
@@ -543,8 +630,9 @@ export class QuickAddComponent {
     this.taskDate.set('');
     this.startTime.set('');
     this.priority.set('normal');
-    this.monthly.set(false);
+    this.recurrence.set('none');
     this.bucketMonth.set(monthKey(this.selectedDate()));
+    this.goalId.set('');
     this.notes.set('');
     this.newSubtask.set('');
   }
