@@ -659,6 +659,8 @@ async function noOverflow(page, label) {
   await completeDialog.getByRole('button', { name: 'Dismiss' }).click();
   await completeDialog.waitFor({ state: 'hidden' });
   await designCard.getByText('1/1 steps').waitFor();
+  await page.locator('[data-testid="daily-focus-target"]', { hasText: '4/4 deep work' }).waitFor();
+  assert.equal(await page.locator('[data-testid="daily-focus-target"]').getAttribute('data-met'), 'true');
 
   // 6. Automatic daily carry-forward: create pending task on Yesterday, reload, assert auto-carried to Today with ↻ 1
   await page.getByRole('button', { name: 'Previous day' }).click();
@@ -761,6 +763,19 @@ async function noOverflow(page, label) {
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate');
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('system');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), null);
+
+  await page.locator('[data-testid="daily-focus-target-select"]').selectOption('0');
+  await nav(page, 'Today');
+  await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+  assert.equal(await page.locator('[data-testid="daily-focus-target"]').count(), 0, 'Deep-work meter hides when Off');
+  await nav(page, 'Data');
+  await page.locator('[data-testid="daily-focus-target-select"]').selectOption('6');
+  await nav(page, 'Today');
+  await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+  await page.locator('[data-testid="daily-focus-target"]', { hasText: '4/6 deep work' }).waitFor();
+  assert.equal(await page.locator('[data-testid="daily-focus-target"]').getAttribute('data-met'), 'false');
+  await nav(page, 'Data');
+  await page.locator('[data-testid="daily-focus-target-select"]').selectOption('4');
 
   const [remDl] = await Promise.all([
     page.waitForEvent('download'),

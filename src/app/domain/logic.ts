@@ -488,6 +488,15 @@ export function dayFocusMinutes(day: DayRecord | undefined): number {
   return sum;
 }
 
+export function dayPomodoroCount(day: DayRecord | undefined): number {
+  if (!day?.sessions?.length) return 0;
+  let count = 0;
+  for (const s of day.sessions) {
+    if (isPomodoroSession(s)) count += 1;
+  }
+  return count;
+}
+
 export interface DayLoad {
   totalCount: number;
   doneCount: number;
@@ -939,6 +948,12 @@ export function cleanSettings(raw: unknown): PlannerSettings {
   const breakMinutes = (BREAK_PRESETS as readonly number[]).includes(breakRaw)
     ? breakRaw
     : DEFAULT_SETTINGS.breakMinutes;
+  const dailyFocusTarget = clampInt(
+    src['dailyFocusTarget'],
+    0,
+    12,
+    DEFAULT_SETTINGS.dailyFocusTarget,
+  );
   const beep = typeof src['beep'] === 'boolean' ? src['beep'] : DEFAULT_SETTINGS.beep;
 
   const habits: HabitDef[] = [];
@@ -975,7 +990,7 @@ export function cleanSettings(raw: unknown): PlannerSettings {
     days: rDays,
   };
 
-  return { dailyCapacityMin, focusMinutes, breakMinutes, beep, habits, reminder };
+  return { dailyCapacityMin, focusMinutes, breakMinutes, dailyFocusTarget, beep, habits, reminder };
 }
 
 function cleanTask(raw: unknown): TaskItem | null {

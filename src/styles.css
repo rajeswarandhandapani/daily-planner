@@ -765,3 +765,41 @@ body:has(#focus:not([hidden])) .app-main {
 .bar-planned {
   fill: var(--dp-planned);
 }
+
+/* Daily deep-work Pomodoro target meter */
+.deep-work-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+}
+
+.deep-work-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.deep-work-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-base-content) 22%, transparent);
+}
+
+.deep-work-dot.filled {
+  background: var(--color-primary);
+}
+
+.deep-work-meter.is-met {
+  border-color: color-mix(in oklab, var(--color-success) 55%, var(--color-base-300));
+  background: color-mix(in oklab, var(--color-success) 14%, var(--color-base-100));
+  color: var(--color-success);
+}
+
+.deep-work-meter.is-met .deep-work-dot.filled {
+  background: var(--color-success);
+}

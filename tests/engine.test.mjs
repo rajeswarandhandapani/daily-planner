@@ -10,6 +10,7 @@ import {
   carryForwardPending,
   cleanSettings,
   dayLoad,
+  dayPomodoroCount,
   dayStatus,
   detectConflicts,
   focusByTask,
@@ -769,6 +770,31 @@ test('carryForwardPending skips excluded IDs, completed Bucket parents, and dupl
   assert.equal(res.tasks.find(t => t.id === 's-newer')?.date, '2026-11-25');
   assert.equal(res.tasks.find(t => t.id === 'undone-by-user')?.date, '2026-11-24');
   assert.equal(res.tasks.find(t => t.id === 'regular-old')?.date, '2026-11-25');
+});
+
+test('dayPomodoroCount counts completed or >=15m focus sessions and cleanSettings sanitizes dailyFocusTarget', () => {
+  assert.equal(dayPomodoroCount(undefined), 0);
+  const day = {
+    date: '2026-11-25',
+    habits: {},
+    note: '',
+    sessions: [
+      { id: 's1', taskId: 't1', kind: 'focus', minutes: 25, endedAt: '2026-11-25T10:00:00Z', completed: true },
+      { id: 's2', taskId: 't1', kind: 'focus', minutes: 16, endedAt: '2026-11-25T11:00:00Z', completed: false },
+      { id: 's3', taskId: 't1', kind: 'focus', minutes: 7, endedAt: '2026-11-25T11:30:00Z', completed: false },
+      { id: 's4', taskId: null, kind: 'break', minutes: 15, endedAt: '2026-11-25T11:45:00Z', completed: true },
+    ],
+  };
+  assert.equal(dayPomodoroCount(day), 2);
+
+  assert.equal(cleanSettings({}).dailyFocusTarget, 4);
+  assert.equal(cleanSettings({ dailyFocusTarget: 0 }).dailyFocusTarget, 0);
+  assert.equal(cleanSettings({ dailyFocusTarget: 6 }).dailyFocusTarget, 6);
+  assert.equal(cleanSettings({ dailyFocusTarget: 99 }).dailyFocusTarget, 12);
+  assert.equal(cleanSettings({ dailyFocusTarget: -3 }).dailyFocusTarget, 0);
+
+  const roundTrip = parseBackup(makeBackup([], [day], [], cleanSettings({ dailyFocusTarget: 6 })));
+  assert.equal(roundTrip.settings.dailyFocusTarget, 6);
 });
 
 

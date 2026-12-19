@@ -18,6 +18,7 @@ import {
 } from '../../domain/logic';
 import {
   BREAK_PRESETS,
+  DAILY_FOCUS_TARGET_PRESETS,
   FOCUS_PRESETS,
   type HabitDef,
 } from '../../domain/models';
@@ -92,6 +93,23 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
             @for (m of breakPresets; track m) {
               <option [value]="m" [selected]="m === state.settings().breakMinutes">
                 {{ m }} min (15m every 4th)
+              </option>
+            }
+          </select>
+        </label>
+
+        <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <span class="text-sm opacity-80">Daily deep-work target</span>
+          <select
+            class="select select-bordered w-full sm:w-56 min-h-11"
+            aria-label="Daily deep-work target"
+            data-testid="daily-focus-target-select"
+            [value]="'' + state.settings().dailyFocusTarget"
+            (change)="onDailyFocusTargetChange($event)"
+          >
+            @for (n of dailyFocusTargetPresets; track n) {
+              <option [value]="n" [selected]="n === state.settings().dailyFocusTarget">
+                {{ n === 0 ? 'Off' : n + ' focus sessions / day' }}
               </option>
             }
           </select>
@@ -268,6 +286,7 @@ export class DataPageComponent {
   readonly themes = KIT_THEMES;
   readonly focusPresets = FOCUS_PRESETS;
   readonly breakPresets = BREAK_PRESETS;
+  readonly dailyFocusTargetPresets = DAILY_FOCUS_TARGET_PRESETS;
   readonly newHabit = signal('');
 
   readonly dayChips = DAY_ORDER.map(d => {
@@ -313,6 +332,11 @@ export class DataPageComponent {
   onBreakChange(event: Event): void {
     const breakMinutes = Number((event.target as HTMLSelectElement).value);
     void this.state.updateSettings(prev => ({ ...prev, breakMinutes }));
+  }
+
+  onDailyFocusTargetChange(event: Event): void {
+    const dailyFocusTarget = Number((event.target as HTMLSelectElement).value);
+    void this.state.updateSettings(prev => ({ ...prev, dailyFocusTarget }));
   }
 
   onBeepChange(event: Event): void {

@@ -14,6 +14,7 @@ import {
   addDays,
   bucketIdsInPlan,
   dayLoad,
+  dayPomodoroCount,
   dayStatus,
   detectConflicts,
   formatDuration,
@@ -157,6 +158,25 @@ import { TaskCardComponent } from './task-card.component';
                   </span>
                 }
               </div>
+
+              @if (dailyFocusTarget() > 0) {
+                <div
+                  class="deep-work-meter"
+                  [class.is-met]="focusTargetMet()"
+                  data-testid="daily-focus-target"
+                  [attr.data-met]="'' + focusTargetMet()"
+                  [attr.title]="'Daily deep-work target: ' + dayPomodoros() + '/' + dailyFocusTarget() + ' focus sessions' + (load().focusedMin > 0 ? ' (' + formatDur(load().focusedMin) + ' focused)' : '')"
+                >
+                  <span class="deep-work-dots" aria-hidden="true">
+                    @for (filled of focusTargetDots(); track $index) {
+                      <i class="deep-work-dot" [class.filled]="filled"></i>
+                    }
+                  </span>
+                  <span class="text-xs font-medium whitespace-nowrap">
+                    {{ dayPomodoros() }}/{{ dailyFocusTarget() }} deep work@if (focusTargetMet()) { ✓ }
+                  </span>
+                </div>
+              }
             </div>
 
             @if (load().totalCount > 0) {
@@ -462,6 +482,17 @@ export class TodayPageComponent {
       this.state.days()[this.state.selectedDate()],
       this.state.settings().dailyCapacityMin,
     ),
+  );
+
+  readonly dailyFocusTarget = computed(() => this.state.settings().dailyFocusTarget);
+  readonly dayPomodoros = computed(() =>
+    dayPomodoroCount(this.state.days()[this.state.selectedDate()]),
+  );
+  readonly focusTargetDots = computed(() =>
+    Array.from({ length: this.dailyFocusTarget() }, (_, i) => i < this.dayPomodoros()),
+  );
+  readonly focusTargetMet = computed(
+    () => this.dailyFocusTarget() > 0 && this.dayPomodoros() >= this.dailyFocusTarget(),
   );
 
   readonly pulledOnSelectedDate = computed(() => {

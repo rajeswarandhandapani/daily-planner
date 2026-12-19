@@ -49,6 +49,7 @@ export const DURATION_PRESETS = [15, 30, 45, 60, 90] as const;
 export const CAPACITY_PRESETS = [240, 300, 360, 420, 480, 600] as const;
 export const FOCUS_PRESETS = [15, 25, 45, 50] as const;
 export const BREAK_PRESETS = [5, 10] as const;
+export const DAILY_FOCUS_TARGET_PRESETS = [0, 2, 4, 6, 8] as const;
 
 export interface Subtask {
   id: string;
@@ -124,6 +125,7 @@ export interface PlannerSettings {
   dailyCapacityMin: number;
   focusMinutes: number;
   breakMinutes: number;
+  dailyFocusTarget: number;
   beep: boolean;
   habits: HabitDef[];
   reminder: ReminderConfig;
@@ -149,6 +151,7 @@ export const DEFAULT_SETTINGS: PlannerSettings = {
   dailyCapacityMin: 360,
   focusMinutes: 25,
   breakMinutes: 5,
+  dailyFocusTarget: 4,
   beep: true,
   habits: [],
   reminder: { ...DEFAULT_REMINDER, days: [...DEFAULT_REMINDER.days] },
