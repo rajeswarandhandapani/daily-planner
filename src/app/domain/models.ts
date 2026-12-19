@@ -102,6 +102,8 @@ export interface DayRecord {
   habits: Record<string, boolean>;
   note: string;
   sessions: FocusSession[];
+  firstThingNext?: string;
+  shutdownAt?: string;
 }
 
 export interface HabitDef {

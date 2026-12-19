@@ -502,6 +502,8 @@ export class PlannerStateService {
             habits: { ...day.habits },
             note: day.note,
             sessions: day.sessions.map(s => ({ ...s })),
+            ...(day.firstThingNext ? { firstThingNext: day.firstThingNext } : {}),
+            ...(day.shutdownAt ? { shutdownAt: day.shutdownAt } : {}),
           });
           const patched: DayRecord = {
             ...day,
@@ -876,6 +878,8 @@ export class PlannerStateService {
           habits: { ...existing.habits },
           note: existing.note,
           sessions: [...existing.sessions],
+          ...(existing.firstThingNext ? { firstThingNext: existing.firstThingNext } : {}),
+          ...(existing.shutdownAt ? { shutdownAt: existing.shutdownAt } : {}),
         }
       : { date, habits: {}, note: '', sessions: [] };
   }
@@ -950,8 +954,20 @@ export class PlannerStateService {
       habits: { ...existing.habits },
       note: existing.note,
       sessions,
+      ...(existing.firstThingNext ? { firstThingNext: existing.firstThingNext } : {}),
+      ...(existing.shutdownAt ? { shutdownAt: existing.shutdownAt } : {}),
     });
     return true;
+  }
+
+  async saveDayShutdown(date: string, firstThingNext: string): Promise<void> {
+    const day = this.getOrCreateDay(date);
+    const clean = firstThingNext.trim().slice(0, MAX_TITLE_LEN);
+    if (clean) day.firstThingNext = clean;
+    else delete day.firstThingNext;
+    day.shutdownAt = new Date().toISOString();
+    await this.saveDay(day);
+    this.toast.show('Day wrapped up — enjoy your evening.');
   }
 
   // --- Habits Management ---

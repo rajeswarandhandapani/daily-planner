@@ -25,6 +25,7 @@ import {
   groupTasksByCategory,
   habitHasHistory,
   habitStreak,
+  isEmptyDayRecord,
   isIsoDate,
   isPomodoroSession,
   isStuckTask,
@@ -1019,6 +1020,21 @@ test('isWaitingTask skips stuck flag and rolloverCount increment while backup ro
   const roundTrip = parseBackup(makeBackup([waiting, spot], [], [], DEFAULT_SETTINGS));
   assert.equal(roundTrip.tasks.find(t => t.id === 'w1')?.waitingOn, 'PR review');
   assert.equal(roundTrip.tasks.find(t => t.id === 'sp1')?.spotlight, true);
+});
+
+test('isEmptyDayRecord and backup round-trip preserve evening shutdown and firstThingNext', () => {
+  const onlyFirstThing = { date: '2026-11-25', habits: {}, note: '', sessions: [], firstThingNext: 'Draft RFC' };
+  const onlyShutdown = { date: '2026-11-26', habits: {}, note: '', sessions: [], shutdownAt: '2026-11-26T22:00:00Z' };
+  const empty = { date: '2026-11-27', habits: {}, note: '', sessions: [] };
+
+  assert.equal(isEmptyDayRecord(onlyFirstThing), false);
+  assert.equal(isEmptyDayRecord(onlyShutdown), false);
+  assert.equal(isEmptyDayRecord(empty), true);
+
+  const parsed = parseBackup(makeBackup([], [onlyFirstThing, onlyShutdown, empty], [], DEFAULT_SETTINGS));
+  assert.equal(parsed.days.length, 2);
+  assert.equal(parsed.days.find(d => d.date === '2026-11-25')?.firstThingNext, 'Draft RFC');
+  assert.equal(parsed.days.find(d => d.date === '2026-11-26')?.shutdownAt, '2026-11-26T22:00:00Z');
 });
 
 

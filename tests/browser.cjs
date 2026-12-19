@@ -701,6 +701,26 @@ async function noOverflow(page, label) {
   await page.locator('[data-testid="waiting-section"]').waitFor({ state: 'hidden' });
   await page.locator('[data-category="family"]').getByText('Book family flight').waitFor();
 
+  // Morning Kickoff & Evening Shutdown ("First thing tomorrow" handoff)
+  await page.locator('[data-testid="open-kickoff-btn"]').click();
+  await page.locator('[data-testid="morning-kickoff-dialog"]').waitFor({ state: 'visible' });
+  await noOverflow(page, 'Morning kickoff (390px)');
+  await page.locator('[data-testid="morning-kickoff-dialog"]').getByRole('button', { name: 'Start my day' }).click();
+  await page.locator('[data-testid="morning-kickoff-dialog"]').waitFor({ state: 'hidden' });
+
+  await page.locator('[data-testid="open-shutdown-btn"]').click();
+  await page.locator('[data-testid="evening-shutdown-dialog"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="first-thing-tomorrow-input"]').fill('Draft Q1 roadmap outline');
+  await page.locator('[data-testid="complete-shutdown-btn"]').click();
+  await page.locator('[data-testid="evening-shutdown-dialog"]').waitFor({ state: 'hidden' });
+  await page.locator('#toast', { hasText: 'Day wrapped up — enjoy your evening.' }).waitFor();
+  await page.locator('[data-testid="open-shutdown-btn"]', { hasText: 'Wrapped ✓' }).waitFor();
+
+  await page.getByRole('button', { name: 'Next day' }).click();
+  await page.locator('[data-testid="morning-handoff-banner"]').getByText('Draft Q1 roadmap outline').waitFor();
+  await page.getByRole('button', { name: 'Back to today →' }).click();
+  await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+
   // 6. Automatic daily carry-forward: create pending task on Yesterday, reload, assert auto-carried to Today with ↻ 1
   await page.getByRole('button', { name: 'Previous day' }).click();
   await page.getByRole('heading', { name: 'Tuesday, November 24' }).waitFor();

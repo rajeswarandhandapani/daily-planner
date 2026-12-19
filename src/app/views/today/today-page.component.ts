@@ -34,6 +34,7 @@ import {
 import type { GoalItem, TaskItem } from '../../domain/models';
 import { copyTextToClipboard } from '../../services/clipboard';
 import { PlannerStateService } from '../../services/planner-state.service';
+import { DailyRitualModalComponent } from '../../components/daily-ritual-modal.component';
 import { HabitStripComponent } from './habit-strip.component';
 import { QuickAddComponent } from './quick-add.component';
 import { TaskCardComponent } from './task-card.component';
@@ -42,7 +43,13 @@ import { TaskCardComponent } from './task-card.component';
   selector: 'dp-today-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, QuickAddComponent, TaskCardComponent, HabitStripComponent],
+  imports: [
+    RouterLink,
+    QuickAddComponent,
+    TaskCardComponent,
+    HabitStripComponent,
+    DailyRitualModalComponent,
+  ],
   template: `
     <!-- Command Center Header: Date Switcher, 7-Day Strip & Top-Right Add Task Button -->
     <header class="today-header">
@@ -183,13 +190,64 @@ import { TaskCardComponent } from './task-card.component';
         </button>
       </div>
 
-      @if (hiddenByLensCount() > 0) {
-        <span class="text-xs opacity-70 flex items-center gap-1.5" data-testid="lens-hidden-hint">
-          <span>{{ hiddenByLensCount() }} hidden by {{ state.contextLens() === 'work' ? 'Work' : 'Personal' }} filter</span>
-          <button type="button" class="link" (click)="state.setContextLens('all')">Show all</button>
-        </span>
-      }
+      <div class="flex flex-wrap items-center gap-1.5">
+        @if (hiddenByLensCount() > 0) {
+          <span class="text-xs opacity-70 flex items-center gap-1.5" data-testid="lens-hidden-hint">
+            <span>{{ hiddenByLensCount() }} hidden by {{ state.contextLens() === 'work' ? 'Work' : 'Personal' }} filter</span>
+            <button type="button" class="link" (click)="state.setContextLens('all')">Show all</button>
+          </span>
+        }
+        <button
+          type="button"
+          class="btn btn-outline btn-xs"
+          data-testid="open-kickoff-btn"
+          (click)="ritualModal.openMorning()"
+        >
+          ☀ Kickoff
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs btn-outline"
+          [class.btn-success]="isShutdownDone()"
+          data-testid="open-shutdown-btn"
+          (click)="ritualModal.openEvening()"
+        >
+          {{ isShutdownDone() ? '☾ Wrapped ✓' : '☾ Wrap up' }}
+        </button>
+      </div>
     </div>
+
+    @if (showHandoffBanner()) {
+      <div
+        class="card bg-base-100 border border-primary/40 shadow-xs"
+        data-testid="morning-handoff-banner"
+      >
+        <div class="card-body py-2.5 px-3.5 flex-row flex-wrap items-center justify-between gap-2">
+          <span class="text-xs sm:text-sm min-w-0 flex-1 break-words">
+            <span class="font-semibold text-primary">First thing today:</span>
+            {{ yesterdayHandoff() }}
+          </span>
+          <div class="flex items-center gap-1.5 flex-none">
+            <button
+              type="button"
+              class="btn btn-primary btn-xs"
+              data-testid="handoff-add-task-btn"
+              (click)="addHandoffTask()"
+            >
+              + Add task
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs"
+              aria-label="Dismiss morning handoff"
+              (click)="dismissHandoff()"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      </div>
+    }
 
     <div class="today-grid">
       <!-- Primary Left Column: Daily Plan -->
@@ -617,6 +675,7 @@ import { TaskCardComponent } from './task-card.component';
 
     <!-- Floating '+' button & Add Task popup -->
     <dp-quick-add #quickAdd [selectedDate]="state.selectedDate()" />
+    <dp-daily-ritual-modal #ritualModal [selectedDate]="state.selectedDate()" />
   `,
 })
 export class TodayPageComponent {
@@ -630,6 +689,7 @@ export class TodayPageComponent {
   readonly isBucketExpanded = signal(true);
   readonly isFocusLogExpanded = signal(false);
   readonly isWaitingExpanded = signal(false);
+  readonly dismissedHandoffDate = signal<string | null>(null);
   readonly selectedBucketIds = signal<Set<string>>(new Set());
 
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -754,6 +814,16 @@ export class TodayPageComponent {
     return ids.length > 0 && ids.every(id => this.selectedBucketIds().has(id));
   });
 
+  readonly yesterdayHandoff = computed(
+    () => this.state.days()[addDays(this.state.selectedDate(), -1)]?.firstThingNext?.trim() || '',
+  );
+  readonly showHandoffBanner = computed(
+    () => Boolean(this.yesterdayHandoff()) && this.dismissedHandoffDate() !== this.state.selectedDate(),
+  );
+  readonly isShutdownDone = computed(
+    () => Boolean(this.state.days()[this.state.selectedDate()]?.shutdownAt),
+  );
+
   readonly waitingTasks = computed(() => this.filteredTasks().filter(isWaitingTask));
   readonly activeFilteredTasks = computed(() =>
     this.filteredTasks().filter(t => !isWaitingTask(t)),
@@ -871,6 +941,17 @@ export class TodayPageComponent {
 
   toggleFocusLog(): void {
     this.isFocusLogExpanded.update(open => !open);
+  }
+
+  dismissHandoff(): void {
+    this.dismissedHandoffDate.set(this.state.selectedDate());
+  }
+
+  async addHandoffTask(): Promise<void> {
+    const title = this.yesterdayHandoff();
+    if (!title) return;
+    const created = await this.state.addTask({ title, date: this.state.selectedDate() });
+    if (created) this.dismissHandoff();
   }
 
   async copyDaySummary(): Promise<void> {

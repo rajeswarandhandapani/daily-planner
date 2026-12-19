@@ -1374,7 +1374,9 @@ export function isEmptyDayRecord(day: DayRecord | undefined): boolean {
   const hasHabits = Object.values(day.habits ?? {}).some(Boolean);
   const hasNote = Boolean(day.note?.trim());
   const hasSessions = (day.sessions?.length ?? 0) > 0;
-  return !hasHabits && !hasNote && !hasSessions;
+  const hasFirstThing = Boolean(day.firstThingNext?.trim());
+  const hasShutdown = Boolean(day.shutdownAt);
+  return !hasHabits && !hasNote && !hasSessions && !hasFirstThing && !hasShutdown;
 }
 
 // --- Sanitization & Backup ---
@@ -1556,7 +1558,12 @@ function cleanDayRecord(raw: unknown): DayRecord | null {
     }
   }
 
+  const firstThingNext = trimCap(d['firstThingNext'], MAX_TITLE_LEN);
+  const shutdownAt =
+    typeof d['shutdownAt'] === 'string' && d['shutdownAt'] ? d['shutdownAt'].slice(0, 40) : '';
   const rec: DayRecord = { date: d['date'], habits, note, sessions };
+  if (firstThingNext) rec.firstThingNext = firstThingNext;
+  if (shutdownAt) rec.shutdownAt = shutdownAt;
   return isEmptyDayRecord(rec) ? null : rec;
 }
 
