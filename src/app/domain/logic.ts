@@ -61,7 +61,7 @@ export {
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_KEY_RE = /^\d{4}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const PLAN_ID_RE = /^(?:W:\d{4}-\d{2}-\d{2}|M:\d{4}-\d{2})$/;
+const PLAN_ID_RE = /^(?:W:\d{4}-\d{2}-\d{2}|M:\d{4}-\d{2}|Q:\d{4}-Q[1-4]|Y:\d{4})$/;
 
 export function isIsoDate(value: unknown): value is string {
   if (typeof value !== 'string' || !ISO_DATE_RE.test(value)) return false;
@@ -154,6 +154,7 @@ export function nextMonthlyTask(
   const nextDate = task.date ? nextAnchor : null;
   return {
     id: nextId,
+    ...(task.goalId ? { goalId: task.goalId } : {}),
     title: applyMonthPrefix(task.title, nextAnchor).slice(0, MAX_TITLE_LEN),
     date: nextDate,
     startTime: nextDate ? task.startTime : null,
@@ -192,6 +193,81 @@ export function weekPlanId(mondayIso: string): string {
 
 export function monthPlanId(ym: string): string {
   return `M:${ym}`;
+}
+
+export function yearOf(ymOrIso: string): number {
+  return Number(ymOrIso.slice(0, 4));
+}
+
+export function quarterOfMonth(ymOrIso: string): 1 | 2 | 3 | 4 {
+  const m = Number(ymOrIso.slice(5, 7));
+  return Math.max(1, Math.min(4, Math.floor((m - 1) / 3) + 1)) as 1 | 2 | 3 | 4;
+}
+
+export function quarterPlanId(ymOrIso: string): string {
+  return `Q:${yearOf(ymOrIso)}-Q${quarterOfMonth(ymOrIso)}`;
+}
+
+export function yearPlanId(ymOrIso: string): string {
+  return `Y:${yearOf(ymOrIso)}`;
+}
+
+export interface GoalProgress {
+  totalTasks: number;
+  doneTasks: number;
+  focusSessions: number;
+  focusMinutes: number;
+}
+
+/**
+ * Computes execution proof per goalId across linked tasks and focus sessions.
+ * Avoids double-counting daily slices whose Bucket parent already carries the same goalId.
+ */
+export function goalProgressMap(
+  tasks: readonly TaskItem[],
+  days: Record<string, DayRecord> = {},
+): Record<string, GoalProgress> {
+  const taskById = new Map<string, TaskItem>();
+  for (const t of tasks) taskById.set(t.id, t);
+
+  const map = new Map<string, GoalProgress>();
+  const ensure = (goalId: string): GoalProgress => {
+    let entry = map.get(goalId);
+    if (!entry) {
+      entry = { totalTasks: 0, doneTasks: 0, focusSessions: 0, focusMinutes: 0 };
+      map.set(goalId, entry);
+    }
+    return entry;
+  };
+
+  for (const t of tasks) {
+    if (!t.goalId) continue;
+    if (t.sourceTaskId && taskById.get(t.sourceTaskId)?.goalId === t.goalId) {
+      continue;
+    }
+    const entry = ensure(t.goalId);
+    entry.totalTasks += 1;
+    if (t.done) entry.doneTasks += 1;
+  }
+
+  for (const day of Object.values(days)) {
+    for (const s of day.sessions ?? []) {
+      if (s.kind !== 'focus' || !s.taskId || s.minutes <= 0) continue;
+      const task = taskById.get(s.taskId);
+      const gid =
+        task?.goalId ??
+        (task?.sourceTaskId ? taskById.get(task.sourceTaskId)?.goalId : null) ??
+        null;
+      if (!gid) continue;
+      const entry = ensure(gid);
+      entry.focusMinutes += s.minutes;
+      if (isPomodoroSession(s)) entry.focusSessions += 1;
+    }
+  }
+
+  const out: Record<string, GoalProgress> = {};
+  for (const [k, v] of map.entries()) out[k] = v;
+  return out;
 }
 
 /**
@@ -1185,6 +1261,7 @@ function cleanTask(raw: unknown): TaskItem | null {
   const rolloverCount = clampInt(t['rolloverCount'], 0, 999, 0);
   const order = clampInt(t['order'], 0, 100000, 0);
   const sourceTaskId = trimCap(t['sourceTaskId'], 64) || null;
+  const goalId = trimCap(t['goalId'], 64) || null;
   const createdAt =
     typeof t['createdAt'] === 'string' && t['createdAt']
       ? t['createdAt'].slice(0, 40)
@@ -1208,6 +1285,7 @@ function cleanTask(raw: unknown): TaskItem | null {
     createdAt,
   };
   if (sourceTaskId) cleaned.sourceTaskId = sourceTaskId;
+  if (goalId) cleaned.goalId = goalId;
   if (t['recurrence'] === 'monthly') cleaned.recurrence = 'monthly';
   return cleaned;
 }

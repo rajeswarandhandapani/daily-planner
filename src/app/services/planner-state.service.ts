@@ -10,6 +10,7 @@ import {
   carryForwardPending,
   cleanSettings,
   focusByTask,
+  goalProgressMap,
   isEmptyDayRecord,
   localToday,
   mondayOf,
@@ -57,6 +58,7 @@ export interface NewTaskInput {
   category?: CategoryId;
   notes?: string;
   recurrence?: Recurrence;
+  goalId?: string | null;
 }
 
 function uid(prefix: string): string {
@@ -98,6 +100,14 @@ export class PlannerStateService {
   readonly undatedTasks = computed(() => this.tasks().filter(t => t.date === null));
   readonly bucket = computed(() => bucketTasks(this.tasks()));
   readonly bucketStats = computed(() => bucketProgress(this.tasks(), this.days()));
+  readonly goalStats = computed(() => goalProgressMap(this.tasks(), this.days()));
+  readonly goalTitleById = computed(() => {
+    const map: Record<string, string> = {};
+    for (const p of Object.values(this.plans())) {
+      for (const g of p.goals) map[g.id] = g.title;
+    }
+    return map;
+  });
   readonly overdue = computed(() => overdueTasks(this.tasks(), this.today()));
   readonly focusMinutesByTask = computed(() => focusByTask(this.days()));
   readonly pomodorosByTask = computed(() => pomodorosByTask(this.days()));
@@ -298,6 +308,7 @@ export class PlannerStateService {
       rolloverCount: 0,
       order: maxOrder + 1,
       createdAt: new Date().toISOString(),
+      ...(input.goalId ? { goalId: input.goalId } : {}),
       ...(isMonthly ? { recurrence: 'monthly' as const } : {}),
     };
 
@@ -380,6 +391,11 @@ export class PlannerStateService {
     };
     if (isMonthly) updated.recurrence = 'monthly';
     else delete updated.recurrence;
+    if (patch.goalId === null || patch.goalId === '') {
+      delete updated.goalId;
+    } else if (patch.goalId) {
+      updated.goalId = patch.goalId;
+    }
 
     this.tasks.update(list => list.map(t => (t.id === id ? updated : t)));
     await this.store.putTask(updated);
@@ -629,6 +645,7 @@ export class PlannerStateService {
       created.push({
         id: uid('t'),
         sourceTaskId: src.id,
+        ...(src.goalId ? { goalId: src.goalId } : {}),
         title: src.title,
         date: targetDate,
         startTime: src.startTime,
@@ -971,6 +988,20 @@ export class PlannerStateService {
       nextFocus: reflection.nextFocus.slice(0, 2000),
     };
     await this.savePlan(plan);
+  }
+
+  async createTaskFromGoal(goal: GoalItem, targetDate: string | null): Promise<TaskItem | null> {
+    const created = await this.addTask({
+      title: goal.title,
+      date: targetDate,
+      goalId: goal.id,
+      category: 'work',
+    });
+    if (created && targetDate !== null) {
+      const label = targetDate === this.today() ? 'Today' : shortDate(targetDate);
+      this.toast.show(`Added “${created.title}” to ${label}.`);
+    }
+    return created;
   }
 
   // --- Settings, Backup, Restore & Erase ---

@@ -16,7 +16,14 @@ import {
   type Priority,
   type TaskItem,
 } from '../../domain/models';
-import { applyMonthPrefix } from '../../domain/logic';
+import {
+  applyMonthPrefix,
+  monthKey,
+  monthPlanId,
+  quarterPlanId,
+  weekPlanId,
+  yearPlanId,
+} from '../../domain/logic';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 @Component({
@@ -149,6 +156,23 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 >
                   ↻ Monthly
                 </button>
+              }
+
+              @if (availableGoals().length > 0) {
+                <label class="flex flex-col gap-1 min-w-0">
+                  <span class="opacity-75">Goal</span>
+                  <select
+                    class="select select-bordered select-sm min-h-9 max-w-[200px]"
+                    aria-label="Linked goal"
+                    [value]="goalId()"
+                    (change)="goalId.set(asValue($event))"
+                  >
+                    <option value="">None</option>
+                    @for (g of availableGoals(); track g.id) {
+                      <option [value]="g.id" [selected]="g.id === goalId()">{{ g.label }}</option>
+                    }
+                  </select>
+                </label>
               }
             </div>
 
@@ -296,8 +320,37 @@ export class QuickAddComponent {
   readonly category = signal<CategoryId>('work');
   readonly priority = signal<Priority>('normal');
   readonly monthly = signal(false);
+  readonly goalId = signal('');
   readonly notes = signal('');
   readonly newSubtask = signal('');
+
+  readonly availableGoals = computed(() => {
+    const anchor = this.taskDate() || this.selectedDate();
+    const ym = monthKey(anchor);
+    const scopes: Array<{ id: string; tag: string }> = [
+      { id: weekPlanId(anchor), tag: 'Week' },
+      { id: monthPlanId(ym), tag: 'Month' },
+      { id: quarterPlanId(ym), tag: 'Quarter' },
+      { id: yearPlanId(ym), tag: 'Year' },
+    ];
+    const plans = this.state.plans();
+    const seen = new Set<string>();
+    const out: Array<{ id: string; label: string }> = [];
+    const currentId = this.goalId();
+    for (const scope of scopes) {
+      for (const g of plans[scope.id]?.goals ?? []) {
+        if (seen.has(g.id)) continue;
+        if (g.done && g.id !== currentId) continue;
+        seen.add(g.id);
+        out.push({ id: g.id, label: `${scope.tag}: ${g.title}` });
+      }
+    }
+    if (currentId && !seen.has(currentId)) {
+      const title = this.state.goalTitleById()[currentId];
+      if (title) out.push({ id: currentId, label: title });
+    }
+    return out;
+  });
 
   readonly editingTask = computed(() => {
     const id = this.editingTaskId();
@@ -350,6 +403,7 @@ export class QuickAddComponent {
     this.category.set(task.category);
     this.priority.set(task.priority);
     this.monthly.set(task.recurrence === 'monthly');
+    this.goalId.set(task.goalId ?? '');
     this.notes.set(task.notes);
     this.newSubtask.set('');
     this.open.set(true);
@@ -430,6 +484,7 @@ export class QuickAddComponent {
         priority: this.priority(),
         category: this.category(),
         notes: this.notes(),
+        goalId: this.goalId() || null,
         recurrence: editing.sourceTaskId ? 'none' : this.monthly() ? 'monthly' : 'none',
       });
       if (ok) this.closeModal();
@@ -443,6 +498,7 @@ export class QuickAddComponent {
       priority: this.priority(),
       category: this.category(),
       notes: this.notes(),
+      goalId: this.goalId() || null,
       recurrence: this.monthly() ? 'monthly' : 'none',
     });
     if (!created) return;
@@ -462,6 +518,7 @@ export class QuickAddComponent {
     this.startTime.set('');
     this.priority.set('normal');
     this.monthly.set(false);
+    this.goalId.set('');
     this.notes.set('');
     this.newSubtask.set('');
   }

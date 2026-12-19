@@ -134,6 +134,16 @@ import { PlannerStateService } from '../../services/planner-state.service';
               <span class="badge badge-ghost badge-xs" data-testid="from-bucket-badge">From bucket</span>
             }
 
+            @if (linkedGoalTitle(); as gTitle) {
+              <span
+                class="badge badge-secondary badge-outline badge-xs max-w-[160px] truncate"
+                data-testid="goal-badge"
+                [attr.title]="'Goal: ' + gTitle"
+              >
+                ◎ {{ gTitle }}
+              </span>
+            }
+
             @if (task().recurrence === 'monthly') {
               <span class="badge badge-info badge-outline badge-xs" data-testid="monthly-badge">↻ Monthly</span>
             }
@@ -429,6 +439,10 @@ export class TaskCardComponent {
     () => this.focusTimer.running() && this.focusTimer.activeTaskId() === this.task().id,
   );
   readonly completedDate = computed(() => isoDateOfTimestamp(this.task().completedAt));
+  readonly linkedGoalTitle = computed(() => {
+    const gid = this.task().goalId;
+    return gid ? (this.state.goalTitleById()[gid] ?? null) : null;
+  });
   readonly tomorrowIso = computed(() => addDays(this.state.today(), 1));
   readonly nextMonIso = computed(() => nextMonday(addDays(this.state.today(), 1)));
 

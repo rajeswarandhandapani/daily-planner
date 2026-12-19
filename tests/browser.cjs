@@ -729,13 +729,26 @@ async function noOverflow(page, label) {
   await page.getByRole('textbox', { name: 'New weekly goal' }).fill('Finish Q4 launch');
   await page.locator('[data-testid="week-goals"] button[type="submit"]').click();
   await page.getByText('Finish Q4 launch').waitFor();
+  await page.locator('[data-testid="week-goals"] [data-testid="goal-to-bucket-btn"]').first().click();
+  await page.locator('[data-testid="week-undated"]').getByText('Finish Q4 launch').waitFor();
+  await page.locator('[data-testid="week-goals"] [data-testid="goal-progress-badge"]', { hasText: '0/1 tasks' }).waitFor();
   await page.getByRole('button', { name: 'Move Pay electric bill later' }).click();
   await page.locator('[data-week-day="2026-11-26"]').getByText('Pay electric bill').waitFor();
   await noOverflow(page, 'Week (390px)');
   await page.screenshot({ path: path.join(OUT, 'week.png'), fullPage: true });
 
-  // 9. Month view: add goal, select date, compact Move button + date picker, Open day
+  // 9. Month view: Annual & Quarterly Compass, add goals, Goal->Bucket link, select date, Move, Open day
   await nav(page, 'Month');
+  await page.locator('[data-testid="year-quarter-compass"]').getByText('2026 Annual themes').waitFor();
+  await page.locator('[data-testid="year-quarter-compass"]').getByText('Q4 2026 outcomes').waitFor();
+  await page.getByRole('textbox', { name: 'New annual goal' }).fill('Ship calm tools');
+  await page.locator('[data-testid="year-goals"] button[type="submit"]').click();
+  await page.locator('[data-testid="year-goals"]').getByText('Ship calm tools').waitFor();
+  await page.getByRole('textbox', { name: 'New quarterly goal' }).fill('Reach 100 focus hours');
+  await page.locator('[data-testid="quarter-goals"] button[type="submit"]').click();
+  await page.locator('[data-testid="quarter-goals"]').getByText('Reach 100 focus hours').waitFor();
+  await page.locator('[data-testid="quarter-goals"] [data-testid="goal-to-bucket-btn"]').first().click();
+  await page.locator('[data-testid="quarter-goals"] [data-testid="goal-progress-badge"]', { hasText: '0/1 tasks' }).waitFor();
   await page.locator('[data-testid="month-goals"]').waitFor();
   await page.getByRole('textbox', { name: 'New monthly goal' }).fill('Close November sprint');
   await page.locator('[data-testid="month-goals"] button[type="submit"]').click();
@@ -843,6 +856,8 @@ async function noOverflow(page, label) {
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P2' }).waitFor();
   await page.locator('[data-testid="today-week-goals"]').getByText('Finish Q4 launch').waitFor();
+  await page.locator('[data-testid="today-week-goals"] [data-testid="today-goal-spawn-btn"]').first().click();
+  await page.locator('dp-task-card', { hasText: 'Finish Q4 launch' }).locator('[data-testid="goal-badge"]', { hasText: 'Finish Q4 launch' }).waitFor();
   const habitsBoxDesktop = await page.locator('[data-testid="habits-card"]').boundingBox();
   const noteBoxDesktop = await page.locator('[data-testid="daily-note-card"]').boundingBox();
   const dailyPlanBoxDesktop = await page.locator('[data-testid="daily-plan-panel"]').boundingBox();

@@ -19,6 +19,7 @@ import {
   formatDayFocusMarkdown,
   formatDuration,
   formatWeeklySummaryMarkdown,
+  goalProgressMap,
   groupTasksByCategory,
   habitHasHistory,
   habitStreak,
@@ -36,6 +37,8 @@ import {
   planningStreak,
   pomodoroSessionsByTask,
   pomodorosByTask,
+  quarterOfMonth,
+  quarterPlanId,
   reminderSummary,
   shiftMonth,
   sortTasksByPriority,
@@ -43,6 +46,8 @@ import {
   stripMonthPrefix,
   tasksForDayView,
   weeklyReview,
+  yearOf,
+  yearPlanId,
 } from '../src/app/domain/logic.ts';
 import { escapeIcsText, foldIcsLine, makeReminderIcs, makeScheduleIcs } from '../src/app/domain/calendar-ics.ts';
 import { CATEGORIES, DEFAULT_SETTINGS } from '../src/app/domain/models.ts';
@@ -853,6 +858,48 @@ test('focusLogForDates and Markdown summary formatters output chronological logs
   assert.match(weekMd, /### Reflection/);
   assert.match(weekMd, /\*\*Wins:\*\* Strong deep work/);
   assert.match(weekMd, /\*\*Next week:\*\* Plan 2027/);
+});
+
+test('annual & quarterly plan IDs, goalProgressMap, and backup round-trip work without double counting', () => {
+  assert.equal(yearOf('2027-01'), 2027);
+  assert.equal(yearPlanId('2027-01'), 'Y:2027');
+  assert.equal(quarterOfMonth('2027-01'), 1);
+  assert.equal(quarterPlanId('2027-01'), 'Q:2027-Q1');
+  assert.equal(quarterPlanId('2026-11-25'), 'Q:2026-Q4');
+
+  const tasks = [
+    task({ id: 'b1', title: 'Ship launch', date: null, goalId: 'g-q4', done: false }),
+    task({ id: 's1', sourceTaskId: 'b1', title: 'Ship launch', date: '2026-11-25', goalId: 'g-q4', done: true }),
+    task({ id: 't2', title: 'Write docs', date: '2026-11-25', goalId: 'g-q4', done: true }),
+  ];
+  const days = {
+    '2026-11-25': {
+      date: '2026-11-25',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 'fs1', taskId: 's1', kind: 'focus', minutes: 25, endedAt: '2026-11-25T10:00:00Z', completed: true },
+        { id: 'fs2', taskId: 't2', kind: 'focus', minutes: 10, endedAt: '2026-11-25T11:00:00Z', completed: false },
+      ],
+    },
+  };
+  const stats = goalProgressMap(tasks, days);
+  assert.deepEqual(stats['g-q4'], {
+    totalTasks: 2,
+    doneTasks: 1,
+    focusSessions: 1,
+    focusMinutes: 35,
+  });
+
+  const plans = [
+    { id: 'Y:2026', goals: [{ id: 'g-y', title: 'Build calmly', done: false }] },
+    { id: 'Q:2026-Q4', goals: [{ id: 'g-q4', title: 'Launch planner', done: false }] },
+  ];
+  const parsed = parseBackup(makeBackup(tasks, Object.values(days), plans, DEFAULT_SETTINGS));
+  assert.equal(parsed.plans.length, 2);
+  assert.equal(parsed.plans.find(p => p.id === 'Y:2026')?.goals[0].title, 'Build calmly');
+  assert.equal(parsed.plans.find(p => p.id === 'Q:2026-Q4')?.goals[0].title, 'Launch planner');
+  assert.equal(parsed.tasks.find(t => t.id === 'b1')?.goalId, 'g-q4');
 });
 
 

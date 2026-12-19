@@ -18,7 +18,7 @@ import {
   weekDates,
   weekPlanId,
 } from '../../domain/logic';
-import type { TaskItem } from '../../domain/models';
+import type { GoalItem, TaskItem } from '../../domain/models';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
@@ -66,17 +66,42 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
         </div>
 
         @for (g of goals(); track g.id) {
-          <div class="flex items-center gap-2 text-sm">
+          <div class="flex flex-wrap items-center gap-2 text-sm">
             <input
               type="checkbox"
-              class="checkbox checkbox-sm checkbox-primary"
+              class="checkbox checkbox-sm checkbox-primary flex-none"
               [checked]="g.done"
               [attr.aria-label]="'Toggle weekly goal ' + g.title"
               (change)="state.toggleGoal(planId(), g.id)"
             />
-            <span class="flex-1 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+            <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
               {{ g.title }}
             </span>
+            @if (goalProgressLabel(g.id); as prog) {
+              <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                {{ prog }}
+              </span>
+            }
+            @if (!g.done) {
+              <button
+                type="button"
+                class="btn btn-outline btn-xs"
+                data-testid="goal-to-today-btn"
+                [attr.aria-label]="'Add ' + g.title + ' to Today'"
+                (click)="sendGoalToToday(g)"
+              >
+                → Today
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline btn-xs"
+                data-testid="goal-to-bucket-btn"
+                [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
+                (click)="sendGoalToBucket(g)"
+              >
+                → Bucket
+              </button>
+            }
             <button
               type="button"
               class="btn btn-ghost btn-xs opacity-65"
@@ -329,6 +354,27 @@ export class WeekPageComponent {
     if (!val) return;
     await this.state.addGoal(this.planId(), val);
     this.goalDraft.set('');
+  }
+
+  sendGoalToToday(goal: GoalItem): void {
+    void this.state.createTaskFromGoal(goal, this.state.today());
+  }
+
+  sendGoalToBucket(goal: GoalItem): void {
+    void this.state.createTaskFromGoal(goal, null);
+  }
+
+  goalProgressLabel(goalId: string): string {
+    const p = this.state.goalStats()[goalId];
+    if (!p) return '';
+    const parts: string[] = [];
+    if (p.totalTasks > 0) parts.push(`${p.doneTasks}/${p.totalTasks} tasks`);
+    if (p.focusSessions > 0) {
+      parts.push(`${p.focusSessions} focus · ${formatDuration(p.focusMinutes)}`);
+    } else if (p.focusMinutes > 0) {
+      parts.push(`${formatDuration(p.focusMinutes)} focused`);
+    }
+    return parts.join(' · ');
   }
 
   startAddingDay(iso: string): void {

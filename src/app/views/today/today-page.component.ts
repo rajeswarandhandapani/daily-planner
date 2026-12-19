@@ -29,7 +29,7 @@ import {
   weekDates,
   weekPlanId,
 } from '../../domain/logic';
-import type { TaskItem } from '../../domain/models';
+import type { GoalItem, TaskItem } from '../../domain/models';
 import { copyTextToClipboard } from '../../services/clipboard';
 import { PlannerStateService } from '../../services/planner-state.service';
 import { HabitStripComponent } from './habit-strip.component';
@@ -466,18 +466,36 @@ import { TaskCardComponent } from './task-card.component';
             } @else {
               <div class="flex flex-col gap-1.5">
                 @for (g of weeklyGoals(); track g.id) {
-                  <label class="flex items-center gap-2 text-sm cursor-pointer">
-                    <input
-                      type="checkbox"
-                      class="checkbox checkbox-xs checkbox-primary flex-none"
-                      [checked]="g.done"
-                      [attr.aria-label]="'Toggle weekly goal ' + g.title"
-                      (change)="state.toggleGoal(currentWeekPlanId(), g.id)"
-                    />
-                    <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
-                      {{ g.title }}
-                    </span>
-                  </label>
+                  <div class="flex flex-wrap items-center gap-1.5 text-sm">
+                    <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                      <input
+                        type="checkbox"
+                        class="checkbox checkbox-xs checkbox-primary flex-none"
+                        [checked]="g.done"
+                        [attr.aria-label]="'Toggle weekly goal ' + g.title"
+                        (change)="state.toggleGoal(currentWeekPlanId(), g.id)"
+                      />
+                      <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                        {{ g.title }}
+                      </span>
+                    </label>
+                    @if (goalProgressLabel(g.id); as prog) {
+                      <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                        {{ prog }}
+                      </span>
+                    }
+                    @if (!g.done) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-xs px-1.5 flex-none"
+                        data-testid="today-goal-spawn-btn"
+                        [attr.aria-label]="'Add task for goal ' + g.title"
+                        (click)="spawnGoalTask(g)"
+                      >
+                        + Plan
+                      </button>
+                    }
+                  </div>
                 }
               </div>
             }
@@ -688,6 +706,23 @@ export class TodayPageComponent {
 
   daysWorkedOf(taskId: string): number {
     return this.state.bucketStats()[taskId]?.daysWorked ?? 0;
+  }
+
+  goalProgressLabel(goalId: string): string {
+    const p = this.state.goalStats()[goalId];
+    if (!p) return '';
+    const parts: string[] = [];
+    if (p.totalTasks > 0) parts.push(`${p.doneTasks}/${p.totalTasks} tasks`);
+    if (p.focusSessions > 0) {
+      parts.push(`${p.focusSessions} focus · ${formatDuration(p.focusMinutes)}`);
+    } else if (p.focusMinutes > 0) {
+      parts.push(`${formatDuration(p.focusMinutes)} focused`);
+    }
+    return parts.join(' · ');
+  }
+
+  spawnGoalTask(goal: GoalItem): void {
+    void this.state.createTaskFromGoal(goal, this.state.selectedDate());
   }
 
   toggleBucket(): void {

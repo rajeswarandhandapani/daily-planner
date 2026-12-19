@@ -61,6 +61,8 @@ export interface TaskItem {
   id: string;
   /** Links a pulled daily plan task back to its parent task in the Unfinished Bucket. */
   sourceTaskId?: string | null;
+  /** Optional link to an Annual, Quarterly, Monthly, or Weekly goal. */
+  goalId?: string | null;
   title: string;
   /** ISO date YYYY-MM-DD when scheduled, or null when undated. */
   date: string | null;
@@ -116,7 +118,7 @@ export interface WeeklyReflection {
 }
 
 export interface PeriodPlan {
-  id: string; // 'W:YYYY-MM-DD' | 'M:YYYY-MM'
+  id: string; // 'W:YYYY-MM-DD' | 'M:YYYY-MM' | 'Q:YYYY-Q[1-4]' | 'Y:YYYY'
   goals: GoalItem[];
   reflection?: WeeklyReflection;
 }
