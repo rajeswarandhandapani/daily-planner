@@ -1232,6 +1232,156 @@ export function staleBucketTasks(
   return items.sort((a, b) => b.daysIdle - a.daysIdle || a.task.title.localeCompare(b.task.title));
 }
 
+export type SearchHitKind = 'task' | 'bucket' | 'note' | 'focus' | 'goal';
+
+export interface SearchHit {
+  kind: SearchHitKind;
+  id: string;
+  title: string;
+  subtitle: string;
+  date: string | null;
+  taskId?: string;
+  planId?: string;
+  done?: boolean;
+  category?: CategoryId;
+  colorVar?: string;
+  score: number;
+}
+
+export function searchPlanner(
+  query: string,
+  tasks: readonly TaskItem[],
+  days: Record<string, DayRecord>,
+  plans: Record<string, PeriodPlan> = {},
+  limit = 24,
+): SearchHit[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const tokens = q.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return [];
+
+  const matchesAll = (text: string): boolean => {
+    const lower = text.toLowerCase();
+    return tokens.every(tok => lower.includes(tok));
+  };
+
+  const catById = new Map<CategoryId, CategoryMeta>();
+  for (const c of CATEGORIES) catById.set(c.id, c);
+
+  const taskById = new Map<string, TaskItem>();
+  for (const t of tasks) taskById.set(t.id, t);
+
+  const hits: SearchHit[] = [];
+
+  // 1. Tasks & Bucket items
+  for (const t of tasks) {
+    const haystack = [
+      t.title,
+      t.notes,
+      t.waitingOn ?? '',
+      ...t.subtasks.map(s => s.title),
+    ].join(' ');
+    if (!matchesAll(haystack)) continue;
+
+    const titleLower = t.title.toLowerCase();
+    let score = 20;
+    if (titleLower.startsWith(q)) score = 100;
+    else if (titleLower.includes(q)) score = 60;
+    else if (matchesAll(t.title)) score = 40;
+
+    if (!t.done) score += 15;
+    const isOpenBucket = t.date === null && !t.done;
+    if (isOpenBucket) score += 5;
+
+    const cat = catById.get(t.category);
+    const parts: string[] = [t.date === null ? 'Bucket' : t.date];
+    if (cat) parts.push(cat.label);
+    if (t.done) parts.push('Done');
+    if (t.waitingOn && matchesAll(t.waitingOn)) {
+      parts.push(`Waiting: ${t.waitingOn}`);
+    }
+
+    hits.push({
+      kind: isOpenBucket ? 'bucket' : 'task',
+      id: `${isOpenBucket ? 'bucket' : 'task'}:${t.id}`,
+      title: t.title,
+      subtitle: parts.join(' · '),
+      date: t.date,
+      taskId: t.id,
+      done: t.done,
+      category: t.category,
+      colorVar: cat?.colorVar,
+      score,
+    });
+  }
+
+  // 2. Daily notes & 3. Focus log entries
+  for (const day of Object.values(days)) {
+    const note = day.note?.trim();
+    if (note && matchesAll(note)) {
+      const flat = note.replace(/\s+/g, ' ');
+      const snippet = flat.length > 80 ? `${flat.slice(0, 77)}…` : flat;
+      hits.push({
+        kind: 'note',
+        id: `note:${day.date}`,
+        title: snippet,
+        subtitle: `Daily note · ${day.date}`,
+        date: day.date,
+        score: 35,
+      });
+    }
+
+    for (const s of day.sessions ?? []) {
+      if (s.kind !== 'focus' || s.minutes <= 0) continue;
+      const focusGoal = s.focusGoal?.trim() ?? '';
+      if (!focusGoal) continue;
+      const linkedTitle = s.taskId ? taskById.get(s.taskId)?.title : undefined;
+      const combined = linkedTitle ? `${focusGoal} ${linkedTitle}` : focusGoal;
+      if (!matchesAll(combined)) continue;
+
+      const subParts = [`Focus`, day.date, formatDuration(s.minutes)];
+      if (linkedTitle && linkedTitle !== focusGoal) subParts.push(linkedTitle);
+
+      hits.push({
+        kind: 'focus',
+        id: `focus:${s.id}`,
+        title: focusGoal || linkedTitle || 'Focus session',
+        subtitle: subParts.join(' · '),
+        date: day.date,
+        taskId: s.taskId ?? undefined,
+        score: focusGoal.toLowerCase().includes(q) ? 55 : 25,
+      });
+    }
+  }
+
+  // 4. Goals
+  for (const p of Object.values(plans)) {
+    for (const g of p.goals ?? []) {
+      if (!matchesAll(g.title)) continue;
+      const score = (g.title.toLowerCase().startsWith(q) ? 80 : 45) + (g.done ? 0 : 10);
+      hits.push({
+        kind: 'goal',
+        id: `goal:${p.id}:${g.id}`,
+        title: g.title,
+        subtitle: `Goal · ${p.id}${g.done ? ' · Done' : ''}`,
+        date: null,
+        planId: p.id,
+        done: g.done,
+        score,
+      });
+    }
+  }
+
+  return hits
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        (b.date ?? '').localeCompare(a.date ?? '') ||
+        a.title.localeCompare(b.title),
+    )
+    .slice(0, Math.max(1, limit));
+}
+
 export interface FocusLogEntry {
   id: string;
   date: string;

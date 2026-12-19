@@ -888,6 +888,30 @@ async function noOverflow(page, label) {
   await page.getByRole('heading', { name: 'Weekly Review' }).waitFor();
   assert.equal(await page.getByRole('textbox', { name: 'What went well' }).inputValue(), 'Shipped daily planner MVP');
 
+  // 10b. Global Search & Command Palette (Cmd/Ctrl+K)
+  await page.keyboard.press('Control+k');
+  const palette = page.locator('[data-testid="command-palette"]');
+  await palette.waitFor({ state: 'visible' });
+  await noOverflow(page, 'Command palette (390px)');
+  const paletteInput = page.locator('[data-testid="command-palette-input"]');
+  await paletteInput.fill('mockups');
+  await palette.locator('[data-testid="palette-hit-focus"]', { hasText: 'Review Q4 mockups' }).waitFor();
+  await paletteInput.fill('calm tools');
+  await palette.locator('[data-testid="palette-hit-goal"]', { hasText: 'Ship calm tools' }).waitFor();
+  await paletteInput.fill('Call dentist');
+  await palette.locator('[data-testid="palette-add-bucket"]').click();
+  await palette.waitFor({ state: 'hidden' });
+  await page.locator('#toast', { hasText: 'Added to Bucket.' }).waitFor();
+  await page.keyboard.press('Control+k');
+  await palette.waitFor({ state: 'visible' });
+  await palette.getByRole('option', { name: /Go to Today/ }).click();
+  await palette.waitFor({ state: 'hidden' });
+  await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+  await page.locator('[data-testid="open-command-palette-btn"]').click();
+  await palette.waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  await palette.waitFor({ state: 'hidden' });
+
   // 11. Data view: theme switch, both .ics downloads, backup, erase, bad backup refusal, restore
   await nav(page, 'Data');
   await noOverflow(page, 'Data (390px)');

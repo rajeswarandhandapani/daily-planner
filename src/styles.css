@@ -646,6 +646,11 @@ dp-habit-strip {
   z-index: 38;
 }
 
+/* Global command palette modal layer (above pomodoro modal, below #toast z-40) */
+.command-palette-modal {
+  z-index: 39;
+}
+
 /* Floating focus timer bar (#focus) */
 .focus-bar {
   position: fixed;

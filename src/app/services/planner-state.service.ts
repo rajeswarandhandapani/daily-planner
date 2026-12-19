@@ -95,6 +95,7 @@ export class PlannerStateService {
   readonly weekMonday = signal(mondayOf(localToday()));
   readonly month = signal(monthKey(localToday()));
   readonly contextLens = signal<ContextLens>(readStoredLens());
+  readonly commandPaletteOpen = signal(false);
 
   readonly tasks = signal<TaskItem[]>([]);
   readonly days = signal<Record<string, DayRecord>>({});
@@ -293,6 +294,18 @@ export class PlannerStateService {
     try {
       localStorage.setItem(CONTEXT_LENS_KEY, lens);
     } catch {}
+  }
+
+  openCommandPalette(): void {
+    this.commandPaletteOpen.set(true);
+  }
+
+  closeCommandPalette(): void {
+    this.commandPaletteOpen.set(false);
+  }
+
+  toggleCommandPalette(): void {
+    this.commandPaletteOpen.update(v => !v);
   }
 
   // --- Tasks ---

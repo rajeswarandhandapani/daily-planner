@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { CommandPaletteComponent } from './components/command-palette.component';
 import { FocusBarComponent } from './components/focus-bar.component';
 import { FocusCompleteModalComponent } from './components/focus-complete-modal.component';
 import { FocusStartModalComponent } from './components/focus-start-modal.component';
@@ -17,6 +18,7 @@ import { PlannerStateService } from './services/planner-state.service';
     FocusBarComponent,
     FocusStartModalComponent,
     FocusCompleteModalComponent,
+    CommandPaletteComponent,
   ],
   template: `
     <kit-app-shell
@@ -31,6 +33,7 @@ import { PlannerStateService } from './services/planner-state.service';
       <dp-focus-bar />
       <dp-focus-start-modal />
       <dp-focus-complete-modal />
+      <dp-command-palette />
     }
   `,
 })

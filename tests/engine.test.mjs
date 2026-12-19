@@ -54,6 +54,7 @@ import {
   quarterPlanId,
   recurrenceShortLabel,
   reminderSummary,
+  searchPlanner,
   shiftMonth,
   sortTasksByPriority,
   sortTimedTasks,
@@ -1216,6 +1217,74 @@ test('focusTimeOfDay, weeklyFocusTrend, and staleBucketTasks summarize peak hour
     ['b-oldest', 36],
     ['b-stale', 15],
   ]);
+});
+
+test('searchPlanner matches tasks, bucket items, subtasks, notes, focus goals, and period goals with ranking', () => {
+  const tasks = [
+    task({ id: 't1', title: 'Ship launch blog post', category: 'work', date: '2026-11-25', done: false }),
+    task({ id: 't2', title: 'Prepare deck', notes: 'Include launch metrics', category: 'career', date: '2026-11-24', done: true }),
+    task({
+      id: 'b1',
+      title: 'Garage cleanup',
+      category: 'household',
+      date: null,
+      done: false,
+      subtasks: [{ id: 'st1', title: 'Sort paint cans', done: false }],
+    }),
+  ];
+  const days = {
+    '2026-11-25': {
+      date: '2026-11-25',
+      habits: {},
+      note: 'Great momentum on launch day checklist and retro.',
+      sessions: [
+        {
+          id: 's1',
+          taskId: 't1',
+          kind: 'focus',
+          minutes: 25,
+          endedAt: new Date(2026, 10, 25, 10, 0, 0).toISOString(),
+          completed: true,
+          focusGoal: 'Draft launch headline',
+        },
+        {
+          id: 's2',
+          taskId: 't1',
+          kind: 'focus',
+          minutes: 20,
+          endedAt: new Date(2026, 10, 25, 11, 0, 0).toISOString(),
+          completed: true,
+        },
+      ],
+    },
+  };
+  const plans = {
+    'Q:2026-Q4': {
+      id: 'Q:2026-Q4',
+      goals: [{ id: 'g1', title: 'Launch v2 cleanly', done: false }],
+    },
+  };
+
+  assert.deepEqual(searchPlanner('   ', tasks, days, plans), []);
+
+  const launchHits = searchPlanner('launch', tasks, days, plans);
+  assert.deepEqual(
+    launchHits.map(h => h.kind),
+    ['goal', 'task', 'focus', 'note', 'task'],
+  );
+  assert.equal(launchHits[0].title, 'Launch v2 cleanly');
+  assert.equal(launchHits[1].title, 'Ship launch blog post');
+  assert.equal(launchHits[2].title, 'Draft launch headline');
+  assert.equal(launchHits[4].done, true);
+
+  const subHits = searchPlanner('paint cans', tasks, days, plans);
+  assert.equal(subHits.length, 1);
+  assert.equal(subHits[0].kind, 'bucket');
+  assert.equal(subHits[0].title, 'Garage cleanup');
+
+  const multiHits = searchPlanner('momentum retro', tasks, days, plans);
+  assert.equal(multiHits.length, 1);
+  assert.equal(multiHits[0].kind, 'note');
 });
 
 

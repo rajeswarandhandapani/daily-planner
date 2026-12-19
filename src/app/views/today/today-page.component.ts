@@ -201,6 +201,17 @@ import { TaskCardComponent } from './task-card.component';
         <button
           type="button"
           class="btn btn-outline btn-xs"
+          data-testid="open-command-palette-btn"
+          aria-label="Search and commands"
+          title="Search & commands (Cmd/Ctrl+K)"
+          (click)="state.openCommandPalette()"
+        >
+          ⌕ Search
+          <kbd class="hidden sm:inline kbd kbd-xs ml-0.5">⌘K</kbd>
+        </button>
+        <button
+          type="button"
+          class="btn btn-outline btn-xs"
           data-testid="open-kickoff-btn"
           (click)="ritualModal.openMorning()"
         >
