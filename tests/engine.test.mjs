@@ -40,6 +40,9 @@ import {
   monthGridDates,
   monthKey,
   nextMonthlyTask,
+  nextRecurringDate,
+  nextRecurringTask,
+  nextWeekdayIso,
   niceHourScale,
   overdueTasks,
   parseBackup,
@@ -48,6 +51,7 @@ import {
   pomodorosByTask,
   quarterOfMonth,
   quarterPlanId,
+  recurrenceShortLabel,
   reminderSummary,
   shiftMonth,
   sortTasksByPriority,
@@ -1077,6 +1081,59 @@ test('flexible weekly habit targets compute week progress, weekly streaks, weigh
 
   const roundTrip = parseBackup(makeBackup([], [], [], cleaned));
   assert.equal(roundTrip.settings.habits[0].targetPerWeek, 3);
+});
+
+test('expanded recurrences (weekdays/weekly/biweekly/quarterly) and checklist templates round-trip cleanly', () => {
+  assert.equal(nextWeekdayIso('2026-11-27'), '2026-11-30'); // Fri -> Mon
+  assert.equal(nextWeekdayIso('2026-11-28'), '2026-11-30'); // Sat -> Mon
+  assert.equal(nextWeekdayIso('2026-11-25'), '2026-11-26'); // Wed -> Thu
+
+  assert.equal(nextRecurringDate('2026-11-25', 'weekly'), '2026-12-02');
+  assert.equal(nextRecurringDate('2026-11-25', 'biweekly'), '2026-12-09');
+  assert.equal(nextRecurringDate('2026-11-30', 'quarterly'), '2027-02-28');
+  assert.equal(recurrenceShortLabel('biweekly'), 'Biweekly');
+  assert.equal(recurrenceShortLabel('none'), '');
+
+  const weekly = task({
+    id: 'w1',
+    title: 'Weekly sync prep',
+    date: '2026-11-25',
+    recurrence: 'weekly',
+    goalId: 'g-q4',
+    spotlight: true,
+    waitingOn: 'Slides',
+    done: true,
+    subtasks: [{ id: 's1', title: 'Gather metrics', done: true }],
+  });
+  const next = nextRecurringTask(weekly, '2026-11-25', 'w2', 1);
+  assert.ok(next);
+  assert.equal(next.date, '2026-12-02');
+  assert.equal(next.title, 'Weekly sync prep');
+  assert.equal(next.recurrence, 'weekly');
+  assert.equal(next.goalId, 'g-q4');
+  assert.equal(next.done, false);
+  assert.equal(next.subtasks[0].done, false);
+  assert.equal(next.spotlight, undefined);
+  assert.equal(next.waitingOn, undefined);
+
+  const settings = cleanSettings({
+    templates: [
+      {
+        id: 'tpl-1',
+        title: 'Release checklist',
+        category: 'work',
+        priority: 'high',
+        subtasks: ['Run tests', 'Deploy'],
+        notes: 'Check canary',
+        recurrence: 'weekly',
+      },
+    ],
+  });
+  const roundTrip = parseBackup(makeBackup([weekly], [], [], settings));
+  assert.equal(roundTrip.tasks[0].recurrence, 'weekly');
+  assert.equal(roundTrip.settings.templates?.length, 1);
+  assert.deepEqual(roundTrip.settings.templates[0].subtasks, ['Run tests', 'Deploy']);
+  assert.equal(roundTrip.settings.templates[0].recurrence, 'weekly');
 });
 
 

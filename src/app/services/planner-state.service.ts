@@ -15,11 +15,12 @@ import {
   localToday,
   mondayOf,
   monthKey,
-  nextMonthlyTask,
+  nextRecurringTask,
   overdueTasks,
   parseBackup,
   pomodoroSessionsByTask,
   pomodorosByTask,
+  recurrenceShortLabel,
   rolloverTo,
   stripMonthPrefix,
   tasksForDayView,
@@ -37,14 +38,17 @@ import {
   MAX_GOALS,
   MAX_HABITS,
   MAX_SUBTASKS,
+  MAX_TEMPLATES,
   MAX_TITLE_LEN,
   MAX_TOP3,
   type PeriodPlan,
   type PlannerSettings,
   type Priority,
+  RECURRENCE_IDS,
   type Recurrence,
   type Subtask,
   type TaskItem,
+  type TaskTemplate,
   type WeeklyReflection,
 } from '../domain/models';
 import { PlannerStoreService } from './planner-store.service';
@@ -126,6 +130,7 @@ export class PlannerStateService {
   readonly pomodorosByTask = computed(() => pomodorosByTask(this.days()));
   readonly pomodoroSessionsByTask = computed(() => pomodoroSessionsByTask(this.days()));
   readonly activeHabits = computed(() => this.settings().habits.filter(h => !h.archived));
+  readonly templates = computed(() => this.settings().templates ?? []);
   readonly pendingTodayCount = computed(
     () => tasksForDayView(this.tasks(), this.today()).filter(t => !t.done).length,
   );
@@ -306,7 +311,9 @@ export class PlannerStateService {
       return null;
     }
 
-    const isMonthly = input.recurrence === 'monthly';
+    const rec: Recurrence =
+      input.recurrence && RECURRENCE_IDS.has(input.recurrence) ? input.recurrence : 'none';
+    const isMonthly = rec === 'monthly';
     const finalTitle = isMonthly
       ? applyMonthPrefix(rawTitle, targetDate ?? this.today())
       : rawTitle;
@@ -330,7 +337,7 @@ export class PlannerStateService {
       order: maxOrder + 1,
       createdAt: new Date().toISOString(),
       ...(input.goalId ? { goalId: input.goalId } : {}),
-      ...(isMonthly ? { recurrence: 'monthly' as const } : {}),
+      ...(rec !== 'none' ? { recurrence: rec } : {}),
     };
 
     this.tasks.update(list => [...list, created]);
@@ -392,12 +399,13 @@ export class PlannerStateService {
       return false;
     }
 
-    const nextRecurrence = patch.recurrence !== undefined ? patch.recurrence : current.recurrence;
+    const rawRec = patch.recurrence !== undefined ? patch.recurrence : current.recurrence;
+    const nextRecurrence: Recurrence = rawRec && RECURRENCE_IDS.has(rawRec) ? rawRec : 'none';
     const isMonthly = nextRecurrence === 'monthly';
     let nextTitle = (patch.title ?? current.title).trim() || current.title;
     if (isMonthly) {
       nextTitle = applyMonthPrefix(nextTitle, targetDate ?? this.today());
-    } else if (current.recurrence === 'monthly' && patch.recurrence === 'none') {
+    } else if (current.recurrence === 'monthly') {
       nextTitle = stripMonthPrefix(nextTitle) || nextTitle;
     }
 
@@ -410,7 +418,7 @@ export class PlannerStateService {
       notes: (patch.notes ?? current.notes).slice(0, 2000),
       subtasks: (patch.subtasks ?? current.subtasks).slice(0, MAX_SUBTASKS),
     };
-    if (isMonthly) updated.recurrence = 'monthly';
+    if (nextRecurrence !== 'none') updated.recurrence = nextRecurrence;
     else delete updated.recurrence;
     if (patch.goalId === null || patch.goalId === '') {
       delete updated.goalId;
@@ -437,12 +445,17 @@ export class PlannerStateService {
     return true;
   }
 
-  private async spawnNextMonthlyOccurrence(source: TaskItem): Promise<TaskItem | null> {
-    if (source.recurrence !== 'monthly') return null;
+  private async spawnNextRecurringOccurrence(source: TaskItem): Promise<TaskItem | null> {
+    if (!source.recurrence || source.recurrence === 'none') return null;
     const nextScope = source.date ? null : this.undatedTasks();
-    const probe = nextMonthlyTask(source, this.today(), uid('t'), 0);
+    const probe = nextRecurringTask(source, this.today(), uid('t'), 0);
+    if (!probe) return null;
     const exists = this.tasks().some(
-      t => !t.done && t.recurrence === 'monthly' && t.date === probe.date && t.title === probe.title,
+      t =>
+        !t.done &&
+        t.recurrence === probe.recurrence &&
+        t.date === probe.date &&
+        t.title === probe.title,
     );
     if (exists) return null;
 
@@ -521,10 +534,11 @@ export class PlannerStateService {
       for (const dupId of dupIds) await this.store.deleteTask(dupId);
       for (const day of changedDays) await this.store.putDay(day);
 
-      const spawned = await this.spawnNextMonthlyOccurrence(current);
+      const spawned = await this.spawnNextRecurringOccurrence(current);
 
+      const recLabel = spawned ? recurrenceShortLabel(spawned.recurrence).toLowerCase() : '';
       const msg = spawned
-        ? `Completed “${current.title}” — next month “${spawned.title}” added to Bucket.`
+        ? `Completed “${current.title}” — next ${recLabel} “${spawned.title}” added to Bucket.`
         : `Completed “${current.title}” — saved on ${shortDate(completedDate)}.`;
       this.toast.show(msg, {
         label: 'Undo',
@@ -574,12 +588,13 @@ export class PlannerStateService {
       }
     }
 
-    // When completing a monthly recurring dated task, schedule next month's occurrence automatically.
-    if (done && current.recurrence === 'monthly') {
-      const spawned = await this.spawnNextMonthlyOccurrence(current);
+    // When completing a recurring dated task, schedule the next occurrence automatically.
+    if (done && current.recurrence && current.recurrence !== 'none') {
+      const spawned = await this.spawnNextRecurringOccurrence(current);
       if (spawned) {
         const dest = spawned.date ? shortDate(spawned.date) : 'Bucket';
-        this.toast.show(`Next monthly task created: “${spawned.title}” (${dest}).`, {
+        const recLabel = recurrenceShortLabel(spawned.recurrence).toLowerCase();
+        this.toast.show(`Next ${recLabel} task created: “${spawned.title}” (${dest}).`, {
           label: 'Undo',
           run: () => {
             this.tasks.update(list => list.filter(t => t.id !== spawned.id));
@@ -1031,6 +1046,90 @@ export class PlannerStateService {
       ...prev,
       habits: prev.habits.filter(h => h.id !== habitId),
     }));
+  }
+
+  // --- Checklist Templates ---
+
+  async addTemplate(input: Omit<TaskTemplate, 'id'>): Promise<boolean> {
+    const cleanTitle = input.title.trim().slice(0, MAX_TITLE_LEN);
+    if (!cleanTitle) {
+      this.toast.show('Enter a template title.');
+      return false;
+    }
+    const cur = this.settings().templates ?? [];
+    if (cur.length >= MAX_TEMPLATES) {
+      this.toast.show(`You can save up to ${MAX_TEMPLATES} templates.`);
+      return false;
+    }
+    const rec = input.recurrence && RECURRENCE_IDS.has(input.recurrence) ? input.recurrence : 'none';
+    const tpl: TaskTemplate = {
+      id: uid('tpl'),
+      title: cleanTitle,
+      category: input.category,
+      priority: input.priority === 'high' ? 'high' : 'normal',
+      subtasks: input.subtasks
+        .map(s => s.trim().slice(0, MAX_TITLE_LEN))
+        .filter(Boolean)
+        .slice(0, MAX_SUBTASKS),
+      notes: input.notes.slice(0, 2000),
+      ...(rec !== 'none' ? { recurrence: rec } : {}),
+    };
+    await this.updateSettings(prev => ({
+      ...prev,
+      templates: [...(prev.templates ?? []), tpl],
+    }));
+    this.toast.show(`Template “${tpl.title}” saved.`);
+    return true;
+  }
+
+  async saveTaskAsTemplate(taskId: string): Promise<boolean> {
+    const t = this.tasks().find(x => x.id === taskId);
+    if (!t) return false;
+    return this.addTemplate({
+      title: t.title,
+      category: t.category,
+      priority: t.priority,
+      subtasks: t.subtasks.map(s => s.title),
+      notes: t.notes,
+      recurrence: t.recurrence,
+    });
+  }
+
+  async deleteTemplate(templateId: string): Promise<void> {
+    await this.updateSettings(prev => {
+      const next = (prev.templates ?? []).filter(t => t.id !== templateId);
+      const updated = { ...prev };
+      if (next.length > 0) updated.templates = next;
+      else delete updated.templates;
+      return updated;
+    });
+  }
+
+  async createTaskFromTemplate(
+    templateId: string,
+    targetDate: string | null,
+  ): Promise<TaskItem | null> {
+    const tpl = this.templates().find(t => t.id === templateId);
+    if (!tpl) return null;
+    const created = await this.addTask({
+      title: tpl.title,
+      date: targetDate,
+      category: tpl.category,
+      priority: tpl.priority,
+      notes: tpl.notes,
+      recurrence: tpl.recurrence,
+    });
+    if (!created) return null;
+    if (tpl.subtasks.length > 0) {
+      const subtasks: Subtask[] = tpl.subtasks.map(s => ({
+        id: uid('sub'),
+        title: s,
+        done: false,
+      }));
+      await this.updateTask(created.id, { subtasks });
+    }
+    this.toast.show(`Created “${created.title}” from template.`);
+    return created;
   }
 
   // --- Period Plans (Weekly / Monthly Goals & Reflection) ---

@@ -15,12 +15,15 @@ import {
   isWaitingTask,
   isoDateOfTimestamp,
   nextMonday,
+  recurrenceShortLabel,
   type TaskPomodoro,
 } from '../../domain/logic';
 import {
   CATEGORIES,
   type CategoryId,
   type Priority,
+  RECURRENCE_OPTIONS,
+  type Recurrence,
   type TaskItem,
 } from '../../domain/models';
 import { FocusTimerService } from '../../services/focus-timer.service';
@@ -55,10 +58,10 @@ import { PlannerStateService } from '../../services/planner-state.service';
         </button>
 
         <div class="task-card-content flex-1 min-w-0">
-          <div class="task-card-head flex items-start justify-between gap-2">
+          <div class="task-card-head flex flex-wrap items-start justify-between gap-2">
             <button
               type="button"
-              class="task-title text-left font-semibold text-sm leading-snug bg-transparent border-0 p-0 cursor-pointer break-words"
+              class="task-title text-left font-semibold text-sm leading-snug bg-transparent border-0 p-0 cursor-pointer break-words min-w-0"
               [class.hover:underline]="!task().done"
               [class.line-through]="task().done"
               [attr.aria-expanded]="'' + editing()"
@@ -68,7 +71,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
               {{ task().title }}
             </button>
 
-            <div class="task-card-actions flex items-center gap-1 flex-none">
+            <div class="task-card-actions flex flex-wrap items-center gap-1 flex-none max-w-full">
               @if (!task().done) {
                 @if (isWaiting()) {
                   <button
@@ -187,8 +190,8 @@ import { PlannerStateService } from '../../services/planner-state.service';
               </span>
             }
 
-            @if (task().recurrence === 'monthly') {
-              <span class="badge badge-info badge-outline badge-xs" data-testid="monthly-badge">↻ Monthly</span>
+            @if (recurrenceLabel(); as recLabel) {
+              <span class="badge badge-info badge-outline badge-xs" data-testid="recurrence-badge">↻ {{ recLabel }}</span>
             }
 
             @if (task().date === null) {
@@ -405,15 +408,19 @@ import { PlannerStateService } from '../../services/planner-state.service';
               </label>
 
               @if (!task().sourceTaskId) {
-                <label class="flex items-center gap-1.5 self-end min-h-8 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    class="checkbox checkbox-xs checkbox-primary"
-                    aria-label="Repeat monthly"
-                    [checked]="editMonthly()"
-                    (change)="editMonthly.set(asChecked($event))"
-                  />
-                  <span class="text-xs">↻ Monthly</span>
+                <label class="flex flex-col gap-1">
+                  <span class="text-xs opacity-70">Repeat</span>
+                  <select
+                    class="select select-bordered select-sm w-auto"
+                    aria-label="Edit recurrence"
+                    data-testid="edit-recurrence-select"
+                    [value]="editRecurrence()"
+                    (change)="editRecurrence.set(asRecurrence($event))"
+                  >
+                    @for (opt of recurrenceOptions; track opt.id) {
+                      <option [value]="opt.id" [selected]="opt.id === editRecurrence()">{{ opt.label }}</option>
+                    }
+                  </select>
                 </label>
               }
             </div>
@@ -514,6 +521,15 @@ import { PlannerStateService } from '../../services/planner-state.service';
 
             <button
               type="button"
+              class="btn btn-outline btn-xs"
+              data-testid="save-template-btn"
+              (click)="saveAsTemplate()"
+            >
+              Save template
+            </button>
+
+            <button
+              type="button"
               class="btn btn-ghost btn-xs text-error"
               [attr.aria-label]="'Delete ' + task().title"
               (click)="state.deleteTask(task().id)"
@@ -540,7 +556,9 @@ export class TaskCardComponent {
   readonly focusTimer = inject(FocusTimerService);
 
   readonly categories = CATEGORIES;
+  readonly recurrenceOptions = RECURRENCE_OPTIONS;
   readonly categoryMeta = computed(() => CATEGORIES.find(c => c.id === this.task().category));
+  readonly recurrenceLabel = computed(() => recurrenceShortLabel(this.task().recurrence));
 
   readonly editing = signal(false);
   readonly unstickOpen = signal(false);
@@ -552,7 +570,7 @@ export class TaskCardComponent {
   readonly editTime = signal('');
   readonly editCategory = signal<CategoryId>('work');
   readonly editPriority = signal<Priority>('normal');
-  readonly editMonthly = signal(false);
+  readonly editRecurrence = signal<Recurrence>('none');
   readonly editWaitingOn = signal('');
   readonly editNotes = signal('');
   readonly newSubtask = signal('');
@@ -594,7 +612,7 @@ export class TaskCardComponent {
       this.editTime.set(t.startTime ?? '');
       this.editCategory.set(t.category);
       this.editPriority.set(t.priority);
-      this.editMonthly.set(t.recurrence === 'monthly');
+      this.editRecurrence.set(t.recurrence ?? 'none');
       this.editWaitingOn.set(t.waitingOn ?? '');
       this.editNotes.set(t.notes);
     }
@@ -622,6 +640,14 @@ export class TaskCardComponent {
     return (event.target as HTMLSelectElement).value as Priority;
   }
 
+  asRecurrence(event: Event): Recurrence {
+    return (event.target as HTMLSelectElement).value as Recurrence;
+  }
+
+  async saveAsTemplate(): Promise<void> {
+    await this.state.saveTaskAsTemplate(this.task().id);
+  }
+
   async saveEdits(): Promise<void> {
     const rawDate = this.editDate() || null;
     const rawTime = this.editTime() || null;
@@ -634,7 +660,7 @@ export class TaskCardComponent {
       priority: this.editPriority(),
       waitingOn: this.editWaitingOn().trim() || null,
       notes: this.editNotes(),
-      recurrence: this.task().sourceTaskId ? 'none' : this.editMonthly() ? 'monthly' : 'none',
+      recurrence: this.task().sourceTaskId ? 'none' : this.editRecurrence(),
     });
     if (ok) this.editing.set(false);
   }

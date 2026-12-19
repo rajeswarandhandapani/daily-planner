@@ -721,6 +721,18 @@ async function noOverflow(page, label) {
   await page.getByRole('button', { name: 'Back to today →' }).click();
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
 
+  // Expanded recurrence: create Weekly task and verify next occurrence spawns on complete
+  await openAddPopup();
+  await titleInput.fill('Weekly sync prep');
+  await addDialog.getByRole('button', { name: 'Set date to selected day' }).click();
+  await addDialog.locator('[data-testid="recurrence-select"]').selectOption('weekly');
+  await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
+  const weeklyCard = page.locator('dp-task-card', { hasText: 'Weekly sync prep' });
+  await weeklyCard.locator('[data-testid="recurrence-badge"]', { hasText: '↻ Weekly' }).waitFor();
+  await weeklyCard.getByRole('button', { name: 'Complete Weekly sync prep' }).click();
+  await page.locator('#toast', { hasText: 'Next weekly task created' }).waitFor();
+
   // 6. Automatic daily carry-forward: create pending task on Yesterday, reload, assert auto-carried to Today with ↻ 1
   await page.getByRole('button', { name: 'Previous day' }).click();
   await page.getByRole('heading', { name: 'Tuesday, November 24' }).waitFor();
@@ -897,6 +909,16 @@ async function noOverflow(page, label) {
   assert.equal(await page.getByLabel('Weekly target for Gym').inputValue(), '4');
   await page.getByLabel('Weekly target for Gym').selectOption('3');
   assert.equal(await page.getByLabel('Weekly target for Gym').inputValue(), '3');
+
+  // Checklist Templates: create template in Data, use on Today, verify steps
+  const tplCard = page.locator('[data-testid="templates-card"]');
+  await tplCard.getByLabel('New template title').fill('Release checklist');
+  await tplCard.getByLabel('Template steps').fill('Run tests\nTag release');
+  await tplCard.getByRole('button', { name: 'Save template' }).click();
+  await tplCard.getByText('Release checklist').waitFor();
+  await tplCard.getByText('2 steps').waitFor();
+  await tplCard.getByRole('button', { name: 'Use today' }).click();
+  await page.locator('#toast', { hasText: 'Created “Release checklist” from template.' }).waitFor();
 
   const [remDl] = await Promise.all([
     page.waitForEvent('download'),

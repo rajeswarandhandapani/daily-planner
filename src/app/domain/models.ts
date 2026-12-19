@@ -1,8 +1,18 @@
 import type { ReminderConfig } from '../kit/ics';
 
 export type Priority = 'normal' | 'high';
-export type Recurrence = 'none' | 'monthly';
+export type Recurrence = 'none' | 'weekdays' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly';
 export type ContextLens = 'all' | 'work' | 'personal';
+
+export const RECURRENCE_OPTIONS: readonly { id: Recurrence; label: string; shortLabel: string }[] = [
+  { id: 'none', label: 'No repeat', shortLabel: '' },
+  { id: 'weekdays', label: 'Weekdays (Mon–Fri)', shortLabel: 'Weekdays' },
+  { id: 'weekly', label: 'Weekly', shortLabel: 'Weekly' },
+  { id: 'biweekly', label: 'Every 2 weeks', shortLabel: 'Biweekly' },
+  { id: 'monthly', label: 'Monthly', shortLabel: 'Monthly' },
+  { id: 'quarterly', label: 'Quarterly', shortLabel: 'Quarterly' },
+] as const;
+export const RECURRENCE_IDS = new Set<Recurrence>(RECURRENCE_OPTIONS.map(r => r.id));
 export type CategoryId =
   | 'parked'
   | 'work'
@@ -41,6 +51,7 @@ export const MAX_TOP3 = 3;
 export const MAX_SUBTASKS = 20;
 export const MAX_GOALS = 10;
 export const MAX_HABITS = 20;
+export const MAX_TEMPLATES = 20;
 export const MAX_TITLE_LEN = 180;
 export const MAX_NOTES_LEN = 2000;
 export const MIN_DURATION_MIN = 5;
@@ -115,6 +126,16 @@ export interface HabitDef {
   targetPerWeek?: number;
 }
 
+export interface TaskTemplate {
+  id: string;
+  title: string;
+  category: CategoryId;
+  priority: Priority;
+  subtasks: string[];
+  notes: string;
+  recurrence?: Recurrence;
+}
+
 export interface GoalItem {
   id: string;
   title: string;
@@ -140,6 +161,7 @@ export interface PlannerSettings {
   dailyFocusTarget: number;
   beep: boolean;
   habits: HabitDef[];
+  templates?: TaskTemplate[];
   reminder: ReminderConfig;
 }
 

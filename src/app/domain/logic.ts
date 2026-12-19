@@ -34,6 +34,7 @@ import {
   MAX_HABITS,
   MAX_NOTES_LEN,
   MAX_SUBTASKS,
+  MAX_TEMPLATES,
   MAX_TITLE_LEN,
   MAX_TOP3,
   MIN_DURATION_MIN,
@@ -41,9 +42,13 @@ import {
   type PeriodPlan,
   type PlannerSettings,
   type Priority,
+  RECURRENCE_IDS,
+  RECURRENCE_OPTIONS,
+  type Recurrence,
   STUCK_ROLLOVER_THRESHOLD,
   type Subtask,
   type TaskItem,
+  type TaskTemplate,
   type WeeklyReflection,
   WORK_CATEGORY_IDS,
 } from './models';
@@ -173,6 +178,74 @@ export function nextMonthlyTask(
     order: nextOrder,
     createdAt,
     recurrence: 'monthly',
+  };
+}
+
+export function recurrenceShortLabel(recurrence: Recurrence | undefined): string {
+  if (!recurrence || recurrence === 'none') return '';
+  return RECURRENCE_OPTIONS.find(r => r.id === recurrence)?.shortLabel ?? '';
+}
+
+/** Advances an ISO date to the next Mon–Fri weekday. */
+export function nextWeekdayIso(iso: string): string {
+  const wd = weekdayOf(iso); // 0=Sun..6=Sat
+  if (wd === 5) return addDays(iso, 3); // Fri -> Mon
+  if (wd === 6) return addDays(iso, 2); // Sat -> Mon
+  return addDays(iso, 1);
+}
+
+export function nextRecurringDate(
+  anchorIso: string,
+  recurrence: Exclude<Recurrence, 'none'>,
+): string {
+  switch (recurrence) {
+    case 'weekdays':
+      return nextWeekdayIso(anchorIso);
+    case 'weekly':
+      return addDays(anchorIso, 7);
+    case 'biweekly':
+      return addDays(anchorIso, 14);
+    case 'monthly':
+      return addMonthsIso(anchorIso, 1);
+    case 'quarterly':
+      return addMonthsIso(anchorIso, 3);
+  }
+}
+
+/** Creates the next occurrence for any recurring task (weekdays, weekly, biweekly, monthly, quarterly). */
+export function nextRecurringTask(
+  task: TaskItem,
+  todayIso: string,
+  nextId: string,
+  nextOrder: number,
+  createdAt = new Date().toISOString(),
+): TaskItem | null {
+  const rec = task.recurrence;
+  if (!rec || rec === 'none') return null;
+  if (rec === 'monthly') {
+    return nextMonthlyTask(task, todayIso, nextId, nextOrder, createdAt);
+  }
+  const anchorIso = task.date ?? todayIso;
+  const nextAnchor = nextRecurringDate(anchorIso, rec);
+  const nextDate = task.date ? nextAnchor : null;
+  return {
+    id: nextId,
+    ...(task.goalId ? { goalId: task.goalId } : {}),
+    title: task.title.slice(0, MAX_TITLE_LEN),
+    date: nextDate,
+    startTime: nextDate ? task.startTime : null,
+    durationMin: task.durationMin,
+    priority: task.priority,
+    top3: false,
+    category: task.category,
+    subtasks: task.subtasks.map(s => ({ ...s, done: false })),
+    notes: task.notes,
+    done: false,
+    completedAt: null,
+    rolloverCount: 0,
+    order: nextOrder,
+    createdAt,
+    recurrence: rec,
   };
 }
 
@@ -1487,7 +1560,49 @@ export function cleanSettings(raw: unknown): PlannerSettings {
     days: rDays,
   };
 
-  return { dailyCapacityMin, focusMinutes, breakMinutes, dailyFocusTarget, beep, habits, reminder };
+  const templates: TaskTemplate[] = [];
+  const seenTplIds = new Set<string>();
+  if (Array.isArray(src['templates'])) {
+    for (const item of src['templates']) {
+      if (templates.length >= MAX_TEMPLATES) break;
+      if (!item || typeof item !== 'object') continue;
+      const tpl = item as Record<string, unknown>;
+      const id = trimCap(tpl['id'], 64);
+      const title = trimCap(tpl['title'], MAX_TITLE_LEN);
+      if (!id || !title || seenTplIds.has(id)) continue;
+      seenTplIds.add(id);
+      const category: CategoryId = CATEGORY_IDS.has(tpl['category'] as CategoryId)
+        ? (tpl['category'] as CategoryId)
+        : 'work';
+      const priority: Priority = tpl['priority'] === 'high' ? 'high' : 'normal';
+      const subtasks: string[] = [];
+      if (Array.isArray(tpl['subtasks'])) {
+        for (const s of tpl['subtasks']) {
+          if (subtasks.length >= MAX_SUBTASKS) break;
+          const cleanSub = trimCap(s, MAX_TITLE_LEN);
+          if (cleanSub) subtasks.push(cleanSub);
+        }
+      }
+      const notes = typeof tpl['notes'] === 'string' ? tpl['notes'].slice(0, MAX_NOTES_LEN) : '';
+      const recRaw = tpl['recurrence'] as Recurrence;
+      const cleanedTpl: TaskTemplate = { id, title, category, priority, subtasks, notes };
+      if (RECURRENCE_IDS.has(recRaw) && recRaw !== 'none') {
+        cleanedTpl.recurrence = recRaw;
+      }
+      templates.push(cleanedTpl);
+    }
+  }
+
+  return {
+    dailyCapacityMin,
+    focusMinutes,
+    breakMinutes,
+    dailyFocusTarget,
+    beep,
+    habits,
+    ...(templates.length > 0 ? { templates } : {}),
+    reminder,
+  };
 }
 
 function cleanTask(raw: unknown): TaskItem | null {
@@ -1560,7 +1675,8 @@ function cleanTask(raw: unknown): TaskItem | null {
   if (goalId) cleaned.goalId = goalId;
   if (waitingOn) cleaned.waitingOn = waitingOn;
   if (t['spotlight'] === true) cleaned.spotlight = true;
-  if (t['recurrence'] === 'monthly') cleaned.recurrence = 'monthly';
+  const recRaw = t['recurrence'] as Recurrence;
+  if (RECURRENCE_IDS.has(recRaw) && recRaw !== 'none') cleaned.recurrence = recRaw;
   return cleaned;
 }
 

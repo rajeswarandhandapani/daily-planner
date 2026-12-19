@@ -25,13 +25,14 @@ import {
   groupTasksByCategory,
   isWaitingTask,
   mondayOf,
+  recurrenceShortLabel,
   sortTasksByPriority,
   sortTimedTasks,
   tasksForDayView,
   weekDates,
   weekPlanId,
 } from '../../domain/logic';
-import type { GoalItem, TaskItem } from '../../domain/models';
+import type { GoalItem, Recurrence, TaskItem } from '../../domain/models';
 import { copyTextToClipboard } from '../../services/clipboard';
 import { PlannerStateService } from '../../services/planner-state.service';
 import { DailyRitualModalComponent } from '../../components/daily-ritual-modal.component';
@@ -535,8 +536,8 @@ import { TaskCardComponent } from './task-card.component';
                                 @if (t.priority === 'high') {
                                   <span class="badge badge-error badge-outline badge-xs">High</span>
                                 }
-                                @if (t.recurrence === 'monthly') {
-                                  <span class="badge badge-info badge-outline badge-xs" data-testid="bucket-monthly-badge">↻ Monthly</span>
+                                @if (recurrenceLabel(t.recurrence); as recLabel) {
+                                  <span class="badge badge-info badge-outline badge-xs" data-testid="bucket-recurrence-badge">↻ {{ recLabel }}</span>
                                 }
                                 @if (t.subtasks.length > 0) {
                                   <span>{{ doneSubCount(t) }}/{{ t.subtasks.length }} steps</span>
@@ -900,6 +901,10 @@ export class TodayPageComponent {
 
   formatDur(min: number): string {
     return formatDuration(min);
+  }
+
+  recurrenceLabel(rec: Recurrence | undefined): string {
+    return recurrenceShortLabel(rec);
   }
 
   doneSubCount(t: TaskItem): number {
