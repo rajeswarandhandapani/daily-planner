@@ -516,6 +516,26 @@ async function noOverflow(page, label) {
   await page.locator('[data-testid="focus-pip-btn"]').click();
   await page.waitForFunction(() => window.__pipWindows.length === 2, null, { timeout: 3000 });
 
+  // Mid-focus Parking Lot capture from Focus Bar (390px) and Document PiP mini timer
+  await page.locator('[data-testid="focus-park-toggle"]').click();
+  await page.locator('[data-testid="focus-park-input"]').waitFor({ state: 'visible' });
+  await noOverflow(page, 'Focus bar park input (390px)');
+  await page.locator('[data-testid="focus-park-input"]').fill('Email Alex about Q1 budget');
+  await page.locator('[data-testid="focus-park-submit"]').click();
+  await page.locator('#focus').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="focus-park-count"]', { hasText: '(1)' }).waitFor();
+  await page.locator('[data-bucket-category="parked"]').getByText('Email Alex about Q1 budget').waitFor();
+
+  await page.evaluate(() => {
+    const doc = window.__pipWindows[1].document;
+    const input = doc.querySelector('[data-pip-park-input]');
+    input.value = 'Renew passport';
+    doc.querySelector('[data-pip-park-submit]').click();
+  });
+  await page.locator('[data-bucket-category="parked"]').getByText('Renew passport').waitFor();
+  await page.locator('[data-testid="focus-park-count"]', { hasText: '(2)' }).waitFor();
+  assert.equal(await page.locator('#focus').isVisible(), true, 'Parking a thought keeps focus timer running');
+
   await page.clock.fastForward(65 * 1000);
   await page.waitForFunction(() => window.__badges.at(-1) === 24, null, { timeout: 3000 });
   const pipUpdatedTime = await page.evaluate(() => window.__pipWindows[1].document.querySelector('[data-pip-time]')?.textContent);

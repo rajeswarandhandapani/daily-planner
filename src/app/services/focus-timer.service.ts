@@ -34,6 +34,7 @@ export class FocusTimerService {
   readonly activeTaskId = signal<string | null>(null);
   readonly label = signal('Focus');
   readonly focusGoal = signal('');
+  readonly parkedCount = signal(0);
   readonly pendingFocusTask = signal<TaskItem | null>(null);
   readonly remainingSec = signal(0);
   readonly progressPct = signal(100);
@@ -200,6 +201,14 @@ export class FocusTimerService {
     this.tick();
   }
 
+  async parkThought(rawTitle: string): Promise<TaskItem | null> {
+    const created = await this.state.parkThought(rawTitle, 'parked');
+    if (created) {
+      this.parkedCount.update(n => n + 1);
+    }
+    return created;
+  }
+
   stop(): void {
     if (!this.running()) return;
     this.finish('stopped');
@@ -212,6 +221,7 @@ export class FocusTimerService {
     this.running.set(false);
     this.activeTaskId.set(null);
     this.focusGoal.set('');
+    this.parkedCount.set(0);
     this.pendingFocusTask.set(null);
     this.completionAlert.set(null);
     void this.keepAwake(false);
@@ -238,6 +248,7 @@ export class FocusTimerService {
     this.activeTaskId.set(opts.taskId);
     this.label.set(opts.label);
     this.focusGoal.set(opts.focusGoal);
+    this.parkedCount.set(0);
     this.sessionDate = opts.date;
     this.plannedMs = opts.minutes * 60_000;
     this.startedAt = Date.now();

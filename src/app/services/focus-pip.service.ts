@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, effect, inject, signal } from '@angular/core';
+import { MAX_TITLE_LEN } from '../domain/models';
 import { FocusTimerService } from './focus-timer.service';
 import { PlannerStateService } from './planner-state.service';
 
@@ -13,6 +14,7 @@ interface PipDomRefs {
   runningTitle: HTMLElement;
   countdown: HTMLElement;
   progressFill: HTMLElement;
+  parkInput: HTMLInputElement;
   completeView: HTMLElement;
   completeBadge: HTMLElement;
   completeMinutes: HTMLElement;
@@ -153,6 +155,30 @@ const PIP_CSS = `
     font-weight: 700;
     line-height: 1.2;
   }
+  .pip-park {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+  }
+  .pip-park-input {
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    background: color-mix(in srgb, var(--pip-fg, #f3f4f6) 10%, transparent);
+    color: inherit;
+    border: 1px solid color-mix(in srgb, var(--pip-fg, #f3f4f6) 24%, transparent);
+    outline: none;
+  }
+  .pip-park-input::placeholder {
+    color: color-mix(in srgb, var(--pip-fg, #f3f4f6) 55%, transparent);
+  }
+  .pip-park-input:focus {
+    border-color: var(--pip-accent, #5e81ac);
+  }
   .pip-track {
     position: absolute;
     left: 0;
@@ -271,7 +297,7 @@ export class FocusPipService {
 
     let win: Window;
     try {
-      win = await api.requestWindow({ width: 320, height: 136 });
+      win = await api.requestWindow({ width: 320, height: 178 });
     } catch {
       return;
     }
@@ -441,7 +467,40 @@ export class FocusPipService {
     progressFill.className = 'pip-fill';
     track.appendChild(progressFill);
 
-    runningView.append(runTop, runMain, track);
+    const parkForm = doc.createElement('form');
+    parkForm.className = 'pip-park';
+    parkForm.setAttribute('data-pip-park-form', '');
+    const parkInput = doc.createElement('input');
+    parkInput.type = 'text';
+    parkInput.className = 'pip-park-input';
+    parkInput.maxLength = MAX_TITLE_LEN;
+    parkInput.placeholder = 'Park thought → Bucket…';
+    parkInput.setAttribute('aria-label', 'Park a distracting thought');
+    parkInput.setAttribute('data-pip-park-input', '');
+
+    let parkFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let parkBtn!: HTMLButtonElement;
+    const submitPark = async (): Promise<void> => {
+      const created = await this.timer.parkThought(parkInput.value);
+      if (!created) return;
+      parkInput.value = '';
+      parkBtn.textContent = 'Parked ✓';
+      if (parkFeedbackTimer) clearTimeout(parkFeedbackTimer);
+      parkFeedbackTimer = setTimeout(() => {
+        parkFeedbackTimer = null;
+        parkBtn.textContent = 'Park';
+      }, 1500);
+    };
+    parkBtn = makeBtn('Park', 'pip-btn', () => void submitPark(), {
+      'data-pip-park-submit': '',
+    });
+    parkForm.addEventListener('submit', e => {
+      e.preventDefault();
+      void submitPark();
+    });
+    parkForm.append(parkInput, parkBtn);
+
+    runningView.append(runTop, runMain, parkForm, track);
 
     // Completion view
     const completeView = doc.createElement('div');
@@ -490,6 +549,7 @@ export class FocusPipService {
       runningTitle,
       countdown,
       progressFill,
+      parkInput,
       completeView,
       completeBadge,
       completeMinutes,

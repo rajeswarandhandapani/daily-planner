@@ -2,6 +2,7 @@
 @import "./app/kit/theme.css";
 
 :root {
+  --dp-cat-parked: #64748b;
   --dp-cat-work: #3b82f6;
   --dp-cat-career: #6366f1;
   --dp-cat-personal: #8b5cf6;
@@ -233,6 +234,7 @@ dp-habit-strip {
 }
 
 /* Sticky-note paper tints per category */
+[data-cat="parked"] { --cat-color: var(--dp-cat-parked); }
 [data-cat="work"] { --cat-color: var(--dp-cat-work); }
 [data-cat="career"] { --cat-color: var(--dp-cat-career); }
 [data-cat="personal"] { --cat-color: var(--dp-cat-personal); }
@@ -635,17 +637,25 @@ dp-habit-strip {
   left: 50%;
   transform: translateX(-50%);
   bottom: calc(12px + env(safe-area-inset-bottom));
-  width: min(calc(100% - 24px), 480px);
+  width: min(calc(100% - 24px), 540px);
   background: var(--color-neutral);
   color: var(--color-neutral-content);
   border-radius: 0.875rem;
   padding: 10px 12px 14px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   z-index: 35;
   overflow: hidden;
+}
+
+.focus-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .focus-bar-text {
@@ -672,7 +682,7 @@ dp-habit-strip {
   opacity: 0.72;
 }
 
-.focus-bar > b {
+.focus-bar-row > b {
   font-size: 1.2rem;
   font-variant-numeric: tabular-nums;
   flex: none;
@@ -681,6 +691,48 @@ dp-habit-strip {
 .focus-bar button {
   color: inherit;
   border-color: color-mix(in oklab, var(--color-neutral-content) 40%, transparent);
+}
+
+.focus-park-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.focus-park-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  background: color-mix(in oklab, var(--color-neutral-content) 12%, transparent);
+  color: inherit;
+  border: 1px solid color-mix(in oklab, var(--color-neutral-content) 30%, transparent);
+  outline: none;
+}
+
+.focus-park-input::placeholder {
+  color: color-mix(in oklab, var(--color-neutral-content) 65%, transparent);
+}
+
+.focus-park-input:focus {
+  border-color: var(--color-primary);
+}
+
+@media (max-width: 440px) {
+  .focus-bar {
+    padding: 8px 10px 12px;
+    width: calc(100% - 16px);
+  }
+  .focus-bar-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .focus-bar-text {
+    flex: 1 1 calc(100% - 76px);
+  }
 }
 
 .focus-track {

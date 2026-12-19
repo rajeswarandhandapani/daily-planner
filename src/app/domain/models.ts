@@ -3,6 +3,7 @@ import type { ReminderConfig } from '../kit/ics';
 export type Priority = 'normal' | 'high';
 export type Recurrence = 'none' | 'monthly';
 export type CategoryId =
+  | 'parked'
   | 'work'
   | 'career'
   | 'personal'
@@ -20,6 +21,7 @@ export interface CategoryMeta {
 }
 
 export const CATEGORIES: readonly CategoryMeta[] = [
+  { id: 'parked', label: 'Parked', colorVar: '--dp-cat-parked' },
   { id: 'work', label: 'Work', colorVar: '--dp-cat-work' },
   { id: 'career', label: 'Career', colorVar: '--dp-cat-career' },
   { id: 'personal', label: 'Personal', colorVar: '--dp-cat-personal' },

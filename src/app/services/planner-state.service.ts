@@ -313,6 +313,42 @@ export class PlannerStateService {
     return created;
   }
 
+  /** Quietly drops a mid-focus distracting thought into the Bucket without pulling focus away. */
+  async parkThought(rawTitle: string, category: CategoryId = 'parked'): Promise<TaskItem | null> {
+    const clean = rawTitle.trim().slice(0, MAX_TITLE_LEN);
+    if (!clean) return null;
+
+    const maxOrder = this.undatedTasks().reduce((m, t) => Math.max(m, t.order), -1);
+    const created: TaskItem = {
+      id: uid('t'),
+      title: clean,
+      date: null,
+      startTime: null,
+      durationMin: 30,
+      priority: 'normal',
+      top3: false,
+      category,
+      subtasks: [],
+      notes: '',
+      done: false,
+      completedAt: null,
+      rolloverCount: 0,
+      order: maxOrder + 1,
+      createdAt: new Date().toISOString(),
+    };
+
+    this.tasks.update(list => [...list, created]);
+    await this.store.putTask(created);
+    this.toast.show(`Parked in Bucket: “${created.title}”.`, {
+      label: 'Undo',
+      run: () => {
+        this.tasks.update(list => list.filter(t => t.id !== created.id));
+        void this.store.deleteTask(created.id);
+      },
+    });
+    return created;
+  }
+
   async updateTask(id: string, patch: Partial<TaskItem>): Promise<boolean> {
     const current = this.tasks().find(t => t.id === id);
     if (!current) return false;
