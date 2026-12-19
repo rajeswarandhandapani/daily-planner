@@ -28,6 +28,7 @@ import {
 import {
   type BackupData,
   type CategoryId,
+  type ContextLens,
   type DayRecord,
   DEFAULT_SETTINGS,
   type FocusSession,
@@ -68,6 +69,17 @@ function uid(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+const CONTEXT_LENS_KEY = 'dp_context_lens';
+
+function readStoredLens(): ContextLens {
+  if (typeof localStorage === 'undefined') return 'all';
+  try {
+    const val = localStorage.getItem(CONTEXT_LENS_KEY);
+    if (val === 'work' || val === 'personal' || val === 'all') return val;
+  } catch {}
+  return 'all';
+}
+
 @Injectable({ providedIn: 'root' })
 export class PlannerStateService {
   private readonly store = inject(PlannerStoreService);
@@ -78,6 +90,7 @@ export class PlannerStateService {
   readonly selectedDate = signal(localToday());
   readonly weekMonday = signal(mondayOf(localToday()));
   readonly month = signal(monthKey(localToday()));
+  readonly contextLens = signal<ContextLens>(readStoredLens());
 
   readonly tasks = signal<TaskItem[]>([]);
   readonly days = signal<Record<string, DayRecord>>({});
@@ -267,6 +280,14 @@ export class PlannerStateService {
     this.selectedDate.set(iso);
     this.weekMonday.set(mondayOf(iso));
     this.month.set(monthKey(iso));
+  }
+
+  setContextLens(lens: ContextLens): void {
+    this.contextLens.set(lens);
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(CONTEXT_LENS_KEY, lens);
+    } catch {}
   }
 
   // --- Tasks ---

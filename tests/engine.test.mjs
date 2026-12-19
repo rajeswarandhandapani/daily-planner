@@ -13,6 +13,7 @@ import {
   dayPomodoroCount,
   dayStatus,
   detectConflicts,
+  filterTasksByLens,
   focusByTask,
   focusLogForDates,
   focusSeries,
@@ -30,6 +31,7 @@ import {
   isoDateOfTimestamp,
   localTimeOfTimestamp,
   makeBackup,
+  matchesContextLens,
   monthGridDates,
   monthKey,
   nextMonthlyTask,
@@ -976,6 +978,27 @@ test('isStuckTask, stuckTasks, and weeklyReview().stuck flag tasks rolled over 3
 
   const review = weeklyReview(list, {}, '2026-11-23', []);
   assert.deepEqual(review.stuck.map(t => t.id), ['stuck-b', 'stuck-c', 'stuck-a']);
+});
+
+test('matchesContextLens and filterTasksByLens partition work/career from personal categories', () => {
+  const list = [
+    task({ id: 'w', category: 'work' }),
+    task({ id: 'c', category: 'career' }),
+    task({ id: 'p', category: 'personal' }),
+    task({ id: 'f', category: 'family' }),
+    task({ id: 'pk', category: 'parked' }),
+  ];
+
+  assert.equal(matchesContextLens('work', 'work'), true);
+  assert.equal(matchesContextLens('career', 'work'), true);
+  assert.equal(matchesContextLens('family', 'work'), false);
+  assert.equal(matchesContextLens('family', 'personal'), true);
+  assert.equal(matchesContextLens('parked', 'personal'), true);
+  assert.equal(matchesContextLens('work', 'all'), true);
+
+  assert.deepEqual(filterTasksByLens(list, 'all').map(t => t.id), ['w', 'c', 'p', 'f', 'pk']);
+  assert.deepEqual(filterTasksByLens(list, 'work').map(t => t.id), ['w', 'c']);
+  assert.deepEqual(filterTasksByLens(list, 'personal').map(t => t.id), ['p', 'f', 'pk']);
 });
 
 

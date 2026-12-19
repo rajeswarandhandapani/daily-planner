@@ -2,6 +2,7 @@ import type { ReminderConfig } from '../kit/ics';
 
 export type Priority = 'normal' | 'high';
 export type Recurrence = 'none' | 'monthly';
+export type ContextLens = 'all' | 'work' | 'personal';
 export type CategoryId =
   | 'parked'
   | 'work'
@@ -34,6 +35,7 @@ export const CATEGORIES: readonly CategoryMeta[] = [
 ] as const;
 
 export const CATEGORY_IDS = new Set<CategoryId>(CATEGORIES.map(c => c.id));
+export const WORK_CATEGORY_IDS: ReadonlySet<CategoryId> = new Set<CategoryId>(['work', 'career']);
 
 export const MAX_TOP3 = 3;
 export const MAX_SUBTASKS = 20;

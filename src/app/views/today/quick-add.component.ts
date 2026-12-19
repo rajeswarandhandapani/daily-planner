@@ -391,6 +391,7 @@ export class QuickAddComponent {
   openModal(): void {
     this.editingTaskId.set(null);
     this.resetFields();
+    this.category.set(this.state.contextLens() === 'personal' ? 'personal' : 'work');
     this.open.set(true);
     setTimeout(() => this.inputRef()?.nativeElement.focus(), 0);
   }

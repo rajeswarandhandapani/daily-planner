@@ -21,6 +21,7 @@ import {
   CATEGORY_IDS,
   type CategoryId,
   type CategoryMeta,
+  type ContextLens,
   type DayRecord,
   DEFAULT_REMINDER,
   DEFAULT_SETTINGS,
@@ -44,6 +45,7 @@ import {
   type Subtask,
   type TaskItem,
   type WeeklyReflection,
+  WORK_CATEGORY_IDS,
 } from './models';
 
 export {
@@ -311,6 +313,19 @@ export interface CategoryGroup {
   tasks: TaskItem[];
   doneCount: number;
   totalCount: number;
+}
+
+export function matchesContextLens(category: CategoryId, lens: ContextLens): boolean {
+  if (lens === 'all') return true;
+  if (lens === 'work') return WORK_CATEGORY_IDS.has(category);
+  return !WORK_CATEGORY_IDS.has(category);
+}
+
+export function filterTasksByLens<T extends Pick<TaskItem, 'category'>>(
+  tasks: readonly T[],
+  lens: ContextLens,
+): T[] {
+  return lens === 'all' ? [...tasks] : tasks.filter(t => matchesContextLens(t.category, lens));
 }
 
 /** Groups tasks by Category (in CATEGORIES order) and sorts by Priority under each category. */

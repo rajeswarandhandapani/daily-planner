@@ -18,6 +18,7 @@ import {
   dayPomodoroCount,
   dayStatus,
   detectConflicts,
+  filterTasksByLens,
   focusLogForDates,
   formatDayFocusMarkdown,
   formatDuration,
@@ -144,6 +145,51 @@ import { TaskCardComponent } from './task-card.component';
     </div>
 
     <!-- Main 2-Column Split Workspace -->
+    <div class="flex flex-wrap items-center justify-between gap-2" data-testid="context-lens-bar">
+      <div class="inline-flex p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5" role="group" aria-label="Context filter">
+        <button
+          type="button"
+          class="btn btn-xs border-0"
+          [class.btn-primary]="state.contextLens() === 'all'"
+          [class.btn-ghost]="state.contextLens() !== 'all'"
+          [attr.aria-pressed]="'' + (state.contextLens() === 'all')"
+          data-testid="lens-all"
+          (click)="state.setContextLens('all')"
+        >
+          All
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs border-0"
+          [class.btn-primary]="state.contextLens() === 'work'"
+          [class.btn-ghost]="state.contextLens() !== 'work'"
+          [attr.aria-pressed]="'' + (state.contextLens() === 'work')"
+          data-testid="lens-work"
+          (click)="state.setContextLens('work')"
+        >
+          Work
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs border-0"
+          [class.btn-primary]="state.contextLens() === 'personal'"
+          [class.btn-ghost]="state.contextLens() !== 'personal'"
+          [attr.aria-pressed]="'' + (state.contextLens() === 'personal')"
+          data-testid="lens-personal"
+          (click)="state.setContextLens('personal')"
+        >
+          Personal
+        </button>
+      </div>
+
+      @if (hiddenByLensCount() > 0) {
+        <span class="text-xs opacity-70 flex items-center gap-1.5" data-testid="lens-hidden-hint">
+          <span>{{ hiddenByLensCount() }} hidden by {{ state.contextLens() === 'work' ? 'Work' : 'Personal' }} filter</span>
+          <button type="button" class="link" (click)="state.setContextLens('all')">Show all</button>
+        </span>
+      }
+    </div>
+
     <div class="today-grid">
       <!-- Primary Left Column: Daily Plan -->
       <div class="today-main">
@@ -192,9 +238,12 @@ import { TaskCardComponent } from './task-card.component';
               ></progress>
             }
 
-            @if (visibleTasks().length === 0) {
+            @if (filteredTasks().length === 0) {
               <div class="py-4 text-center text-sm opacity-75">
-                @if (state.bucket().length > 0) {
+                @if (visibleTasks().length > 0 && state.contextLens() !== 'all') {
+                  No {{ state.contextLens() === 'work' ? 'Work' : 'Personal' }} tasks for {{ pullTargetLabel() }}.
+                  <button type="button" class="link ml-1" (click)="state.setContextLens('all')">Show all</button>
+                } @else if (state.bucket().length > 0) {
                   No tasks scheduled for {{ pullTargetLabel() }} yet. Pull tasks from your Bucket or click + Add task.
                 } @else {
                   No tasks planned for {{ pullTargetLabel() }} yet. Click + Add task (or press N) to add one.
@@ -310,7 +359,7 @@ import { TaskCardComponent } from './task-card.component';
       <!-- Context Right Rail: Bucket + Weekly Goals -->
       <aside class="today-rail" aria-label="Planning sidebar">
         <!-- Bucket (grouped by category & priority; multi-select pull into Daily plan) -->
-        @if (state.bucket().length > 0) {
+        @if (filteredBucket().length > 0) {
           <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="bucket-panel">
             <div class="card-body p-3 sm:p-4 gap-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -321,7 +370,13 @@ import { TaskCardComponent } from './task-card.component';
                   (click)="toggleBucket()"
                 >
                   <span>{{ isBucketExpanded() ? '▾' : '▸' }} Bucket</span>
-                  <span class="badge badge-sm badge-ghost">{{ state.bucket().length }}</span>
+                  <span class="badge badge-sm badge-ghost">
+                    @if (state.contextLens() !== 'all' && filteredBucket().length !== state.bucket().length) {
+                      {{ filteredBucket().length }}/{{ state.bucket().length }}
+                    } @else {
+                      {{ filteredBucket().length }}
+                    }
+                  </span>
                 </button>
 
                 <div class="flex items-center gap-1.5">
@@ -558,6 +613,21 @@ export class TodayPageComponent {
     sortTasksByPriority(tasksForDayView(this.state.tasks(), this.state.selectedDate())),
   );
 
+  readonly filteredTasks = computed(() =>
+    filterTasksByLens(this.visibleTasks(), this.state.contextLens()),
+  );
+
+  readonly filteredBucket = computed(() =>
+    filterTasksByLens(this.state.bucket(), this.state.contextLens()),
+  );
+
+  readonly hiddenByLensCount = computed(
+    () =>
+      this.visibleTasks().length -
+      this.filteredTasks().length +
+      (this.state.bucket().length - this.filteredBucket().length),
+  );
+
   readonly load = computed(() =>
     dayLoad(
       this.visibleTasks(),
@@ -604,12 +674,11 @@ export class TodayPageComponent {
     bucketIdsInPlan(this.visibleTasks(), this.state.selectedDate()),
   );
 
-  readonly bucketCategoryGroups = computed(() => groupTasksByCategory(this.state.bucket()));
+  readonly bucketCategoryGroups = computed(() => groupTasksByCategory(this.filteredBucket()));
 
   readonly pullableBucketIds = computed(() => {
     const inPlan = this.inPlanOnSelectedDate();
-    return this.state
-      .bucket()
+    return this.filteredBucket()
       .filter(t => !inPlan.has(t.id))
       .map(t => t.id);
   });
@@ -628,20 +697,20 @@ export class TodayPageComponent {
     return ids.length > 0 && ids.every(id => this.selectedBucketIds().has(id));
   });
 
-  readonly conflicts = computed(() => detectConflicts(this.visibleTasks()));
+  readonly conflicts = computed(() => detectConflicts(this.filteredTasks()));
 
   readonly currentWeekPlanId = computed(() => weekPlanId(this.state.selectedDate()));
   readonly weeklyGoals = computed(() => this.state.plans()[this.currentWeekPlanId()]?.goals ?? []);
   readonly weeklyGoalsDone = computed(() => this.weeklyGoals().filter(g => g.done).length);
 
   readonly scheduledTasks = computed(() =>
-    sortTimedTasks(this.visibleTasks().filter(t => t.startTime !== null)),
+    sortTimedTasks(this.filteredTasks().filter(t => t.startTime !== null)),
   );
   readonly scheduledDoneCount = computed(
     () => this.scheduledTasks().filter(t => t.done).length,
   );
   readonly untimedGroups = computed(() =>
-    groupTasksByCategory(this.visibleTasks().filter(t => t.startTime === null)),
+    groupTasksByCategory(this.filteredTasks().filter(t => t.startTime === null)),
   );
 
   constructor() {

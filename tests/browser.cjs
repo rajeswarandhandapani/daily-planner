@@ -670,6 +670,18 @@ async function noOverflow(page, label) {
   await page.locator('[data-testid="copy-day-summary-btn"]').click();
   await page.locator('#toast', { hasText: 'Copied daily focus summary.' }).waitFor();
 
+  // Work / Personal context lens filter on Today (resets back to All afterwards)
+  await page.locator('[data-testid="lens-work"]').click();
+  await page.locator('dp-task-card', { hasText: 'Design sync' }).waitFor({ state: 'visible' });
+  await page.locator('dp-task-card', { hasText: 'Book family flight' }).waitFor({ state: 'hidden' });
+  await page.locator('[data-testid="lens-hidden-hint"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="lens-personal"]').click();
+  await page.locator('dp-task-card', { hasText: 'Book family flight' }).waitFor({ state: 'visible' });
+  await page.locator('dp-task-card', { hasText: 'Design sync' }).waitFor({ state: 'hidden' });
+  await page.locator('[data-testid="lens-all"]').click();
+  await page.locator('dp-task-card', { hasText: 'Design sync' }).waitFor({ state: 'visible' });
+  await page.locator('dp-task-card', { hasText: 'Book family flight' }).waitFor({ state: 'visible' });
+
   // 6. Automatic daily carry-forward: create pending task on Yesterday, reload, assert auto-carried to Today with ↻ 1
   await page.getByRole('button', { name: 'Previous day' }).click();
   await page.getByRole('heading', { name: 'Tuesday, November 24' }).waitFor();

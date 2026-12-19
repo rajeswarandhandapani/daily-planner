@@ -12,6 +12,7 @@ import { shortDate } from '../../kit/dates';
 import {
   addDays,
   dayLoad,
+  filterTasksByLens,
   formatDuration,
   mondayOf,
   sortTasksByPriority,
@@ -53,6 +54,42 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
       >
         →
       </button>
+    </div>
+
+    <!-- Context Lens Filter -->
+    <div class="flex justify-center" data-testid="week-context-lens-bar">
+      <div class="inline-flex p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5" role="group" aria-label="Context filter">
+        <button
+          type="button"
+          class="btn btn-xs border-0"
+          [class.btn-primary]="state.contextLens() === 'all'"
+          [class.btn-ghost]="state.contextLens() !== 'all'"
+          [attr.aria-pressed]="'' + (state.contextLens() === 'all')"
+          (click)="state.setContextLens('all')"
+        >
+          All
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs border-0"
+          [class.btn-primary]="state.contextLens() === 'work'"
+          [class.btn-ghost]="state.contextLens() !== 'work'"
+          [attr.aria-pressed]="'' + (state.contextLens() === 'work')"
+          (click)="state.setContextLens('work')"
+        >
+          Work
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs border-0"
+          [class.btn-primary]="state.contextLens() === 'personal'"
+          [class.btn-ghost]="state.contextLens() !== 'personal'"
+          [attr.aria-pressed]="'' + (state.contextLens() === 'personal')"
+          (click)="state.setContextLens('personal')"
+        >
+          Personal
+        </button>
+      </div>
     </div>
 
     <!-- Weekly Goals & Load Summary -->
@@ -288,7 +325,10 @@ export class WeekPageComponent {
   readonly planId = computed(() => weekPlanId(this.state.weekMonday()));
   readonly goals = computed(() => this.state.plans()[this.planId()]?.goals ?? []);
   readonly undatedList = computed(() =>
-    sortTasksByPriority(this.state.undatedTasks().filter(t => !t.done)),
+    filterTasksByLens(
+      sortTasksByPriority(this.state.undatedTasks().filter(t => !t.done)),
+      this.state.contextLens(),
+    ),
   );
 
   readonly weekHeading = computed(() => {
@@ -303,7 +343,10 @@ export class WeekPageComponent {
     const days = this.state.days();
     const cap = this.state.settings().dailyCapacityMin;
     return dates.map(iso => {
-      const tasks = sortTasksByPriority(byDate[iso] ?? []);
+      const tasks = filterTasksByLens(
+        sortTasksByPriority(byDate[iso] ?? []),
+        this.state.contextLens(),
+      );
       const dt = new Date(`${iso}T12:00:00`);
       const label = `${SHORT_DAY.format(dt)} ${Number(iso.slice(8, 10))}`;
       return {
