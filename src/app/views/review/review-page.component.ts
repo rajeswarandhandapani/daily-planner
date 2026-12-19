@@ -38,13 +38,13 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex justify-center">
-      <div class="join" role="tablist" aria-label="Review period">
+      <div class="inline-flex p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5" role="tablist" aria-label="Review period">
         <button
           type="button"
           role="tab"
-          class="btn btn-sm join-item"
+          class="btn btn-sm border-0"
           [class.btn-primary]="mode() === 'week'"
-          [class.btn-outline]="mode() !== 'week'"
+          [class.btn-ghost]="mode() !== 'week'"
           [attr.aria-selected]="'' + (mode() === 'week')"
           data-testid="review-mode-weekly"
           (click)="mode.set('week')"
@@ -54,9 +54,9 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
         <button
           type="button"
           role="tab"
-          class="btn btn-sm join-item"
+          class="btn btn-sm border-0"
           [class.btn-primary]="mode() === 'year'"
-          [class.btn-outline]="mode() !== 'year'"
+          [class.btn-ghost]="mode() !== 'year'"
           [attr.aria-selected]="'' + (mode() === 'year')"
           data-testid="review-mode-year"
           (click)="mode.set('year')"
@@ -251,6 +251,49 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
               </button>
             </div>
           }
+        </div>
+      </section>
+    }
+
+    @if (review().stuck.length > 0) {
+      <section class="card bg-base-100 border border-warning/50 shadow-xs" data-testid="review-stuck-tasks">
+        <div class="card-body p-4 gap-2.5">
+          <div class="flex flex-col gap-0.5">
+            <h2 class="text-base font-bold m-0">
+              Chronic rollovers ({{ review().stuck.length }})
+            </h2>
+            <p class="text-xs opacity-70 m-0">
+              Rolled over 3+ times — break into a smaller step, park in Bucket, or drop.
+            </p>
+          </div>
+          <div class="flex flex-col gap-1.5 text-sm">
+            @for (t of review().stuck; track t.id) {
+              <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-base-300 first-of-type:border-t-0">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span class="truncate font-medium">{{ t.title }}</span>
+                  <span class="badge badge-warning badge-xs flex-none">↻ {{ t.rolloverCount }}</span>
+                </div>
+                <div class="flex items-center gap-1 flex-none">
+                  @if (!t.sourceTaskId) {
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-xs"
+                      (click)="state.returnToBucket(t.id)"
+                    >
+                      → Bucket
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs text-error"
+                    (click)="state.deleteTask(t.id)"
+                  >
+                    Drop
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
         </div>
       </section>
     }

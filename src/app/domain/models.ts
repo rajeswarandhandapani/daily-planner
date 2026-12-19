@@ -44,6 +44,7 @@ export const MAX_NOTES_LEN = 2000;
 export const MIN_DURATION_MIN = 5;
 export const MAX_DURATION_MIN = 480;
 export const MIN_POMODORO_MINUTES = 15;
+export const STUCK_ROLLOVER_THRESHOLD = 3;
 
 export const DURATION_PRESETS = [15, 30, 45, 60, 90] as const;
 export const CAPACITY_PRESETS = [240, 300, 360, 420, 480, 600] as const;

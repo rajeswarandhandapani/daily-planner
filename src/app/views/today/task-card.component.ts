@@ -1,6 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { shortDate } from '../../kit/dates';
-import { addDays, isoDateOfTimestamp, nextMonday, type TaskPomodoro } from '../../domain/logic';
+import {
+  addDays,
+  isStuckTask,
+  isoDateOfTimestamp,
+  nextMonday,
+  type TaskPomodoro,
+} from '../../domain/logic';
 import {
   CATEGORIES,
   type CategoryId,
@@ -19,6 +34,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
       class="task-card"
       [class.is-done]="task().done"
       [class.is-conflict]="conflict()"
+      [class.is-stuck]="isStuck()"
       [class.is-editing]="editing()"
       [class.is-focusing]="isFocusing()"
       [attr.data-task]="task().id"
@@ -165,9 +181,25 @@ import { PlannerStateService } from '../../services/planner-state.service';
             }
 
             @if (task().rolloverCount > 0) {
-              <span class="badge badge-outline badge-xs" data-testid="rollover-badge">
-                ↻ {{ task().rolloverCount }}
+              <span
+                class="badge badge-xs"
+                [class.badge-warning]="isStuck()"
+                [class.badge-outline]="!isStuck()"
+                data-testid="rollover-badge"
+              >
+                ↻ {{ task().rolloverCount }}@if (isStuck()) { · Stuck }
               </span>
+              @if (isStuck()) {
+                <button
+                  type="button"
+                  class="btn btn-warning btn-outline btn-xs h-5 min-h-5 px-1.5"
+                  data-testid="unstick-btn"
+                  [attr.aria-expanded]="'' + unstickOpen()"
+                  (click)="toggleUnstick()"
+                >
+                  Unstick
+                </button>
+              }
             }
 
             @if (pomodoroCount() > 0) {
@@ -214,6 +246,54 @@ import { PlannerStateService } from '../../services/planner-state.service';
           }
         </div>
       </div>
+
+      @if (isStuck() && unstickOpen()) {
+        <div
+          class="border-t border-warning/40 pt-2 flex flex-col gap-2"
+          data-testid="unstick-panel"
+        >
+          <p class="text-xs opacity-80 m-0">
+            Rolled over {{ task().rolloverCount }} times. Pick a small first step or clear it off today:
+          </p>
+          <form class="flex gap-1.5" (submit)="addFirstStep($event)">
+            <input
+              #firstStepInput
+              type="text"
+              class="input input-bordered input-xs flex-1 min-w-0 min-h-8"
+              placeholder="Name one 10-min first step…"
+              aria-label="First small step"
+              data-testid="unstick-step-input"
+              [value]="firstStepDraft()"
+              (input)="firstStepDraft.set(asValue($event))"
+            />
+            <button
+              type="submit"
+              class="btn btn-primary btn-xs min-h-8 flex-none"
+              data-testid="unstick-step-submit"
+              [disabled]="!firstStepDraft().trim()"
+            >
+              + Step
+            </button>
+          </form>
+          <div class="flex flex-wrap items-center gap-1.5">
+            @if (task().date !== null && !task().sourceTaskId) {
+              <button type="button" class="btn btn-outline btn-xs" (click)="parkStuckInBucket()">
+                Park in Bucket
+              </button>
+            }
+            <button type="button" class="btn btn-outline btn-xs" (click)="rescheduleFresh(nextMonIso())">
+              Fresh start Next Mon
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs text-error"
+              (click)="state.deleteTask(task().id)"
+            >
+              Drop it
+            </button>
+          </div>
+        </div>
+      }
 
       @if (editing()) {
         <div class="border-t border-base-300 pt-2.5 flex flex-col gap-2.5" data-testid="task-editor">
@@ -418,6 +498,10 @@ export class TaskCardComponent {
   readonly categoryMeta = computed(() => CATEGORIES.find(c => c.id === this.task().category));
 
   readonly editing = signal(false);
+  readonly unstickOpen = signal(false);
+  readonly firstStepDraft = signal('');
+  private readonly firstStepInputRef = viewChild<ElementRef<HTMLInputElement>>('firstStepInput');
+  readonly isStuck = computed(() => isStuckTask(this.task()));
   readonly editTitle = signal('');
   readonly editDate = signal('');
   readonly editTime = signal('');
@@ -522,5 +606,32 @@ export class TaskCardComponent {
   returnToBucket(): void {
     void this.state.returnToBucket(this.task().id);
     this.editing.set(false);
+  }
+
+  toggleUnstick(): void {
+    const next = !this.unstickOpen();
+    this.unstickOpen.set(next);
+    if (next) {
+      setTimeout(() => this.firstStepInputRef()?.nativeElement.focus(), 0);
+    }
+  }
+
+  async addFirstStep(event: Event): Promise<void> {
+    event.preventDefault();
+    const val = this.firstStepDraft().trim();
+    if (!val) return;
+    await this.state.addSubtask(this.task().id, val);
+    this.firstStepDraft.set('');
+    this.unstickOpen.set(false);
+  }
+
+  parkStuckInBucket(): void {
+    void this.state.returnToBucket(this.task().id);
+    this.unstickOpen.set(false);
+  }
+
+  rescheduleFresh(targetIso: string): void {
+    void this.state.updateTask(this.task().id, { date: targetIso, rolloverCount: 0 });
+    this.unstickOpen.set(false);
   }
 }

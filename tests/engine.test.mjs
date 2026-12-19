@@ -26,6 +26,7 @@ import {
   habitStreak,
   isIsoDate,
   isPomodoroSession,
+  isStuckTask,
   isoDateOfTimestamp,
   localTimeOfTimestamp,
   makeBackup,
@@ -45,6 +46,7 @@ import {
   sortTasksByPriority,
   sortTimedTasks,
   stripMonthPrefix,
+  stuckTasks,
   tasksForDayView,
   weeklyReview,
   yearOf,
@@ -956,6 +958,24 @@ test('yearReview aggregates yearly stats, best month, habit streaks, stale bucke
   assert.match(md, /\*\*Focused:\*\* 1h 25m/);
   assert.match(md, /### 2027 Annual Themes/);
   assert.match(md, /- \[ \] Focus deeply/);
+});
+
+test('isStuckTask, stuckTasks, and weeklyReview().stuck flag tasks rolled over 3+ times', () => {
+  const list = [
+    task({ id: 'ok', rolloverCount: 2, done: false }),
+    task({ id: 'stuck-a', rolloverCount: 3, priority: 'normal', done: false }),
+    task({ id: 'stuck-b', rolloverCount: 5, priority: 'normal', done: false }),
+    task({ id: 'stuck-c', rolloverCount: 3, priority: 'high', done: false }),
+    task({ id: 'stuck-done', rolloverCount: 6, done: true }),
+  ];
+
+  assert.equal(isStuckTask(list[0]), false);
+  assert.equal(isStuckTask(list[1]), true);
+  assert.equal(isStuckTask(list[4]), false);
+  assert.deepEqual(stuckTasks(list).map(t => t.id), ['stuck-b', 'stuck-c', 'stuck-a']);
+
+  const review = weeklyReview(list, {}, '2026-11-23', []);
+  assert.deepEqual(review.stuck.map(t => t.id), ['stuck-b', 'stuck-c', 'stuck-a']);
 });
 
 

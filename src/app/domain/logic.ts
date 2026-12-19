@@ -40,6 +40,7 @@ import {
   type PeriodPlan,
   type PlannerSettings,
   type Priority,
+  STUCK_ROLLOVER_THRESHOLD,
   type Subtask,
   type TaskItem,
   type WeeklyReflection,
@@ -634,6 +635,22 @@ export function top3CountOnScope(
   return count;
 }
 
+/** True when an incomplete task has rolled over 3 or more times and needs unsticking. */
+export function isStuckTask(task: Pick<TaskItem, 'done' | 'rolloverCount'>): boolean {
+  return !task.done && task.rolloverCount >= STUCK_ROLLOVER_THRESHOLD;
+}
+
+/** Returns incomplete tasks with rolloverCount >= 3, highest rolloverCount first. */
+export function stuckTasks(tasks: readonly TaskItem[]): TaskItem[] {
+  return tasks
+    .filter(isStuckTask)
+    .sort((a, b) => {
+      if (b.rolloverCount !== a.rolloverCount) return b.rolloverCount - a.rolloverCount;
+      if (a.priority !== b.priority) return a.priority === 'high' ? -1 : 1;
+      return (a.date ?? '').localeCompare(b.date ?? '');
+    });
+}
+
 /** Pending dated tasks strictly before `todayIso` (undated tasks are not overdue). */
 export function overdueTasks(tasks: readonly TaskItem[], todayIso: string): TaskItem[] {
   return tasks
@@ -813,6 +830,7 @@ export interface WeeklyReviewData {
   focusedMin: number;
   categories: CategoryBreakdown[];
   unfinished: TaskItem[];
+  stuck: TaskItem[];
   habitRows: HabitWeekRow[];
   habitPct: number;
 }
@@ -885,6 +903,7 @@ export function weeklyReview(
   const unfinished = weekTasks
     .filter(t => !t.done)
     .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || (a.top3 === b.top3 ? 0 : a.top3 ? -1 : 1));
+  const stuck = stuckTasks(weekTasks);
 
   const activeHabits = habits.filter(h => !h.archived);
   let habitDoneTotal = 0;
@@ -907,6 +926,7 @@ export function weeklyReview(
     focusedMin,
     categories,
     unfinished,
+    stuck,
     habitRows,
     habitPct,
   };

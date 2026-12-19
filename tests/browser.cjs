@@ -691,6 +691,24 @@ async function noOverflow(page, label) {
     .locator('[data-testid="rollover-badge"]', { hasText: '↻ 1' })
     .waitFor();
 
+  // Roll 'Pay electric bill' over twice more to reach ↻ 3 and verify Stuck + Unstick flow
+  const electricCard = page.locator('dp-task-card', { hasText: 'Pay electric bill' });
+  for (const nextCount of [2, 3]) {
+    await electricCard.getByRole('button', { name: 'Edit Pay electric bill' }).click();
+    await electricCard.getByLabel('Edit task date').fill('2026-11-24');
+    await electricCard.getByRole('button', { name: 'Save changes' }).click();
+    await electricCard.waitFor({ state: 'hidden' });
+    await page.reload();
+    await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+    await electricCard.locator('[data-testid="rollover-badge"]', { hasText: `↻ ${nextCount}` }).waitFor();
+  }
+  await electricCard.locator('[data-testid="unstick-btn"]').click();
+  await electricCard.locator('[data-testid="unstick-panel"]').waitFor({ state: 'visible' });
+  await noOverflow(page, 'Unstick panel (390px)');
+  await electricCard.locator('[data-testid="unstick-step-input"]').fill('Log into utility portal');
+  await electricCard.locator('[data-testid="unstick-step-submit"]').click();
+  await electricCard.getByText('0/1 steps').waitFor();
+
   // 7. Habits from Today + Daily Note with XSS payload + reload persistence
   const habitsBoxMobile = await page.locator('[data-testid="habits-card"]').boundingBox();
   const noteBoxMobile = await page.locator('[data-testid="daily-note-card"]').boundingBox();
@@ -768,6 +786,8 @@ async function noOverflow(page, label) {
   await page.getByRole('heading', { name: 'Weekly Review' }).waitFor();
   await page.locator('.bar-focus').first().waitFor();
   await page.locator('[data-testid="category-breakdown"]').waitFor();
+  await page.locator('[data-testid="review-stuck-tasks"]').getByText('Pay electric bill').waitFor();
+  await page.locator('[data-testid="review-stuck-tasks"]').getByText('↻ 3').waitFor();
   await page.locator('[data-testid="review-focus-log"]').getByText('Review Q4 mockups').waitFor();
   await page.locator('[data-testid="copy-weekly-summary-btn"]').click();
   await page.locator('#toast', { hasText: 'Copied weekly summary.' }).waitFor();

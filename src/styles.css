@@ -262,6 +262,11 @@ dp-habit-strip {
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 35%, transparent);
 }
 
+.task-card.is-stuck {
+  border-color: color-mix(in oklab, var(--color-warning) 70%, var(--color-base-300));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-warning) 30%, transparent);
+}
+
 .task-card-focus-track {
   position: absolute;
   left: 6px;
