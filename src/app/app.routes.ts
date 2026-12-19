@@ -19,5 +19,9 @@ export const routes: Routes = [
     path: 'data',
     loadComponent: () => import('./views/data/data-page.component').then(m => m.DataPageComponent),
   },
+  {
+    path: 'guide',
+    loadComponent: () => import('./views/guide/guide-page.component').then(m => m.GuidePageComponent),
+  },
   { path: '**', redirectTo: '' },
 ];

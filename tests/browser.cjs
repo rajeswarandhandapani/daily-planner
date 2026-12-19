@@ -1067,10 +1067,13 @@ async function noOverflow(page, label) {
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
   await page.getByText('Ship Q4; budget, plan').waitFor();
 
-  // 12. 320px narrow phone check across all 5 routes + desktop 1280px Command Center verification
+  // 12. 320px narrow phone check across all 6 routes + desktop 1280px Command Center verification
   await page.setViewportSize({ width: 320, height: 640 });
-  for (const tab of ['Today', 'Week', 'Month', 'Review', 'Data']) {
+  for (const tab of ['Today', 'Week', 'Month', 'Review', 'Data', 'Guide']) {
     await nav(page, tab);
+    if (tab === 'Guide') {
+      await page.getByRole('heading', { name: 'How to use Daily Planner' }).waitFor();
+    }
     await noOverflow(page, `${tab} (320px)`);
   }
 

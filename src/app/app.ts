@@ -47,6 +47,7 @@ export class App {
     { label: 'Month', path: '/month' },
     { label: 'Review', path: '/review' },
     { label: 'Data', path: '/data' },
+    { label: 'Guide', path: '/guide' },
   ];
 
   onShellClick(event: Event): void {

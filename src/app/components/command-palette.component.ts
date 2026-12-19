@@ -279,6 +279,16 @@ export class CommandPaletteComponent {
         },
       },
       {
+        id: 'nav:guide',
+        label: 'Go to Guide',
+        subtitle: 'How to use Daily Planner effectively',
+        keywords: 'guide help how to use workflow tips',
+        run: () => {
+          void this.router.navigateByUrl('/guide');
+          this.close();
+        },
+      },
+      {
         id: 'lens:all',
         label: 'Lens: All',
         subtitle: 'Show work and personal tasks',

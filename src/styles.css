@@ -21,7 +21,8 @@ dp-today-page,
 dp-week-page,
 dp-month-page,
 dp-review-page,
-dp-data-page {
+dp-data-page,
+dp-guide-page {
   display: flex;
   flex-direction: column;
   gap: 14px;
