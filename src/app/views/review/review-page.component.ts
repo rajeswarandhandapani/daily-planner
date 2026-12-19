@@ -348,7 +348,9 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                     @for (done of row.checks; track $index) {
                       <td class="text-center">{{ done ? '✓' : '·' }}</td>
                     }
-                    <td class="text-right font-mono">{{ row.doneCount }}/7</td>
+                    <td class="text-right font-mono" [class.text-success]="row.met" [class.font-bold]="row.met">
+                      {{ row.doneCount }}/{{ row.targetPerWeek }}@if (row.met) { ✓ }
+                    </td>
                   </tr>
                 }
               </tbody>

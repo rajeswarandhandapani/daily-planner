@@ -1,5 +1,11 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
-import { habitStreak } from '../../domain/logic';
+import {
+  habitStreak,
+  habitTargetPerWeek,
+  habitWeekDoneCount,
+  habitWeeklyStreak,
+} from '../../domain/logic';
+import { HABIT_WEEKLY_TARGETS, type HabitDef } from '../../domain/models';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 @Component({
@@ -41,7 +47,16 @@ import { PlannerStateService } from '../../services/planner-state.service';
               >
                 <span>{{ isChecked(h.id) ? '✓' : '○' }}</span>
                 <span>{{ h.name }}</span>
-                @if (streakOf(h.id) > 0) {
+                @if (targetOf(h) < 7) {
+                  <span class="text-xs opacity-80" [attr.data-week-progress]="h.id">
+                    {{ weekDoneOf(h) }}/{{ targetOf(h) }} wk
+                  </span>
+                  @if (weeklyStreakOf(h) > 0) {
+                    <span class="text-xs opacity-80" [attr.data-streak]="h.id">
+                      🔥 {{ weeklyStreakOf(h) }}w
+                    </span>
+                  }
+                } @else if (streakOf(h.id) > 0) {
                   <span class="text-xs opacity-80" [attr.data-streak]="h.id">
                     🔥 {{ streakOf(h.id) }}
                   </span>
@@ -52,15 +67,28 @@ import { PlannerStateService } from '../../services/planner-state.service';
         }
 
         @if (adding()) {
-          <form class="flex gap-2" (submit)="createHabit($event)">
+          <form class="flex flex-wrap gap-2" (submit)="createHabit($event)">
             <input
               type="text"
-              class="input input-bordered input-sm flex-1 min-h-10"
-              placeholder="e.g. Morning review, Walk 20m"
+              class="input input-bordered input-sm flex-1 min-w-[140px] min-h-10"
+              placeholder="e.g. Morning review, Gym"
               aria-label="New habit name"
               [value]="newName()"
               (input)="newName.set(asValue($event))"
             />
+            <select
+              class="select select-bordered select-sm min-h-10 w-auto"
+              aria-label="Habit weekly target"
+              data-testid="new-habit-target"
+              [value]="'' + newTarget()"
+              (change)="newTarget.set(asNumber($event))"
+            >
+              @for (t of targetOptions; track t) {
+                <option [value]="t" [selected]="t === newTarget()">
+                  {{ t === 7 ? 'Daily' : t + '×/wk' }}
+                </option>
+              }
+            </select>
             <button type="submit" class="btn btn-primary btn-sm min-h-10">Add</button>
           </form>
         }
@@ -72,11 +100,25 @@ export class HabitStripComponent {
   readonly date = input.required<string>();
   readonly state = inject(PlannerStateService);
 
+  readonly targetOptions = HABIT_WEEKLY_TARGETS;
   readonly adding = signal(false);
   readonly newName = signal('');
+  readonly newTarget = signal(7);
 
   isChecked(habitId: string): boolean {
     return Boolean(this.state.days()[this.date()]?.habits?.[habitId]);
+  }
+
+  targetOf(habit: HabitDef): number {
+    return habitTargetPerWeek(habit);
+  }
+
+  weekDoneOf(habit: HabitDef): number {
+    return habitWeekDoneCount(this.state.days(), habit.id, this.date());
+  }
+
+  weeklyStreakOf(habit: HabitDef): number {
+    return habitWeeklyStreak(this.state.days(), habit, this.state.today());
   }
 
   streakOf(habitId: string): number {
@@ -87,11 +129,16 @@ export class HabitStripComponent {
     return (event.target as HTMLInputElement).value;
   }
 
+  asNumber(event: Event): number {
+    return Number((event.target as HTMLSelectElement).value);
+  }
+
   async createHabit(event: Event): Promise<void> {
     event.preventDefault();
-    const ok = await this.state.addHabit(this.newName());
+    const ok = await this.state.addHabit(this.newName(), this.newTarget());
     if (ok) {
       this.newName.set('');
+      this.newTarget.set(7);
       this.adding.set(false);
     }
   }

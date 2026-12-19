@@ -778,6 +778,14 @@ async function noOverflow(page, label) {
   await page.getByRole('button', { name: 'Habit Morning walk' }).click();
   await page.locator('[data-testid="habits-card"]', { hasText: '🔥 1' }).waitFor();
 
+  // Flexible weekly habit target (Gym 4x/wk)
+  await page.locator('[data-testid="habits-card"]').getByRole('button', { name: '+ Habit' }).click();
+  await page.getByRole('textbox', { name: 'New habit name' }).fill('Gym');
+  await page.locator('[data-testid="new-habit-target"]').selectOption('4');
+  await page.locator('[data-testid="habits-card"] button[type="submit"]').click();
+  await page.getByRole('button', { name: 'Habit Gym' }).click();
+  await page.locator('[data-testid="habits-card"]', { hasText: '1/4 wk' }).waitFor();
+
   const note = page.getByRole('textbox', { name: 'Note for this day' });
   await note.fill('<img src=x onerror="window.__xss=1">');
   await page.clock.runFor(500);
@@ -839,6 +847,7 @@ async function noOverflow(page, label) {
   await page.locator('[data-testid="category-breakdown"]').waitFor();
   await page.locator('[data-testid="review-stuck-tasks"]').getByText('Pay electric bill').waitFor();
   await page.locator('[data-testid="review-stuck-tasks"]').getByText('↻ 3').waitFor();
+  await page.locator('table').getByText('1/4').waitFor();
   await page.locator('[data-testid="review-focus-log"]').getByText('Review Q4 mockups').waitFor();
   await page.locator('[data-testid="copy-weekly-summary-btn"]').click();
   await page.locator('#toast', { hasText: 'Copied weekly summary.' }).waitFor();
@@ -885,6 +894,9 @@ async function noOverflow(page, label) {
   assert.equal(await page.locator('[data-testid="daily-focus-target"]').getAttribute('data-met'), 'false');
   await nav(page, 'Data');
   await page.locator('[data-testid="daily-focus-target-select"]').selectOption('4');
+  assert.equal(await page.getByLabel('Weekly target for Gym').inputValue(), '4');
+  await page.getByLabel('Weekly target for Gym').selectOption('3');
+  assert.equal(await page.getByLabel('Weekly target for Gym').inputValue(), '3');
 
   const [remDl] = await Promise.all([
     page.waitForEvent('download'),

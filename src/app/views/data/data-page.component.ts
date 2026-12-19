@@ -12,6 +12,7 @@ import {
   cleanSettings,
   fromIso,
   habitHasHistory,
+  habitTargetPerWeek,
   isoDateOfTimestamp,
   makeBackup,
   reminderSummary,
@@ -20,6 +21,7 @@ import {
   BREAK_PRESETS,
   DAILY_FOCUS_TARGET_PRESETS,
   FOCUS_PRESETS,
+  HABIT_WEEKLY_TARGETS,
   type HabitDef,
 } from '../../domain/models';
 import { PlannerStateService } from '../../services/planner-state.service';
@@ -131,24 +133,51 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Habits</h2>
-        <form class="flex gap-2" (submit)="addHabit($event)">
+        <form class="flex flex-wrap gap-2" (submit)="addHabit($event)">
           <input
             type="text"
-            class="input input-bordered flex-1 min-h-11"
+            class="input input-bordered flex-1 min-w-[140px] min-h-11"
             placeholder="New habit name…"
             aria-label="Add habit"
             [value]="newHabit()"
             (input)="newHabit.set(asValue($event))"
           />
+          <select
+            class="select select-bordered w-auto min-h-11"
+            aria-label="New habit weekly target"
+            [value]="'' + newHabitTarget()"
+            (change)="newHabitTarget.set(asNumber($event))"
+          >
+            @for (t of habitTargets; track t) {
+              <option [value]="t" [selected]="t === newHabitTarget()">
+                {{ t === 7 ? 'Daily' : t + '×/wk' }}
+              </option>
+            }
+          </select>
           <button type="submit" class="btn btn-outline min-h-11">Add</button>
         </form>
 
         @for (h of state.settings().habits; track h.id) {
-          <div class="flex items-center justify-between gap-2 py-1.5 border-t border-base-300">
+          <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-base-300">
             <span class="text-sm" [class.opacity-50]="h.archived" [class.line-through]="h.archived">
               {{ h.name }}
             </span>
             <div class="flex items-center gap-2 text-xs">
+              @if (!h.archived) {
+                <select
+                  class="select select-bordered select-xs w-auto"
+                  data-testid="habit-target-select"
+                  [attr.aria-label]="'Weekly target for ' + h.name"
+                  [value]="'' + targetOf(h)"
+                  (change)="onHabitTargetChange(h.id, $event)"
+                >
+                  @for (t of habitTargets; track t) {
+                    <option [value]="t" [selected]="t === targetOf(h)">
+                      {{ t === 7 ? 'Daily' : t + '×/wk' }}
+                    </option>
+                  }
+                </select>
+              }
               <button
                 type="button"
                 class="link opacity-80"
@@ -287,7 +316,9 @@ export class DataPageComponent {
   readonly focusPresets = FOCUS_PRESETS;
   readonly breakPresets = BREAK_PRESETS;
   readonly dailyFocusTargetPresets = DAILY_FOCUS_TARGET_PRESETS;
+  readonly habitTargets = HABIT_WEEKLY_TARGETS;
   readonly newHabit = signal('');
+  readonly newHabitTarget = signal(7);
 
   readonly dayChips = DAY_ORDER.map(d => {
     const dt = fromIso(addDays('2026-11-23', (d + 6) % 7));
@@ -314,6 +345,18 @@ export class DataPageComponent {
 
   asValue(event: Event): string {
     return (event.target as HTMLInputElement).value;
+  }
+
+  asNumber(event: Event): number {
+    return Number((event.target as HTMLSelectElement).value);
+  }
+
+  targetOf(habit: HabitDef): number {
+    return habitTargetPerWeek(habit);
+  }
+
+  onHabitTargetChange(habitId: string, event: Event): void {
+    void this.state.setHabitTarget(habitId, this.asNumber(event));
   }
 
   hasHistory(habit: HabitDef): boolean {
@@ -346,8 +389,11 @@ export class DataPageComponent {
 
   async addHabit(event: Event): Promise<void> {
     event.preventDefault();
-    const ok = await this.state.addHabit(this.newHabit());
-    if (ok) this.newHabit.set('');
+    const ok = await this.state.addHabit(this.newHabit(), this.newHabitTarget());
+    if (ok) {
+      this.newHabit.set('');
+      this.newHabitTarget.set(7);
+    }
   }
 
   async onReminderToggle(event: Event): Promise<void> {

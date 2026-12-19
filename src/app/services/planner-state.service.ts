@@ -972,7 +972,7 @@ export class PlannerStateService {
 
   // --- Habits Management ---
 
-  async addHabit(name: string): Promise<boolean> {
+  async addHabit(name: string, targetPerWeek = 7): Promise<boolean> {
     const clean = name.trim().slice(0, 80);
     if (!clean) {
       this.toast.show('Enter a habit name.');
@@ -987,9 +987,27 @@ export class PlannerStateService {
       this.toast.show('That habit already exists.');
       return false;
     }
-    const nextHabit: HabitDef = { id: uid('hab'), name: clean };
+    const target = Math.max(1, Math.min(7, Math.round(targetPerWeek)));
+    const nextHabit: HabitDef =
+      target < 7
+        ? { id: uid('hab'), name: clean, targetPerWeek: target }
+        : { id: uid('hab'), name: clean };
     await this.updateSettings(prev => ({ ...prev, habits: [...prev.habits, nextHabit] }));
     return true;
+  }
+
+  async setHabitTarget(habitId: string, targetPerWeek: number): Promise<void> {
+    const target = Math.max(1, Math.min(7, Math.round(targetPerWeek)));
+    await this.updateSettings(prev => ({
+      ...prev,
+      habits: prev.habits.map(h => {
+        if (h.id !== habitId) return h;
+        const next: HabitDef = { ...h };
+        if (target < 7) next.targetPerWeek = target;
+        else delete next.targetPerWeek;
+        return next;
+      }),
+    }));
   }
 
   async renameHabit(habitId: string, name: string): Promise<void> {

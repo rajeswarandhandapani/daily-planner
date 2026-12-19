@@ -797,6 +797,42 @@ export function habitStreak(
   return streak;
 }
 
+export function habitTargetPerWeek(habit: Pick<HabitDef, 'targetPerWeek'>): number {
+  const n = habit.targetPerWeek;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 7 ? n : 7;
+}
+
+export function habitWeekDoneCount(
+  days: Record<string, DayRecord>,
+  habitId: string,
+  refIso: string,
+): number {
+  let count = 0;
+  for (const d of weekDates(mondayOf(refIso))) {
+    if (days[d]?.habits?.[habitId]) count += 1;
+  }
+  return count;
+}
+
+export function habitWeeklyStreak(
+  days: Record<string, DayRecord>,
+  habit: Pick<HabitDef, 'id' | 'targetPerWeek'>,
+  todayIso: string,
+): number {
+  const target = habitTargetPerWeek(habit);
+  let cursorMonday = mondayOf(todayIso);
+  if (habitWeekDoneCount(days, habit.id, cursorMonday) < target) {
+    cursorMonday = addDays(cursorMonday, -7);
+  }
+  let streak = 0;
+  for (let i = 0; i < 260; i++) {
+    if (habitWeekDoneCount(days, habit.id, cursorMonday) < target) break;
+    streak += 1;
+    cursorMonday = addDays(cursorMonday, -7);
+  }
+  return streak;
+}
+
 export function habitHasHistory(days: Record<string, DayRecord>, habitId: string): boolean {
   for (const day of Object.values(days)) {
     if (day.habits?.[habitId]) return true;
@@ -838,6 +874,8 @@ export interface HabitWeekRow {
   habit: HabitDef;
   checks: boolean[];
   doneCount: number;
+  targetPerWeek: number;
+  met: boolean;
 }
 
 export interface WeeklyReviewData {
@@ -926,15 +964,17 @@ export function weeklyReview(
   const stuck = stuckTasks(weekTasks);
 
   const activeHabits = habits.filter(h => !h.archived);
-  let habitDoneTotal = 0;
+  let habitAchieved = 0;
+  let habitTargetTotal = 0;
   const habitRows: HabitWeekRow[] = activeHabits.map(habit => {
     const checks = dates.map(d => Boolean(days[d]?.habits?.[habit.id]));
     const doneCount = checks.filter(Boolean).length;
-    habitDoneTotal += doneCount;
-    return { habit, checks, doneCount };
+    const targetPerWeek = habitTargetPerWeek(habit);
+    habitAchieved += Math.min(doneCount, targetPerWeek);
+    habitTargetTotal += targetPerWeek;
+    return { habit, checks, doneCount, targetPerWeek, met: doneCount >= targetPerWeek };
   });
-  const habitSlots = activeHabits.length * 7;
-  const habitPct = habitSlots > 0 ? Math.round((habitDoneTotal / habitSlots) * 100) : 0;
+  const habitPct = habitTargetTotal > 0 ? Math.round((habitAchieved / habitTargetTotal) * 100) : 0;
 
   return {
     monday,
@@ -1422,6 +1462,10 @@ export function cleanSettings(raw: unknown): PlannerSettings {
       seenHabitIds.add(id);
       const def: HabitDef = { id, name };
       if (h['archived'] === true) def.archived = true;
+      const target = Number(h['targetPerWeek']);
+      if (Number.isInteger(target) && target >= 1 && target <= 6) {
+        def.targetPerWeek = target;
+      }
       habits.push(def);
     }
   }

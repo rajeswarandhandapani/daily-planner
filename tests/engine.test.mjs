@@ -25,6 +25,9 @@ import {
   groupTasksByCategory,
   habitHasHistory,
   habitStreak,
+  habitTargetPerWeek,
+  habitWeekDoneCount,
+  habitWeeklyStreak,
   isEmptyDayRecord,
   isIsoDate,
   isPomodoroSession,
@@ -1035,6 +1038,45 @@ test('isEmptyDayRecord and backup round-trip preserve evening shutdown and first
   assert.equal(parsed.days.length, 2);
   assert.equal(parsed.days.find(d => d.date === '2026-11-25')?.firstThingNext, 'Draft RFC');
   assert.equal(parsed.days.find(d => d.date === '2026-11-26')?.shutdownAt, '2026-11-26T22:00:00Z');
+});
+
+test('flexible weekly habit targets compute week progress, weekly streaks, weighted habitPct, and backup round-trip', () => {
+  const gym = { id: 'gym', name: 'Gym', targetPerWeek: 3 };
+  const daily = { id: 'read', name: 'Read' };
+  assert.equal(habitTargetPerWeek(gym), 3);
+  assert.equal(habitTargetPerWeek(daily), 7);
+  assert.equal(habitTargetPerWeek({ targetPerWeek: 99 }), 7);
+
+  const days = {
+    // Previous week (Mon Nov 16 - Sun Nov 22): 3 Gym days -> met!
+    '2026-11-16': { date: '2026-11-16', habits: { gym: true }, note: '', sessions: [] },
+    '2026-11-18': { date: '2026-11-18', habits: { gym: true }, note: '', sessions: [] },
+    '2026-11-20': { date: '2026-11-20', habits: { gym: true }, note: '', sessions: [] },
+    // Current week (Mon Nov 23 - Sun Nov 29): 4 Gym days -> met (capped at 3 for habitPct)!
+    '2026-11-23': { date: '2026-11-23', habits: { gym: true }, note: '', sessions: [] },
+    '2026-11-24': { date: '2026-11-24', habits: { gym: true }, note: '', sessions: [] },
+    '2026-11-25': { date: '2026-11-25', habits: { gym: true }, note: '', sessions: [] },
+    '2026-11-26': { date: '2026-11-26', habits: { gym: true }, note: '', sessions: [] },
+  };
+  assert.equal(habitWeekDoneCount(days, 'gym', '2026-11-25'), 4);
+  assert.equal(habitWeeklyStreak(days, gym, '2026-11-25'), 2);
+
+  const review = weeklyReview([], days, '2026-11-23', [gym]);
+  assert.equal(review.habitPct, 100);
+  assert.equal(review.habitRows[0].targetPerWeek, 3);
+  assert.equal(review.habitRows[0].met, true);
+
+  const cleaned = cleanSettings({
+    habits: [
+      { id: 'gym', name: 'Gym', targetPerWeek: 3 },
+      { id: 'read', name: 'Read', targetPerWeek: 7 },
+    ],
+  });
+  assert.equal(cleaned.habits[0].targetPerWeek, 3);
+  assert.equal('targetPerWeek' in cleaned.habits[1], false);
+
+  const roundTrip = parseBackup(makeBackup([], [], [], cleaned));
+  assert.equal(roundTrip.settings.habits[0].targetPerWeek, 3);
 });
 
 

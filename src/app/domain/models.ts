@@ -53,6 +53,7 @@ export const CAPACITY_PRESETS = [240, 300, 360, 420, 480, 600] as const;
 export const FOCUS_PRESETS = [15, 25, 45, 50] as const;
 export const BREAK_PRESETS = [5, 10] as const;
 export const DAILY_FOCUS_TARGET_PRESETS = [0, 2, 4, 6, 8] as const;
+export const HABIT_WEEKLY_TARGETS = [7, 6, 5, 4, 3, 2, 1] as const;
 
 export interface Subtask {
   id: string;
@@ -110,6 +111,8 @@ export interface HabitDef {
   id: string;
   name: string;
   archived?: boolean;
+  /** Target days per week (1..7). Defaults to 7 (daily) when omitted. */
+  targetPerWeek?: number;
 }
 
 export interface GoalItem {
