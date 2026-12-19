@@ -68,7 +68,9 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 }
                 @if (isFocusing()) {
                   <span
-                    class="badge badge-primary badge-sm font-mono font-bold gap-1"
+                    class="badge badge-sm font-mono font-bold gap-1"
+                    [class.badge-warning]="focusTimer.paused()"
+                    [class.badge-primary]="!focusTimer.paused()"
                     data-testid="card-focus-countdown"
                   >
                     {{ focusTimer.formattedTime() }}

@@ -817,12 +817,13 @@ export class PlannerStateService {
     minutes: number,
     completed?: boolean,
     focusGoal?: string,
-  ): Promise<void> {
+    sessionId?: string,
+  ): Promise<FocusSession> {
     const mins = Math.max(1, Math.min(480, Math.round(minutes)));
     const day = this.getOrCreateDay(date);
     const cleanGoal = focusGoal?.trim().slice(0, MAX_TITLE_LEN) ?? '';
     const session: FocusSession = {
-      id: uid('fs'),
+      id: sessionId?.trim().slice(0, 64) || uid('fs'),
       taskId,
       kind,
       minutes: mins,
@@ -832,6 +833,28 @@ export class PlannerStateService {
     };
     day.sessions.push(session);
     await this.saveDay(day);
+    return session;
+  }
+
+  /** Extends an existing focus session in place (used for "+10m Keep flowing"). */
+  async extendSession(date: string, sessionId: string, addMinutes: number): Promise<boolean> {
+    const delta = Math.max(1, Math.round(addMinutes));
+    const existing = this.days()[date];
+    if (!existing) return false;
+    const idx = existing.sessions.findIndex(s => s.id === sessionId);
+    if (idx === -1) return false;
+    const sessions = existing.sessions.map((s, i) =>
+      i === idx
+        ? { ...s, minutes: Math.min(480, s.minutes + delta), endedAt: new Date().toISOString() }
+        : s,
+    );
+    await this.saveDay({
+      date: existing.date,
+      habits: { ...existing.habits },
+      note: existing.note,
+      sessions,
+    });
+    return true;
   }
 
   // --- Habits Management ---

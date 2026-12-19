@@ -741,7 +741,13 @@ dp-habit-strip {
   right: 0;
   bottom: 0;
   height: 4px;
+  border-radius: 0 0 0.875rem 0.875rem;
+  overflow: hidden;
   background: color-mix(in oklab, var(--color-neutral-content) 22%, transparent);
+}
+
+body:has(#focus:not([hidden])) .app-main {
+  padding-bottom: 96px;
 }
 
 #focus-fill {

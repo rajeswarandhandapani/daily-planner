@@ -536,6 +536,19 @@ async function noOverflow(page, label) {
   await page.locator('[data-testid="focus-park-count"]', { hasText: '(2)' }).waitFor();
   assert.equal(await page.locator('#focus').isVisible(), true, 'Parking a thought keeps focus timer running');
 
+  // Pause/Resume keeps countdown frozen and reflects Paused state in Focus Bar + PiP
+  await page.locator('[data-testid="focus-pause-btn"]').click();
+  await page.locator('[data-testid="focus-pause-btn"]', { hasText: 'Resume' }).waitFor();
+  const pausedTimeBefore = await page.locator('#focus-time').textContent();
+  const pipPausedBadge = await page.evaluate(
+    () => window.__pipWindows[1].document.querySelector('.pip-pill')?.textContent,
+  );
+  assert.equal(pipPausedBadge, 'Paused', 'Mini timer shows Paused badge');
+  await page.clock.fastForward(5 * 60 * 1000);
+  assert.equal(await page.locator('#focus-time').textContent(), pausedTimeBefore, 'Countdown stays frozen while paused');
+  await page.locator('[data-testid="focus-pause-btn"]').click();
+  await page.locator('[data-testid="focus-pause-btn"]', { hasText: 'Pause' }).waitFor();
+
   await page.clock.fastForward(65 * 1000);
   await page.waitForFunction(() => window.__badges.at(-1) === 24, null, { timeout: 3000 });
   const pipUpdatedTime = await page.evaluate(() => window.__pipWindows[1].document.querySelector('[data-pip-time]')?.textContent);
@@ -575,6 +588,17 @@ async function noOverflow(page, label) {
     'Synced day payload marks completed Pomodoro session with focusGoal',
   );
 
+  // "+10m Keep flowing" extends P1 in place (25m -> 35m) without creating P2
+  await completeDialog.locator('[data-testid="keep-flowing-btn"]').click();
+  await completeDialog.waitFor({ state: 'hidden' });
+  await page.locator('#focus').waitFor({ state: 'visible' });
+  assert.match((await page.locator('#focus-time').textContent()) || '', /^10:|^9:59/, 'Keep flowing starts 10m block');
+  await page.clock.fastForward(10 * 60 * 1000 + 1000);
+  await completeDialog.waitFor({ state: 'visible' });
+  await completeDialog.getByRole('heading', { name: 'Pomodoro P1 complete!' }).waitFor();
+  assert.match(await completeDialog.textContent(), /35m/, 'Extended P1 reports combined 35m duration');
+  assert.match((await p1Pill.getAttribute('title')) || '', /35m/, 'P1 pill tooltip updated to 35m');
+
   // Starting P2 from the completion dialog also asks what single thing to focus on next
   await completeDialog.getByRole('button', { name: 'Start P2' }).click();
   await completeDialog.waitFor({ state: 'hidden' });
@@ -612,6 +636,29 @@ async function noOverflow(page, label) {
   assert.equal(await page.locator('[data-bucket-category="family"] [data-testid="bucket-pomodoro-pill"]').count(), 0, 'bucket parent does not show P1/P2 pills');
   await page.locator('[data-bucket-category="family"] [data-testid="bucket-days-worked"]', { hasText: '1d worked' }).waitFor();
   await page.locator('[data-bucket-category="family"] [data-testid="bucket-focus-sessions"]', { hasText: '1 focus session · 23m' }).waitFor();
+
+  // Per-session length override (15m) + subtask selection & "✓ Step done" from completion modal
+  await designCard.getByRole('button', { name: 'Edit Design sync' }).click();
+  await designCard.getByRole('textbox', { name: 'New subtask' }).fill('Polish header spacing');
+  await designCard.getByRole('button', { name: '+ Step' }).click();
+  await designCard.getByText('Polish header spacing').waitFor();
+  await designCard.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('button', { name: 'Focus on Design sync' }).click();
+  await focusStartDialog.waitFor({ state: 'visible' });
+  await focusStartDialog.locator('[data-testid="focus-len-pill"][data-minutes="15"]').click();
+  await focusStartDialog.locator('[data-testid="focus-step-chip"]', { hasText: 'Polish header spacing' }).click();
+  await startFocusSubmit.click();
+  await focusStartDialog.waitFor({ state: 'hidden' });
+  await page.locator('#focus').waitFor({ state: 'visible' });
+  assert.match((await page.locator('#focus-time').textContent()) || '', /^15:|^14:59/, 'Per-session 15m pill sets timer to 15m');
+  await page.clock.fastForward(15 * 60 * 1000 + 1000);
+  await completeDialog.waitFor({ state: 'visible' });
+  await completeDialog.locator('[data-testid="complete-subtask-btn"]').click();
+  await completeDialog.locator('[data-testid="subtask-completed-badge"]').waitFor();
+  await completeDialog.getByRole('button', { name: 'Dismiss' }).click();
+  await completeDialog.waitFor({ state: 'hidden' });
+  await designCard.getByText('1/1 steps').waitFor();
 
   // 6. Automatic daily carry-forward: create pending task on Yesterday, reload, assert auto-carried to Today with ↻ 1
   await page.getByRole('button', { name: 'Previous day' }).click();

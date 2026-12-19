@@ -37,7 +37,7 @@ import { FocusTimerService } from '../services/focus-timer.service';
             <span class="focus-bar-sub" data-testid="focus-bar-task">{{ timer.label() }}</span>
           }
         </div>
-        <b id="focus-time">{{ timer.formattedTime() }}</b>
+        <b id="focus-time" [class.opacity-60]="timer.paused()">{{ timer.formattedTime() }}</b>
         <button
           type="button"
           class="btn btn-xs btn-outline"
@@ -53,6 +53,16 @@ import { FocusTimerService } from '../services/focus-timer.service';
           (click)="timer.adjust(5)"
         >
           +5
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs btn-outline"
+          [class.btn-warning]="timer.paused()"
+          data-testid="focus-pause-btn"
+          [attr.aria-label]="timer.paused() ? 'Resume timer' : 'Pause timer'"
+          (click)="timer.togglePause()"
+        >
+          {{ timer.paused() ? 'Resume' : 'Pause' }}
         </button>
         <button
           type="button"
