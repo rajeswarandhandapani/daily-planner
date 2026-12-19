@@ -12,6 +12,7 @@ import { shortDate } from '../../kit/dates';
 import {
   addDays,
   isStuckTask,
+  isWaitingTask,
   isoDateOfTimestamp,
   nextMonday,
   type TaskPomodoro,
@@ -35,6 +36,8 @@ import { PlannerStateService } from '../../services/planner-state.service';
       [class.is-done]="task().done"
       [class.is-conflict]="conflict()"
       [class.is-stuck]="isStuck()"
+      [class.is-spotlight]="!!task().spotlight && !task().done"
+      [class.is-waiting]="isWaiting()"
       [class.is-editing]="editing()"
       [class.is-focusing]="isFocusing()"
       [attr.data-task]="task().id"
@@ -67,6 +70,30 @@ import { PlannerStateService } from '../../services/planner-state.service';
 
             <div class="task-card-actions flex items-center gap-1 flex-none">
               @if (!task().done) {
+                @if (isWaiting()) {
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-xs"
+                    data-testid="unblock-btn"
+                    [attr.aria-label]="'Unblock ' + task().title"
+                    (click)="state.setWaitingOn(task().id, null)"
+                  >
+                    Unblock
+                  </button>
+                } @else if (task().date !== null) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs px-1"
+                    [class.text-warning]="task().spotlight"
+                    data-testid="spotlight-btn"
+                    [attr.aria-pressed]="'' + !!task().spotlight"
+                    [attr.aria-label]="(task().spotlight ? 'Clear main event: ' : 'Set as main event: ') + task().title"
+                    title="Main event for this day"
+                    (click)="state.setSpotlight(task().id)"
+                  >
+                    {{ task().spotlight ? '★' : '☆' }}
+                  </button>
+                }
                 @if (task().date !== null && !task().sourceTaskId) {
                   <button
                     type="button"
@@ -173,6 +200,12 @@ import { PlannerStateService } from '../../services/planner-state.service';
             @if (task().done && completedDate(); as doneDate) {
               <span class="badge badge-success badge-outline badge-xs" data-testid="completed-badge">
                 Done {{ formatShort(doneDate) }}
+              </span>
+            }
+
+            @if (isWaiting()) {
+              <span class="badge badge-info badge-outline badge-xs" data-testid="waiting-badge">
+                ⏳ Waiting: {{ task().waitingOn }}
               </span>
             }
 
@@ -386,6 +419,18 @@ import { PlannerStateService } from '../../services/planner-state.service';
             </div>
 
             <label class="flex flex-col gap-1">
+              <span class="text-xs opacity-70">Waiting on (optional)</span>
+              <input
+                type="text"
+                class="input input-bordered input-sm w-full"
+                placeholder="e.g. PR review from Sam, delivery…"
+                aria-label="Waiting on"
+                [value]="editWaitingOn()"
+                (input)="editWaitingOn.set(asValue($event))"
+              />
+            </label>
+
+            <label class="flex flex-col gap-1">
               <span class="text-xs opacity-70">Notes</span>
               <textarea
                 rows="2"
@@ -508,8 +553,10 @@ export class TaskCardComponent {
   readonly editCategory = signal<CategoryId>('work');
   readonly editPriority = signal<Priority>('normal');
   readonly editMonthly = signal(false);
+  readonly editWaitingOn = signal('');
   readonly editNotes = signal('');
   readonly newSubtask = signal('');
+  readonly isWaiting = computed(() => isWaitingTask(this.task()));
 
   readonly focusedMin = computed(() => this.state.focusMinutesByTask()[this.task().id] ?? 0);
   readonly pomodoroSessions = computed(
@@ -548,6 +595,7 @@ export class TaskCardComponent {
       this.editCategory.set(t.category);
       this.editPriority.set(t.priority);
       this.editMonthly.set(t.recurrence === 'monthly');
+      this.editWaitingOn.set(t.waitingOn ?? '');
       this.editNotes.set(t.notes);
     }
     this.editing.set(next);
@@ -584,6 +632,7 @@ export class TaskCardComponent {
       startTime: resolvedDate ? rawTime : null,
       category: this.editCategory(),
       priority: this.editPriority(),
+      waitingOn: this.editWaitingOn().trim() || null,
       notes: this.editNotes(),
       recurrence: this.task().sourceTaskId ? 'none' : this.editMonthly() ? 'monthly' : 'none',
     });

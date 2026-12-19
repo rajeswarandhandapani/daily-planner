@@ -28,6 +28,7 @@ import {
   isIsoDate,
   isPomodoroSession,
   isStuckTask,
+  isWaitingTask,
   isoDateOfTimestamp,
   localTimeOfTimestamp,
   makeBackup,
@@ -999,6 +1000,25 @@ test('matchesContextLens and filterTasksByLens partition work/career from person
   assert.deepEqual(filterTasksByLens(list, 'all').map(t => t.id), ['w', 'c', 'p', 'f', 'pk']);
   assert.deepEqual(filterTasksByLens(list, 'work').map(t => t.id), ['w', 'c']);
   assert.deepEqual(filterTasksByLens(list, 'personal').map(t => t.id), ['p', 'f', 'pk']);
+});
+
+test('isWaitingTask skips stuck flag and rolloverCount increment while backup round-trips waitingOn and spotlight', () => {
+  const waiting = task({ id: 'w1', date: '2026-11-24', rolloverCount: 4, waitingOn: 'PR review', done: false });
+  const waitingDone = task({ id: 'w2', date: '2026-11-24', rolloverCount: 0, waitingOn: 'Reply', done: true });
+  const spot = task({ id: 'sp1', date: '2026-11-25', spotlight: true });
+
+  assert.equal(isWaitingTask(waiting), true);
+  assert.equal(isWaitingTask(waitingDone), false);
+  assert.equal(isStuckTask(waiting), false);
+
+  const carried = carryForwardPending([waiting], '2026-11-25');
+  assert.equal(carried.movedCount, 1);
+  assert.equal(carried.tasks[0].date, '2026-11-25');
+  assert.equal(carried.tasks[0].rolloverCount, 4, 'waiting task rolloverCount does not increment');
+
+  const roundTrip = parseBackup(makeBackup([waiting, spot], [], [], DEFAULT_SETTINGS));
+  assert.equal(roundTrip.tasks.find(t => t.id === 'w1')?.waitingOn, 'PR review');
+  assert.equal(roundTrip.tasks.find(t => t.id === 'sp1')?.spotlight, true);
 });
 
 

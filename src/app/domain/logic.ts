@@ -650,9 +650,14 @@ export function top3CountOnScope(
   return count;
 }
 
-/** True when an incomplete task has rolled over 3 or more times and needs unsticking. */
-export function isStuckTask(task: Pick<TaskItem, 'done' | 'rolloverCount'>): boolean {
-  return !task.done && task.rolloverCount >= STUCK_ROLLOVER_THRESHOLD;
+/** True when an incomplete task is blocked waiting on an external dependency. */
+export function isWaitingTask(task: Pick<TaskItem, 'done' | 'waitingOn'>): boolean {
+  return !task.done && Boolean(task.waitingOn?.trim());
+}
+
+/** True when an incomplete non-waiting task has rolled over 3 or more times and needs unsticking. */
+export function isStuckTask(task: Pick<TaskItem, 'done' | 'rolloverCount' | 'waitingOn'>): boolean {
+  return !task.done && !isWaitingTask(task) && task.rolloverCount >= STUCK_ROLLOVER_THRESHOLD;
 }
 
 /** Returns incomplete tasks with rolloverCount >= 3, highest rolloverCount first. */
@@ -715,7 +720,7 @@ export function rolloverTo(
       ...t,
       date: targetIso,
       top3: nextTop3,
-      rolloverCount: t.rolloverCount + 1,
+      rolloverCount: isWaitingTask(t) ? t.rolloverCount : t.rolloverCount + 1,
     };
   });
 
@@ -1482,6 +1487,7 @@ function cleanTask(raw: unknown): TaskItem | null {
   const order = clampInt(t['order'], 0, 100000, 0);
   const sourceTaskId = trimCap(t['sourceTaskId'], 64) || null;
   const goalId = trimCap(t['goalId'], 64) || null;
+  const waitingOn = trimCap(t['waitingOn'], MAX_TITLE_LEN) || null;
   const createdAt =
     typeof t['createdAt'] === 'string' && t['createdAt']
       ? t['createdAt'].slice(0, 40)
@@ -1506,6 +1512,8 @@ function cleanTask(raw: unknown): TaskItem | null {
   };
   if (sourceTaskId) cleaned.sourceTaskId = sourceTaskId;
   if (goalId) cleaned.goalId = goalId;
+  if (waitingOn) cleaned.waitingOn = waitingOn;
+  if (t['spotlight'] === true) cleaned.spotlight = true;
   if (t['recurrence'] === 'monthly') cleaned.recurrence = 'monthly';
   return cleaned;
 }

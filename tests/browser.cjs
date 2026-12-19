@@ -682,6 +682,25 @@ async function noOverflow(page, label) {
   await page.locator('dp-task-card', { hasText: 'Design sync' }).waitFor({ state: 'visible' });
   await page.locator('dp-task-card', { hasText: 'Book family flight' }).waitFor({ state: 'visible' });
 
+  // Single Daily Spotlight (Main event) + Waiting On state & Unblock
+  await designCard.locator('[data-testid="spotlight-btn"]').click();
+  await page.locator('[data-testid="spotlight-section"]').getByText('Design sync').waitFor();
+  assert.equal(await page.locator('dp-task-card', { hasText: 'Design sync' }).count(), 1, 'Spotlight moves card without duplicating');
+  await noOverflow(page, 'Today spotlight (390px)');
+  await designCard.locator('[data-testid="spotlight-btn"]').click();
+  await page.locator('[data-testid="spotlight-section"]').waitFor({ state: 'hidden' });
+
+  const familyCard = page.locator('dp-task-card', { hasText: 'Book family flight' });
+  await familyCard.getByRole('button', { name: 'Edit Book family flight' }).click();
+  await familyCard.getByLabel('Waiting on').fill('Airline confirmation');
+  await familyCard.getByRole('button', { name: 'Save changes' }).click();
+  await page.locator('[data-testid="waiting-section"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="waiting-section-toggle"]').click();
+  await page.locator('[data-testid="waiting-section"] [data-testid="waiting-badge"]', { hasText: 'Waiting: Airline confirmation' }).waitFor();
+  await page.locator('[data-testid="waiting-section"] [data-testid="unblock-btn"]').click();
+  await page.locator('[data-testid="waiting-section"]').waitFor({ state: 'hidden' });
+  await page.locator('[data-category="family"]').getByText('Book family flight').waitFor();
+
   // 6. Automatic daily carry-forward: create pending task on Yesterday, reload, assert auto-carried to Today with ↻ 1
   await page.getByRole('button', { name: 'Previous day' }).click();
   await page.getByRole('heading', { name: 'Tuesday, November 24' }).waitFor();

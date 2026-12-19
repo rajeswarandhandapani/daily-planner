@@ -23,6 +23,7 @@ import {
   formatDayFocusMarkdown,
   formatDuration,
   groupTasksByCategory,
+  isWaitingTask,
   mondayOf,
   sortTasksByPriority,
   sortTimedTasks,
@@ -251,6 +252,17 @@ import { TaskCardComponent } from './task-card.component';
               </div>
             } @else {
               <div class="flex flex-col gap-3">
+                @if (spotlightTask(); as main) {
+                  <section class="flex flex-col gap-2 pb-2 border-b border-base-300" data-testid="spotlight-section">
+                    <div class="flex items-center justify-between gap-2">
+                      <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0 text-warning">
+                        <span>★ Main event</span>
+                      </h3>
+                    </div>
+                    <dp-task-card [task]="main" [conflict]="conflicts().has(main.id)" [showCategory]="true" />
+                  </section>
+                }
+
                 @if (scheduledTasks().length > 0) {
                   <section class="flex flex-col gap-2" data-testid="scheduled-section">
                     <div class="flex items-center justify-between gap-2">
@@ -291,6 +303,28 @@ import { TaskCardComponent } from './task-card.component';
                       </section>
                     }
                   </div>
+                }
+
+                @if (waitingTasks().length > 0) {
+                  <section class="flex flex-col gap-2 pt-2 border-t border-base-300" data-testid="waiting-section">
+                    <button
+                      type="button"
+                      class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer text-xs font-bold uppercase tracking-wide opacity-75"
+                      data-testid="waiting-section-toggle"
+                      [attr.aria-expanded]="'' + isWaitingExpanded()"
+                      (click)="isWaitingExpanded.set(!isWaitingExpanded())"
+                    >
+                      <span>{{ isWaitingExpanded() ? '▾' : '▸' }} Waiting on</span>
+                      <span class="badge badge-xs badge-ghost">{{ waitingTasks().length }}</span>
+                    </button>
+                    @if (isWaitingExpanded()) {
+                      <div class="sticky-board-grid">
+                        @for (t of waitingTasks(); track t.id) {
+                          <dp-task-card [task]="t" [conflict]="false" [showCategory]="true" />
+                        }
+                      </div>
+                    }
+                  </section>
                 }
               </div>
             }
@@ -552,6 +586,28 @@ import { TaskCardComponent } from './task-card.component';
                     }
                   </div>
                 }
+
+                @if (waitingTasks().length > 0) {
+                  <section class="flex flex-col gap-2 pt-2 border-t border-base-300" data-testid="waiting-section">
+                    <button
+                      type="button"
+                      class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer text-xs font-bold uppercase tracking-wide opacity-75"
+                      data-testid="waiting-section-toggle"
+                      [attr.aria-expanded]="'' + isWaitingExpanded()"
+                      (click)="isWaitingExpanded.set(!isWaitingExpanded())"
+                    >
+                      <span>{{ isWaitingExpanded() ? '▾' : '▸' }} Waiting on</span>
+                      <span class="badge badge-xs badge-ghost">{{ waitingTasks().length }}</span>
+                    </button>
+                    @if (isWaitingExpanded()) {
+                      <div class="sticky-board-grid">
+                        @for (t of waitingTasks(); track t.id) {
+                          <dp-task-card [task]="t" [conflict]="false" [showCategory]="true" />
+                        }
+                      </div>
+                    }
+                  </section>
+                }
               </div>
             }
           </div>
@@ -573,6 +629,7 @@ export class TodayPageComponent {
   readonly noteStatus = signal('');
   readonly isBucketExpanded = signal(true);
   readonly isFocusLogExpanded = signal(false);
+  readonly isWaitingExpanded = signal(false);
   readonly selectedBucketIds = signal<Set<string>>(new Set());
 
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -697,20 +754,34 @@ export class TodayPageComponent {
     return ids.length > 0 && ids.every(id => this.selectedBucketIds().has(id));
   });
 
-  readonly conflicts = computed(() => detectConflicts(this.filteredTasks()));
+  readonly waitingTasks = computed(() => this.filteredTasks().filter(isWaitingTask));
+  readonly activeFilteredTasks = computed(() =>
+    this.filteredTasks().filter(t => !isWaitingTask(t)),
+  );
+  readonly spotlightTask = computed(
+    () => this.activeFilteredTasks().find(t => t.spotlight) ?? null,
+  );
+  readonly remainingActiveTasks = computed(() => {
+    const spId = this.spotlightTask()?.id;
+    return spId
+      ? this.activeFilteredTasks().filter(t => t.id !== spId)
+      : this.activeFilteredTasks();
+  });
+
+  readonly conflicts = computed(() => detectConflicts(this.activeFilteredTasks()));
 
   readonly currentWeekPlanId = computed(() => weekPlanId(this.state.selectedDate()));
   readonly weeklyGoals = computed(() => this.state.plans()[this.currentWeekPlanId()]?.goals ?? []);
   readonly weeklyGoalsDone = computed(() => this.weeklyGoals().filter(g => g.done).length);
 
   readonly scheduledTasks = computed(() =>
-    sortTimedTasks(this.filteredTasks().filter(t => t.startTime !== null)),
+    sortTimedTasks(this.remainingActiveTasks().filter(t => t.startTime !== null)),
   );
   readonly scheduledDoneCount = computed(
     () => this.scheduledTasks().filter(t => t.done).length,
   );
   readonly untimedGroups = computed(() =>
-    groupTasksByCategory(this.filteredTasks().filter(t => t.startTime === null)),
+    groupTasksByCategory(this.remainingActiveTasks().filter(t => t.startTime === null)),
   );
 
   constructor() {

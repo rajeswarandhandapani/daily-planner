@@ -417,6 +417,20 @@ export class PlannerStateService {
     } else if (patch.goalId) {
       updated.goalId = patch.goalId;
     }
+    if (patch.waitingOn !== undefined) {
+      const cleanWait = (patch.waitingOn ?? '').trim().slice(0, MAX_TITLE_LEN);
+      if (cleanWait) {
+        updated.waitingOn = cleanWait;
+        delete updated.spotlight;
+      } else {
+        delete updated.waitingOn;
+      }
+    }
+    if (patch.spotlight === true && !updated.waitingOn) {
+      updated.spotlight = true;
+    } else if (patch.spotlight === false) {
+      delete updated.spotlight;
+    }
 
     this.tasks.update(list => list.map(t => (t.id === id ? updated : t)));
     await this.store.putTask(updated);
@@ -585,6 +599,51 @@ export class PlannerStateService {
     const updated: TaskItem = { ...current, top3: nextTop3 };
     this.tasks.update(list => list.map(t => (t.id === id ? updated : t)));
     await this.store.putTask(updated);
+  }
+
+  /** Marks a single daily task as the day's "Main event", clearing any previous spotlight on that date. */
+  async setSpotlight(id: string): Promise<void> {
+    const target = this.tasks().find(t => t.id === id);
+    if (!target || target.done || target.date === null || target.waitingOn?.trim()) return;
+    const nextVal = !target.spotlight;
+    const changed: TaskItem[] = [];
+    this.tasks.update(list =>
+      list.map(t => {
+        if (t.id === id) {
+          const next: TaskItem = { ...t };
+          if (nextVal) next.spotlight = true;
+          else delete next.spotlight;
+          changed.push(next);
+          return next;
+        }
+        if (nextVal && t.date === target.date && t.spotlight) {
+          const cleared: TaskItem = { ...t };
+          delete cleared.spotlight;
+          changed.push(cleared);
+          return cleared;
+        }
+        return t;
+      }),
+    );
+    if (changed.length > 0) {
+      await this.store.putTasks(changed);
+    }
+    if (nextVal) {
+      this.toast.show(`Main event set: “${target.title}”.`);
+    }
+  }
+
+  async setWaitingOn(id: string, rawWaitingOn: string | null): Promise<void> {
+    const current = this.tasks().find(t => t.id === id);
+    if (!current) return;
+    const clean = (rawWaitingOn ?? '').trim().slice(0, MAX_TITLE_LEN) || null;
+    const ok = await this.updateTask(id, { waitingOn: clean });
+    if (!ok) return;
+    this.toast.show(
+      clean
+        ? `Waiting on: ${clean}`
+        : `Moved “${current.title}” back to active plan.`,
+    );
   }
 
   async deleteTask(id: string): Promise<void> {

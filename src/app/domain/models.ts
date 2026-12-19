@@ -82,6 +82,8 @@ export interface TaskItem {
   order: number;
   createdAt: string;
   recurrence?: Recurrence;
+  waitingOn?: string | null;
+  spotlight?: boolean;
 }
 
 export interface FocusSession {
