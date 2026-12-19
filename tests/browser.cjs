@@ -856,6 +856,8 @@ async function noOverflow(page, label) {
   await nav(page, 'Review');
   await page.getByRole('heading', { name: 'Weekly Review' }).waitFor();
   await page.locator('.bar-focus').first().waitFor();
+  await page.locator('[data-testid="peak-hours-card"]').waitFor();
+  await page.locator('[data-testid="peak-hours-badge"]', { hasText: 'Peak:' }).waitFor();
   await page.locator('[data-testid="category-breakdown"]').waitFor();
   await page.locator('[data-testid="review-stuck-tasks"]').getByText('Pay electric bill').waitFor();
   await page.locator('[data-testid="review-stuck-tasks"]').getByText('↻ 3').waitFor();

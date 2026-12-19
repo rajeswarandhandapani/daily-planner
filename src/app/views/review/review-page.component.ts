@@ -14,6 +14,7 @@ import {
   addDays,
   focusLogForDates,
   focusSeries,
+  focusTimeOfDay,
   formatDuration,
   formatWeeklySummaryMarkdown,
   formatYearReviewMarkdown,
@@ -21,7 +22,9 @@ import {
   niceHourScale,
   planningStreak,
   quarterPlanId,
+  staleBucketTasks,
   weekPlanId,
+  weeklyFocusTrend,
   weeklyReview,
   yearOf,
   yearPlanId,
@@ -102,12 +105,34 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
         <div class="card-body p-3 gap-0.5">
           <span class="text-xs opacity-70">Completion</span>
           <b class="text-lg" data-testid="kpi-completion">{{ review().completionPct }}%</b>
+          @if (trend().prevWeeksWithTasks > 0) {
+            <span
+              class="text-[11px] leading-tight"
+              [class.text-success]="trend().deltaCompletionPct > 0"
+              [class.text-error]="trend().deltaCompletionPct < 0"
+              [class.opacity-65]="trend().deltaCompletionPct === 0"
+              data-testid="kpi-completion-delta"
+            >
+              {{ formatSignedPct(trend().deltaCompletionPct) }} vs 4w avg
+            </span>
+          }
         </div>
       </div>
       <div class="card bg-base-100 border border-base-300 shadow-xs">
         <div class="card-body p-3 gap-0.5">
           <span class="text-xs opacity-70">Focused</span>
           <b class="text-lg" data-testid="kpi-focused">{{ formatDur(review().focusedMin) }}</b>
+          @if (trend().prevWeeksWithFocus > 0) {
+            <span
+              class="text-[11px] leading-tight"
+              [class.text-success]="trend().deltaMin > 0"
+              [class.text-error]="trend().deltaMin < 0"
+              [class.opacity-65]="trend().deltaMin === 0"
+              data-testid="kpi-focused-delta"
+            >
+              {{ formatSignedDuration(trend().deltaMin) }} vs 4w avg
+            </span>
+          }
         </div>
       </div>
       <div class="card bg-base-100 border border-base-300 shadow-xs">
@@ -165,6 +190,44 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
         </div>
       </div>
     </section>
+
+    <!-- Peak-Hours Chart (28d) -->
+    @if (peakHoursTotal() > 0) {
+      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="peak-hours-card">
+        <div class="card-body p-4 gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-base font-bold m-0">When you actually focus (28d)</h2>
+            @if (topPeakBucket(); as peak) {
+              <span class="badge badge-primary badge-outline badge-sm font-medium" data-testid="peak-hours-badge">
+                Peak: {{ peak.label }} ({{ peak.pct }}%)
+              </span>
+            }
+          </div>
+          <div class="flex flex-col gap-2.5">
+            @for (b of peakHours(); track b.id) {
+              <div class="flex flex-col gap-1">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="font-medium">
+                    {{ b.label }}
+                    <span class="opacity-60 font-normal">({{ b.window }})</span>
+                  </span>
+                  <span class="opacity-75 whitespace-nowrap">
+                    {{ formatDur(b.minutes) }} · {{ b.pct }}%
+                  </span>
+                </div>
+                <div class="w-full h-2.5 rounded bg-base-200 overflow-hidden">
+                  <div
+                    class="h-full rounded transition-all"
+                    [style.width.%]="b.pct"
+                    [style.background]="b.id === topPeakBucket()?.id ? 'var(--dp-focus)' : 'color-mix(in srgb, var(--dp-focus) 55%, transparent)'"
+                  ></div>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+    }
 
     <!-- Category Breakdown (progress bar reflects completion %) -->
     @if (review().categories.length > 0) {
@@ -318,6 +381,47 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
               <div class="flex items-center justify-between gap-2 py-1 border-t border-base-300 first-of-type:border-t-0">
                 <span class="truncate">{{ t.title }}</span>
                 <span class="text-xs opacity-65 flex-none">{{ t.date ? formatShort(t.date) : 'Anytime' }}</span>
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+    }
+
+    @if (staleBucket().length > 0) {
+      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-stale-bucket">
+        <div class="card-body p-4 gap-2.5">
+          <div class="flex flex-col gap-0.5">
+            <h2 class="text-base font-bold m-0">
+              Stale Bucket radar ({{ staleBucket().length }})
+            </h2>
+            <p class="text-xs opacity-70 m-0">
+              Untouched for 14+ days — pull onto today or clear them out.
+            </p>
+          </div>
+          <div class="flex flex-col gap-1.5 text-sm">
+            @for (item of staleBucket().slice(0, 6); track item.task.id) {
+              <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-base-300 first-of-type:border-t-0">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span class="truncate font-medium">{{ item.task.title }}</span>
+                  <span class="badge badge-ghost badge-xs flex-none">{{ item.daysIdle }}d idle</span>
+                </div>
+                <div class="flex items-center gap-1 flex-none">
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-xs"
+                    (click)="state.pullToDate(item.task.id, state.today())"
+                  >
+                    Pull to today
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs text-error"
+                    (click)="state.deleteTask(item.task.id)"
+                  >
+                    Drop
+                  </button>
+                </div>
               </div>
             }
           </div>
@@ -714,6 +818,40 @@ export class ReviewPageComponent {
     ),
   );
 
+  readonly trend = computed(() =>
+    weeklyFocusTrend(
+      this.state.tasks(),
+      this.state.days(),
+      this.state.weekMonday(),
+      this.state.settings().habits,
+    ),
+  );
+
+  readonly peakHours = computed(() => {
+    const weekEnd = addDays(this.state.weekMonday(), 6);
+    const today = this.state.today();
+    const endIso = weekEnd < today ? weekEnd : today;
+    return focusTimeOfDay(this.state.days(), endIso, 28);
+  });
+
+  readonly peakHoursTotal = computed(() =>
+    this.peakHours().reduce((sum, b) => sum + b.minutes, 0),
+  );
+
+  readonly topPeakBucket = computed(() => {
+    let best: ReturnType<typeof this.peakHours>[number] | null = null;
+    for (const b of this.peakHours()) {
+      if (b.minutes > 0 && (!best || b.minutes > best.minutes)) {
+        best = b;
+      }
+    }
+    return best;
+  });
+
+  readonly staleBucket = computed(() =>
+    staleBucketTasks(this.state.tasks(), this.state.days(), this.state.today(), 14),
+  );
+
   readonly weekFocusLog = computed(() =>
     focusLogForDates(this.review().dates, this.state.days(), this.state.tasks()),
   );
@@ -837,6 +975,16 @@ export class ReviewPageComponent {
 
   formatDur(min: number): string {
     return formatDuration(min);
+  }
+
+  formatSignedDuration(deltaMin: number): string {
+    if (deltaMin === 0) return '0m';
+    return `${deltaMin > 0 ? '+' : '−'}${formatDuration(Math.abs(deltaMin))}`;
+  }
+
+  formatSignedPct(deltaPct: number): string {
+    if (deltaPct === 0) return '0%';
+    return `${deltaPct > 0 ? '+' : '−'}${Math.abs(deltaPct)}%`;
   }
 
   formatShort(iso: string): string {

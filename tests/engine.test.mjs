@@ -17,6 +17,7 @@ import {
   focusByTask,
   focusLogForDates,
   focusSeries,
+  focusTimeOfDay,
   formatDayFocusMarkdown,
   formatDuration,
   formatWeeklySummaryMarkdown,
@@ -56,9 +57,11 @@ import {
   shiftMonth,
   sortTasksByPriority,
   sortTimedTasks,
+  staleBucketTasks,
   stripMonthPrefix,
   stuckTasks,
   tasksForDayView,
+  weeklyFocusTrend,
   weeklyReview,
   yearOf,
   yearPlanId,
@@ -1134,6 +1137,85 @@ test('expanded recurrences (weekdays/weekly/biweekly/quarterly) and checklist te
   assert.equal(roundTrip.settings.templates?.length, 1);
   assert.deepEqual(roundTrip.settings.templates[0].subtasks, ['Run tests', 'Deploy']);
   assert.equal(roundTrip.settings.templates[0].recurrence, 'weekly');
+});
+
+test('focusTimeOfDay, weeklyFocusTrend, and staleBucketTasks summarize peak hours, 4-week deltas, and idle bucket items', () => {
+  const days = {
+    // Current week: Mon 2026-11-23 .. Sun 2026-11-29
+    '2026-11-25': {
+      date: '2026-11-25',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 's-am', taskId: 't1', kind: 'focus', minutes: 50, endedAt: new Date(2026, 10, 25, 9, 30, 0).toISOString(), completed: true },
+        { id: 's-mid', taskId: 't1', kind: 'focus', minutes: 25, endedAt: new Date(2026, 10, 25, 13, 0, 0).toISOString(), completed: true },
+        { id: 's-pm', taskId: 't1', kind: 'focus', minutes: 15, endedAt: new Date(2026, 10, 25, 16, 15, 0).toISOString(), completed: true },
+        { id: 's-eve', taskId: 't1', kind: 'focus', minutes: 10, endedAt: new Date(2026, 10, 25, 20, 0, 0).toISOString(), completed: false },
+        { id: 'b-am', taskId: null, kind: 'break', minutes: 10, endedAt: new Date(2026, 10, 25, 10, 0, 0).toISOString(), completed: true },
+      ],
+    },
+    // Previous week 1: Mon 2026-11-16
+    '2026-11-16': {
+      date: '2026-11-16',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 's-p1', taskId: 'p1', kind: 'focus', minutes: 60, endedAt: new Date(2026, 10, 16, 10, 0, 0).toISOString(), completed: true },
+      ],
+    },
+    // Previous week 2: Mon 2026-11-09
+    '2026-11-09': {
+      date: '2026-11-09',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 's-p2', taskId: 'p2', kind: 'focus', minutes: 40, endedAt: new Date(2026, 10, 9, 10, 0, 0).toISOString(), completed: true },
+      ],
+    },
+    // Outside 28d window (should be excluded from peakHours)
+    '2026-10-01': {
+      date: '2026-10-01',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 's-old', taskId: 'p2', kind: 'focus', minutes: 120, endedAt: new Date(2026, 9, 1, 21, 0, 0).toISOString(), completed: true },
+      ],
+    },
+  };
+
+  const peaks = focusTimeOfDay(days, '2026-11-25', 28);
+  assert.deepEqual(peaks.map(b => [b.id, b.minutes, b.pct]), [
+    ['morning', 150, 75],
+    ['midday', 25, 13],
+    ['afternoon', 15, 8],
+    ['evening', 10, 5],
+  ]);
+
+  const tasks = [
+    task({ id: 't1', date: '2026-11-25', done: true }),
+    task({ id: 'p1', date: '2026-11-16', done: true }),
+    task({ id: 'p2', date: '2026-11-09', done: false }),
+    task({ id: 'p2b', date: '2026-11-10', done: true }),
+    task({ id: 'b-oldest', title: 'Oldest idea', date: null, done: false, createdAt: '2026-10-20T09:00:00Z' }),
+    task({ id: 'b-stale', title: 'Stale idea', date: null, done: false, createdAt: '2026-11-10T09:00:00Z' }),
+    task({ id: 'b-worked', title: 'Recently worked', date: null, done: false, createdAt: '2026-10-01T09:00:00Z' }),
+    task({ id: 'b-worked-slice', title: 'Recently worked', sourceTaskId: 'b-worked', date: '2026-11-20', done: true }),
+    task({ id: 'b-fresh', title: 'Fresh idea', date: null, done: false, createdAt: '2026-11-20T09:00:00Z' }),
+  ];
+
+  const trend = weeklyFocusTrend(tasks, days, '2026-11-23', []);
+  assert.equal(trend.prevWeeksWithFocus, 2);
+  assert.equal(trend.avgPrev4WeeksMin, 50);
+  assert.equal(trend.deltaMin, 50); // 100 current - 50 avg
+  assert.equal(trend.prevWeeksWithTasks, 2);
+  assert.equal(trend.avgPrev4WeeksCompletionPct, 75); // (100% + 50%) / 2
+  assert.equal(trend.deltaCompletionPct, 25); // 100% current - 75% avg
+
+  const stale = staleBucketTasks(tasks, days, '2026-11-25', 14);
+  assert.deepEqual(stale.map(item => [item.task.id, item.daysIdle]), [
+    ['b-oldest', 36],
+    ['b-stale', 15],
+  ]);
 });
 
 

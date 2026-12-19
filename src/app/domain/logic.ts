@@ -1112,6 +1112,126 @@ export function niceHourScale(peakMin: number): { step: number; top: number } {
   return { step, top };
 }
 
+export interface TimeOfDayBucket {
+  id: 'morning' | 'midday' | 'afternoon' | 'evening';
+  label: string;
+  window: string;
+  minutes: number;
+  sessions: number;
+  pct: number;
+}
+
+export function focusTimeOfDay(
+  days: Record<string, DayRecord>,
+  endIso: string,
+  numDays = 28,
+): TimeOfDayBucket[] {
+  const buckets: TimeOfDayBucket[] = [
+    { id: 'morning', label: 'Morning', window: '5am–12pm', minutes: 0, sessions: 0, pct: 0 },
+    { id: 'midday', label: 'Midday', window: '12pm–3pm', minutes: 0, sessions: 0, pct: 0 },
+    { id: 'afternoon', label: 'Afternoon', window: '3pm–6pm', minutes: 0, sessions: 0, pct: 0 },
+    { id: 'evening', label: 'Evening', window: '6pm+', minutes: 0, sessions: 0, pct: 0 },
+  ];
+  const count = Math.max(1, Math.round(numDays));
+  const startIso = addDays(endIso, -(count - 1));
+  let totalMin = 0;
+
+  for (let i = 0; i < count; i++) {
+    const date = addDays(startIso, i);
+    const rec = days[date];
+    if (!rec?.sessions?.length) continue;
+    for (const s of rec.sessions) {
+      if (s.kind !== 'focus' || s.minutes <= 0) continue;
+      const dt = new Date(s.endedAt);
+      if (Number.isNaN(dt.getTime())) continue;
+      const hour = dt.getHours();
+      const idx =
+        hour >= 5 && hour < 12 ? 0 : hour >= 12 && hour < 15 ? 1 : hour >= 15 && hour < 18 ? 2 : 3;
+      buckets[idx].minutes += s.minutes;
+      buckets[idx].sessions += 1;
+      totalMin += s.minutes;
+    }
+  }
+
+  for (const b of buckets) {
+    b.pct = totalMin > 0 ? Math.round((b.minutes / totalMin) * 100) : 0;
+  }
+  return buckets;
+}
+
+export interface WeeklyTrendDelta {
+  avgPrev4WeeksMin: number;
+  deltaMin: number;
+  prevWeeksWithFocus: number;
+  avgPrev4WeeksCompletionPct: number;
+  deltaCompletionPct: number;
+  prevWeeksWithTasks: number;
+}
+
+export function weeklyFocusTrend(
+  tasks: readonly TaskItem[],
+  days: Record<string, DayRecord>,
+  mondayIso: string,
+  habits: readonly HabitDef[] = [],
+): WeeklyTrendDelta {
+  const monday = mondayOf(mondayIso);
+  const current = weeklyReview(tasks, days, monday, habits);
+  let focusSum = 0;
+  let prevWeeksWithFocus = 0;
+  let completionSum = 0;
+  let prevWeeksWithTasks = 0;
+
+  for (let i = 1; i <= 4; i++) {
+    const prev = weeklyReview(tasks, days, addDays(monday, -7 * i), habits);
+    if (prev.focusedMin > 0) {
+      focusSum += prev.focusedMin;
+      prevWeeksWithFocus += 1;
+    }
+    if (prev.totalTasks > 0) {
+      completionSum += prev.completionPct;
+      prevWeeksWithTasks += 1;
+    }
+  }
+
+  const avgPrev4WeeksMin = prevWeeksWithFocus > 0 ? Math.round(focusSum / prevWeeksWithFocus) : 0;
+  const avgPrev4WeeksCompletionPct =
+    prevWeeksWithTasks > 0 ? Math.round(completionSum / prevWeeksWithTasks) : 0;
+
+  return {
+    avgPrev4WeeksMin,
+    deltaMin: prevWeeksWithFocus > 0 ? current.focusedMin - avgPrev4WeeksMin : 0,
+    prevWeeksWithFocus,
+    avgPrev4WeeksCompletionPct,
+    deltaCompletionPct:
+      prevWeeksWithTasks > 0 ? current.completionPct - avgPrev4WeeksCompletionPct : 0,
+    prevWeeksWithTasks,
+  };
+}
+
+export interface StaleBucketItem {
+  task: TaskItem;
+  daysIdle: number;
+  lastActiveIso: string;
+}
+
+export function staleBucketTasks(
+  tasks: readonly TaskItem[],
+  days: Record<string, DayRecord>,
+  todayIso: string,
+  thresholdDays = 14,
+): StaleBucketItem[] {
+  const progress = bucketProgress(tasks, days);
+  const items: StaleBucketItem[] = [];
+  for (const t of bucketTasks(tasks)) {
+    const lastActiveIso = progress[t.id]?.lastWorked ?? isoDateOfTimestamp(t.createdAt) ?? todayIso;
+    const daysIdle = daysBetween(lastActiveIso, todayIso);
+    if (daysIdle >= thresholdDays) {
+      items.push({ task: t, daysIdle, lastActiveIso });
+    }
+  }
+  return items.sort((a, b) => b.daysIdle - a.daysIdle || a.task.title.localeCompare(b.task.title));
+}
+
 export interface FocusLogEntry {
   id: string;
   date: string;
