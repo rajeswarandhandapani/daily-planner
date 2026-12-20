@@ -673,7 +673,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                 @if (hasExpandableChildren(node)) {
                   <button
                     type="button"
-                    class="btn btn-ghost btn-xs w-6 h-6 min-h-0 px-0 flex-none"
+                    class="btn btn-ghost btn-xs w-4 h-5 min-h-0 px-0 flex-none"
                     [attr.aria-expanded]="'' + !isCollapsed(node.goal.id)"
                     [attr.aria-label]="(isCollapsed(node.goal.id) ? 'Expand ' : 'Collapse ') + node.goal.title"
                     (click)="toggleCollapse(node.goal.id)"
@@ -681,7 +681,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                     {{ isCollapsed(node.goal.id) ? '▸' : '▾' }}
                   </button>
                 } @else {
-                  <span class="w-6 flex-none"></span>
+                  <span class="w-4 flex-none"></span>
                 }
                 <input
                   type="checkbox"
@@ -728,9 +728,9 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
               </div>
 
               @if (!isCollapsed(node.goal.id) && (filteredNodeTasks(node).length > 0 || filteredChildren(node).length > 0)) {
-                <div class="border-l-2 border-base-300 pl-3 ml-3 flex flex-col gap-1.5">
+                <div class="border-l-2 border-base-300 ml-6 pl-3.5 flex flex-col gap-1.5">
                   @for (t of filteredNodeTasks(node); track t.id) {
-                    <div class="flex items-center gap-2 text-xs py-0.5 pl-1">
+                    <div class="flex items-center gap-2 text-xs py-0.5">
                       <input
                         type="checkbox"
                         class="checkbox checkbox-xs checkbox-primary flex-none"
