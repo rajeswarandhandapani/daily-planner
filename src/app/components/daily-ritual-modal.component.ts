@@ -6,11 +6,12 @@ import {
   dayPomodoroCount,
   filterTasksByLens,
   formatDuration,
+  groupTasksByCategory,
   isWaitingTask,
   sortTasksByPriority,
   tasksForDayView,
 } from '../domain/logic';
-import { CATEGORIES, MAX_TITLE_LEN, type CategoryId } from '../domain/models';
+import { CATEGORIES, MAX_TITLE_LEN } from '../domain/models';
 import { PlannerStateService } from '../services/planner-state.service';
 
 @Component({
@@ -101,23 +102,31 @@ import { PlannerStateService } from '../services/planner-state.service';
                       (input)="bucketFilter.set(asValue($event))"
                     />
                   }
-                  <div class="max-h-56 overflow-y-auto flex flex-col">
-                    @if (pullSuggestions().length === 0) {
+                  <div class="max-h-60 overflow-y-auto flex flex-col gap-2.5 pr-1">
+                    @if (pullGroups().length === 0) {
                       <p class="text-xs opacity-65 m-0 py-2">No matching bucket tasks.</p>
                     } @else {
-                      @for (t of pullSuggestions(); track t.id) {
-                        <div class="flex items-center justify-between gap-2 text-sm py-1 pr-1 border-t border-base-300 first-of-type:border-t-0">
-                          <span class="flex items-center gap-2 min-w-0 flex-1">
-                            <i class="cat-dot flex-none" [style.background]="'var(' + categoryColor(t.category) + ')'"></i>
-                            <span class="truncate">{{ t.title }}</span>
-                          </span>
-                          <button
-                            type="button"
-                            class="btn btn-outline btn-xs flex-none"
-                            (click)="state.pullToDate(t.id, selectedDate())"
-                          >
-                            + Pull
-                          </button>
+                      @for (group of pullGroups(); track group.category.id) {
+                        <div class="flex flex-col">
+                          <div class="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wide opacity-75 pb-0.5">
+                            <span class="inline-flex items-center gap-1.5">
+                              <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
+                              {{ group.category.label }}
+                            </span>
+                            <span>{{ group.tasks.length }}</span>
+                          </div>
+                          @for (t of group.tasks; track t.id) {
+                            <div class="flex items-center justify-between gap-2 text-sm py-1 border-t border-base-300 first-of-type:border-t-0">
+                              <span class="truncate min-w-0 flex-1">{{ t.title }}</span>
+                              <button
+                                type="button"
+                                class="btn btn-outline btn-xs flex-none"
+                                (click)="state.pullToDate(t.id, selectedDate())"
+                              >
+                                + Pull
+                              </button>
+                            </div>
+                          }
                         </div>
                       }
                     }
@@ -266,8 +275,8 @@ export class DailyRitualModalComponent {
   readonly mode = signal<'morning' | 'evening' | null>(null);
   readonly firstThingDraft = signal('');
   readonly bucketFilter = signal('');
-  private readonly categoryColorMap: Record<string, string> = Object.fromEntries(
-    CATEGORIES.map(c => [c.id, c.colorVar]),
+  private readonly categoryLabelMap: Record<string, string> = Object.fromEntries(
+    CATEGORIES.map(c => [c.id, c.label.toLowerCase()]),
   );
 
   readonly dayTasks = computed(() =>
@@ -293,8 +302,14 @@ export class DailyRitualModalComponent {
   readonly pullSuggestions = computed(() => {
     const q = this.bucketFilter().trim().toLowerCase();
     const list = this.allPullableBucket();
-    return q ? list.filter(t => t.title.toLowerCase().includes(q)) : list;
+    if (!q) return list;
+    return list.filter(
+      t =>
+        t.title.toLowerCase().includes(q) ||
+        (this.categoryLabelMap[t.category] ?? '').includes(q),
+    );
   });
+  readonly pullGroups = computed(() => groupTasksByCategory(this.pullSuggestions()));
   readonly dayLoadStats = computed(() =>
     dayLoad(
       this.dayTasks(),
@@ -324,10 +339,6 @@ export class DailyRitualModalComponent {
 
   formatDur(min: number): string {
     return formatDuration(min);
-  }
-
-  categoryColor(category: CategoryId): string {
-    return this.categoryColorMap[category] ?? '--color-base-content';
   }
 
   asValue(event: Event): string {
