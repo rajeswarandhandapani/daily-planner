@@ -811,8 +811,8 @@ async function noOverflow(page, label) {
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P2' }).waitFor();
 
-  // 8. Week view: Unfinished bucket tray, add goal, move task with arrow button, check overflow
-  await nav(page, 'Week');
+  // 8. Plan -> Week view: Unfinished bucket tray, add goal, move task with arrow button, check overflow
+  await nav(page, 'Plan');
   await page.locator('[data-testid="week-goals"]').waitFor();
   await page.locator('[data-testid="week-undated"]').getByText('Fix garage door').waitFor();
   await page.getByRole('textbox', { name: 'New weekly goal' }).fill('Finish Q4 launch');
@@ -826,8 +826,8 @@ async function noOverflow(page, label) {
   await noOverflow(page, 'Week (390px)');
   await page.screenshot({ path: path.join(OUT, 'week.png'), fullPage: true });
 
-  // 9. Month view: Annual & Quarterly Compass, add goals, Goal->Bucket link, select date, Move, Open day
-  await nav(page, 'Month');
+  // 9. Plan -> Month view: Annual & Quarterly Compass, add goals, Goal->Bucket link, select date, Move, Open day
+  await page.locator('[data-testid="plan-tab-month"]').click();
   await page.locator('[data-testid="year-quarter-compass"]').getByText('2026 Annual themes').waitFor();
   await page.locator('[data-testid="year-quarter-compass"]').getByText('Q4 2026 outcomes').waitFor();
   await page.getByRole('textbox', { name: 'New annual goal' }).fill('Ship calm tools');
@@ -898,7 +898,8 @@ async function noOverflow(page, label) {
   );
 
   // Week view in current month must also exclude next-month recurring bucket tasks
-  await nav(page, 'Week');
+  await nav(page, 'Plan');
+  await page.locator('[data-testid="plan-tab-week"]').click();
   assert.equal(
     await page.locator('[data-testid="week-undated"]', { hasText: 'Dec - Pay HOA' }).count(),
     0,
@@ -911,7 +912,7 @@ async function noOverflow(page, label) {
   );
 
   // Navigate to next month (Dec 2026) -> both Dec recurring tasks appear in Bucket
-  await nav(page, 'Month');
+  await page.locator('[data-testid="plan-tab-month"]').click();
   await page.getByRole('button', { name: 'Next month' }).click();
   await page.getByRole('heading', { name: 'December 2026' }).waitFor();
   await page.getByRole('button', { name: 'Open day →' }).click();
@@ -933,25 +934,9 @@ async function noOverflow(page, label) {
     'Dec - Pay water bill stays hidden after returning to Nov',
   );
 
-  // 10. Review view: SVG chart, categories, reflection persistence
-  await nav(page, 'Review');
-  await page.getByRole('heading', { name: 'Weekly Review' }).waitFor();
-  await page.locator('.bar-focus').first().waitFor();
-  await page.locator('[data-testid="peak-hours-card"]').waitFor();
-  await page.locator('[data-testid="peak-hours-badge"]', { hasText: 'Peak:' }).waitFor();
-  await page.locator('[data-testid="category-breakdown"]').waitFor();
-  await page.locator('[data-testid="review-stuck-tasks"]').getByText('Pay electric bill').waitFor();
-  await page.locator('[data-testid="review-stuck-tasks"]').getByText('↻ 3').waitFor();
-  await page.locator('table').getByText('1/4').waitFor();
-  await page.locator('[data-testid="review-focus-log"]').getByText('Review Q4 mockups').waitFor();
-  await page.locator('[data-testid="copy-weekly-summary-btn"]').click();
-  await page.locator('#toast', { hasText: 'Copied weekly summary.' }).waitFor();
-  await page.getByRole('textbox', { name: 'What went well' }).fill('Shipped daily planner MVP');
-  await page.clock.runFor(500);
-  await page.locator('[data-testid="reflection-status"]', { hasText: 'Saved' }).waitFor();
-  await noOverflow(page, 'Review (390px)');
-  await page.screenshot({ path: path.join(OUT, 'review.png'), fullPage: true });
-  await page.locator('[data-testid="review-mode-goals"]').click();
+  // 9c. Plan -> Goals view: Goal Tree & unified Goal Builder popup
+  await nav(page, 'Plan');
+  await page.locator('[data-testid="plan-tab-goals"]').click();
   await page.locator('[data-testid="goals-tree-panel"]').getByRole('heading', { name: 'Goal Tree' }).waitFor();
   await page.locator('[data-testid="goal-tree-selector"]').selectOption({ label: '2026: Ship calm tools' });
   await page.locator('[data-testid="goal-subtree-view"]').getByText('Reach 100 focus hours').first().waitFor();
@@ -984,6 +969,24 @@ async function noOverflow(page, label) {
   await page.locator('[data-testid="goal-subtree-view"]').getByText('Jan exams').waitFor();
   await page.locator('[data-testid="goal-subtree-view"]').getByText('Book annual physical').waitFor();
 
+  // 10. Review view: SVG chart, categories, reflection persistence
+  await nav(page, 'Review');
+  await page.getByRole('heading', { name: 'Weekly Review' }).waitFor();
+  await page.locator('.bar-focus').first().waitFor();
+  await page.locator('[data-testid="peak-hours-card"]').waitFor();
+  await page.locator('[data-testid="peak-hours-badge"]', { hasText: 'Peak:' }).waitFor();
+  await page.locator('[data-testid="category-breakdown"]').waitFor();
+  await page.locator('[data-testid="review-stuck-tasks"]').getByText('Pay electric bill').waitFor();
+  await page.locator('[data-testid="review-stuck-tasks"]').getByText('↻ 3').waitFor();
+  await page.locator('table').getByText('1/4').waitFor();
+  await page.locator('[data-testid="review-focus-log"]').getByText('Review Q4 mockups').waitFor();
+  await page.locator('[data-testid="copy-weekly-summary-btn"]').click();
+  await page.locator('#toast', { hasText: 'Copied weekly summary.' }).waitFor();
+  await page.getByRole('textbox', { name: 'What went well' }).fill('Shipped daily planner MVP');
+  await page.clock.runFor(500);
+  await page.locator('[data-testid="reflection-status"]', { hasText: 'Saved' }).waitFor();
+  await noOverflow(page, 'Review (390px)');
+  await page.screenshot({ path: path.join(OUT, 'review.png'), fullPage: true });
   await page.locator('[data-testid="review-mode-year"]').click();
   await page.locator('[data-testid="year-review-panel"]').getByRole('heading', { name: '2026 Year in Review' }).waitFor();
   const triageKeepBtn = page.locator('[data-testid="year-bucket-triage"]').getByRole('button', { name: 'Keep' }).first();
@@ -1026,9 +1029,9 @@ async function noOverflow(page, label) {
   await page.keyboard.press('Escape');
   await palette.waitFor({ state: 'hidden' });
 
-  // 11. Data view: theme switch, both .ics downloads, backup, erase, bad backup refusal, restore
-  await nav(page, 'Data');
-  await noOverflow(page, 'Data (390px)');
+  // 11. Settings -> Data view: theme switch, both .ics downloads, backup, erase, bad backup refusal, restore
+  await nav(page, 'Settings');
+  await noOverflow(page, 'Settings Data (390px)');
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('corporate');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate');
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('system');
@@ -1038,13 +1041,13 @@ async function noOverflow(page, label) {
   await nav(page, 'Today');
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
   assert.equal(await page.locator('[data-testid="daily-focus-target"]').count(), 0, 'Deep-work meter hides when Off');
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await page.locator('[data-testid="daily-focus-target-select"]').selectOption('6');
   await nav(page, 'Today');
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
   await page.locator('[data-testid="daily-focus-target"]', { hasText: '4/6 deep work' }).waitFor();
   assert.equal(await page.locator('[data-testid="daily-focus-target"]').getAttribute('data-met'), 'false');
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await page.locator('[data-testid="daily-focus-target-select"]').selectOption('4');
   assert.equal(await page.getByLabel('Weekly target for Gym').inputValue(), '4');
   await page.getByLabel('Weekly target for Gym').selectOption('3');
@@ -1089,7 +1092,7 @@ async function noOverflow(page, label) {
   await page.locator('dialog').getByRole('button', { name: 'Erase' }).click();
   await page.getByText('No tasks planned for Today yet.').waitFor();
 
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await page.locator('input[type=file]').setInputFiles({
     name: 'bad.json',
     mimeType: 'application/json',
@@ -1102,14 +1105,23 @@ async function noOverflow(page, label) {
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
   await page.getByText('Ship Q4; budget, plan').waitFor();
 
-  // 12. 320px narrow phone check across all 6 routes + desktop 1280px Command Center verification
+  // 12. 320px narrow phone check across all 4 top tabs & sub-tabs + desktop 1280px Command Center verification
   await page.setViewportSize({ width: 320, height: 640 });
-  for (const tab of ['Today', 'Week', 'Month', 'Review', 'Data', 'Guide']) {
+  for (const tab of ['Today', 'Plan', 'Review', 'Settings']) {
     await nav(page, tab);
-    if (tab === 'Guide') {
-      await page.getByRole('heading', { name: 'How to use Daily Planner' }).waitFor();
-    }
     await noOverflow(page, `${tab} (320px)`);
+    if (tab === 'Plan') {
+      await page.locator('[data-testid="plan-tab-month"]').click();
+      await noOverflow(page, 'Plan Month (320px)');
+      await page.locator('[data-testid="plan-tab-goals"]').click();
+      await page.locator('[data-testid="goals-tree-panel"]').getByRole('heading', { name: 'Goal Tree' }).waitFor();
+      await noOverflow(page, 'Plan Goals (320px)');
+    }
+    if (tab === 'Settings') {
+      await page.locator('[data-testid="settings-tab-guide"]').click();
+      await page.getByRole('heading', { name: 'How to use Daily Planner' }).waitFor();
+      await noOverflow(page, 'Settings Guide (320px)');
+    }
   }
 
   await page.setViewportSize({ width: 1280, height: 900 });

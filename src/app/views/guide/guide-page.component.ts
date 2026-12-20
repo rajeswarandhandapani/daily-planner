@@ -20,7 +20,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
       <div class="card-body p-4 gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold m-0">1. Plan in 4 simple layers</h2>
-          <a routerLink="/month" class="link text-xs font-medium">Open Compass →</a>
+          <a routerLink="/plan/goals" class="link text-xs font-medium">Open Goals →</a>
         </div>
         <p class="text-xs opacity-75 m-0">
           Don’t break down the whole year at once. Link Annual → Quarterly → Monthly → Weekly goals into a tree, and break down only this quarter.
@@ -126,7 +126,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
             <b>5-minute weekly review:</b> Check your <b>Peak hours</b>, 4-week trends, <b>Chronic rollovers</b>, and <b>Stale Bucket radar</b> (14d+ idle). Keep what matters and drop the rest.
           </li>
           <li>
-            <b>Goal Tree:</b> Open <b>Review → Goals</b> and pick any theme or goal to view its full subtree — completed vs uncompleted sub-goals and tasks — with automatic roll-up.
+            <b>Goal Tree:</b> Open <b>Plan → Goals</b> and pick any theme or goal to view its full subtree — completed vs uncompleted sub-goals and tasks — with automatic roll-up.
           </li>
           <li>
             <b>Year in Review:</b> Switch to <b>Year in Review</b> to see your yearly highlights, triage your Bucket with a clean slate, and set next year’s themes and Q1 outcomes.

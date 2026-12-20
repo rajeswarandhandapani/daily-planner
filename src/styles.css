@@ -18,8 +18,11 @@
 
 /* Angular routed view hosts must be flex columns so sections keep a consistent 14px vertical rhythm. */
 dp-today-page,
+dp-plan-shell,
+dp-settings-shell,
 dp-week-page,
 dp-month-page,
+dp-goals-page,
 dp-review-page,
 dp-data-page,
 dp-guide-page {

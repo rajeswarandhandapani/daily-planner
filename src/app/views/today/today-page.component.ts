@@ -610,7 +610,7 @@ import { TaskCardComponent } from './task-card.component';
           <div class="card-body p-4 gap-2.5">
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-base font-bold m-0">This week’s goals</h2>
-              <a routerLink="/week" class="link text-xs opacity-80 whitespace-nowrap">
+              <a routerLink="/plan/week" class="link text-xs opacity-80 whitespace-nowrap">
                 @if (weeklyGoals().length > 0) {
                   {{ weeklyGoalsDone() }}/{{ weeklyGoals().length }} · Week →
                 } @else {

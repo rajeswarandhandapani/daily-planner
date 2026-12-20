@@ -46,11 +46,9 @@ export class App {
 
   readonly navItems: KitNavItem[] = [
     { label: 'Today', path: '/', exact: true },
-    { label: 'Week', path: '/week' },
-    { label: 'Month', path: '/month' },
+    { label: 'Plan', path: '/plan' },
     { label: 'Review', path: '/review' },
-    { label: 'Data', path: '/data' },
-    { label: 'Guide', path: '/guide' },
+    { label: 'Settings', path: '/settings' },
   ];
 
   onShellClick(event: Event): void {

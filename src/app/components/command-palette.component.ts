@@ -241,20 +241,30 @@ export class CommandPaletteComponent {
       {
         id: 'nav:week',
         label: 'Go to Week',
-        subtitle: 'Weekly board & unfinished bucket',
-        keywords: 'week weekly board',
+        subtitle: 'Plan → Weekly board & unfinished bucket',
+        keywords: 'plan week weekly board',
         run: () => {
-          void this.router.navigateByUrl('/week');
+          void this.router.navigateByUrl('/plan/week');
           this.close();
         },
       },
       {
         id: 'nav:month',
         label: 'Go to Month',
-        subtitle: 'Monthly calendar & annual compass',
-        keywords: 'month calendar goals compass year quarter',
+        subtitle: 'Plan → Monthly calendar & compass',
+        keywords: 'plan month calendar goals compass year quarter',
         run: () => {
-          void this.router.navigateByUrl('/month');
+          void this.router.navigateByUrl('/plan/month');
+          this.close();
+        },
+      },
+      {
+        id: 'nav:goals',
+        label: 'Go to Goals',
+        subtitle: 'Plan → Goal Tree & subtree progress',
+        keywords: 'plan goals tree theme outcome annual quarter month',
+        run: () => {
+          void this.router.navigateByUrl('/plan/goals');
           this.close();
         },
       },
@@ -270,11 +280,11 @@ export class CommandPaletteComponent {
       },
       {
         id: 'nav:data',
-        label: 'Go to Data & Settings',
+        label: 'Go to Settings & Data',
         subtitle: 'Backup, sync, habits, templates & theme',
-        keywords: 'data settings backup theme sync export habits templates',
+        keywords: 'settings data backup theme sync export habits templates',
         run: () => {
-          void this.router.navigateByUrl('/data');
+          void this.router.navigateByUrl('/settings/data');
           this.close();
         },
       },
@@ -282,9 +292,9 @@ export class CommandPaletteComponent {
         id: 'nav:guide',
         label: 'Go to Guide',
         subtitle: 'How to use Daily Planner effectively',
-        keywords: 'guide help how to use workflow tips',
+        keywords: 'settings guide help how to use workflow tips',
         run: () => {
-          void this.router.navigateByUrl('/guide');
+          void this.router.navigateByUrl('/settings/guide');
           this.close();
         },
       },
@@ -507,7 +517,7 @@ export class CommandPaletteComponent {
       this.state.openDate(hit.date);
       void this.router.navigateByUrl('/');
     } else if (hit.kind === 'goal') {
-      void this.router.navigateByUrl(hit.planId?.startsWith('W:') ? '/week' : '/month');
+      void this.router.navigateByUrl(hit.planId?.startsWith('W:') ? '/plan/week' : '/plan/goals');
     }
     this.close();
   }
