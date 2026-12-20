@@ -37,6 +37,20 @@ const ICONS = [
   { name: 'favicon-32', size: 32, rounded: true, scale: 1.1, detail: false },
 ];
 
+const splashHtml = (size, iconSize) => `<!doctype html><html><body style="margin:0;background:#eceff4">
+<div style="width:${size}px;height:${size}px;background:#eceff4;display:flex;align-items:center;justify-content:center">
+  <svg xmlns="http://www.w3.org/2000/svg" width="${iconSize}" height="${iconSize}" viewBox="0 0 512 512" style="display:block">
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#3b82f6"/>
+        <stop offset="1" stop-color="#1d4ed8"/>
+      </linearGradient>
+    </defs>
+    <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+    ${art({ scale: 1.0, detail: true })}
+  </svg>
+</div></body></html>`;
+
 (async () => {
   const outDir = path.join(__dirname, '..', 'public', 'icons');
   fs.mkdirSync(outDir, { recursive: true });
@@ -49,6 +63,26 @@ const ICONS = [
     await p.screenshot({ path: path.join(outDir, `${icon.name}.png`), omitBackground: icon.rounded });
     await p.close();
   }
+
+  const iosAssetsDir = path.join(__dirname, '..', 'ios', 'App', 'App', 'Assets.xcassets');
+  if (fs.existsSync(iosAssetsDir)) {
+    const appIconPath = path.join(iosAssetsDir, 'AppIcon.appiconset', 'AppIcon-512@2x.png');
+    const iconPage = await browser.newPage({ viewport: { width: 1024, height: 1024 } });
+    await iconPage.setContent(svg(1024, { rounded: false, scale: 0.92, detail: true }));
+    await iconPage.screenshot({ path: appIconPath, omitBackground: false });
+    await iconPage.close();
+
+    const splashDir = path.join(iosAssetsDir, 'Splash.imageset');
+    const splashMain = path.join(splashDir, 'splash-2732x2732.png');
+    const splashPage = await browser.newPage({ viewport: { width: 2732, height: 2732 } });
+    await splashPage.setContent(splashHtml(2732, 420));
+    await splashPage.screenshot({ path: splashMain, omitBackground: false });
+    await splashPage.close();
+    fs.copyFileSync(splashMain, path.join(splashDir, 'splash-2732x2732-1.png'));
+    fs.copyFileSync(splashMain, path.join(splashDir, 'splash-2732x2732-2.png'));
+    console.log('Generated iOS AppIcon (1024x1024) and Splash (2732x2732) in Assets.xcassets/');
+  }
+
   await browser.close();
   console.log(`Generated ${ICONS.length} icons in public/icons/`);
 })();

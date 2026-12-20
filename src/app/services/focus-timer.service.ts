@@ -5,6 +5,7 @@ import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } f
 import { CloudSyncService } from '../kit/cloud-sync.service';
 import { ToastService } from '../kit/toast.service';
 import { MAX_TITLE_LEN, MIN_POMODORO_MINUTES, type TaskItem } from '../domain/models';
+import { NativeIosService } from './native-ios.service';
 import { PlannerStateService } from './planner-state.service';
 
 export interface FocusCompletionAlert {
@@ -36,6 +37,7 @@ export class FocusTimerService {
   private readonly state = inject(PlannerStateService);
   private readonly toast = inject(ToastService);
   private readonly cloudSync = inject(CloudSyncService);
+  private readonly nativeIos = inject(NativeIosService);
 
   private readonly baseTitle =
     typeof document !== 'undefined' && document.title ? document.title : 'Daily Planner';
@@ -156,7 +158,9 @@ export class FocusTimerService {
   ): void {
     this.pendingFocusTask.set(null);
     this.completionAlert.set(null);
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+    if (this.nativeIos.isNative()) {
+      void this.nativeIos.ensureNotificationPermission();
+    } else if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
       try {
         void Notification.requestPermission().catch(() => {});
       } catch {}
@@ -275,6 +279,7 @@ export class FocusTimerService {
     this.pausedRemainingMs = rem;
     this.clearTicker();
     void this.keepAwake(false);
+    void this.nativeIos.cancelFocusTimerNotification();
     this.paused.set(true);
     this.remainingSec.set(Math.ceil(rem / 1000));
     this.progressPct.set(
@@ -290,6 +295,7 @@ export class FocusTimerService {
     this.clearTicker();
     this.ticker = setInterval(() => this.tick(), 250);
     void this.keepAwake(true);
+    this.syncNativeTimerNotification();
     this.tick();
   }
 
@@ -315,6 +321,7 @@ export class FocusTimerService {
     }
     const now = Date.now();
     this.end = Math.max(now + 1000, this.end + deltaMs);
+    this.syncNativeTimerNotification();
     this.tick();
   }
 
@@ -353,6 +360,7 @@ export class FocusTimerService {
     this.pendingFocusTask.set(null);
     this.completionAlert.set(null);
     void this.keepAwake(false);
+    void this.nativeIos.cancelFocusTimerNotification();
   }
 
   private startCountdown(opts: {
@@ -400,6 +408,7 @@ export class FocusTimerService {
     this.clearTicker();
     this.ticker = setInterval(() => this.tick(), 250);
     void this.keepAwake(true);
+    this.syncNativeTimerNotification();
   }
 
   private tick(): void {
@@ -442,6 +451,7 @@ export class FocusTimerService {
     this.activeSubtaskId.set(null);
     this.focusGoal.set('');
     void this.keepAwake(false);
+    void this.nativeIos.cancelFocusTimerNotification();
 
     const subtaskTitle =
       taskId && subtaskId
@@ -450,6 +460,7 @@ export class FocusTimerService {
 
     if (reason === 'completed') {
       this.playChime(currentKind);
+      this.nativeIos.notifySuccess();
       try {
         navigator?.vibrate?.([200, 90, 200, 90, 250]);
       } catch {}
@@ -581,6 +592,17 @@ export class FocusTimerService {
     if (ok) {
       this.cloudSync.flushIfDirty();
     }
+  }
+
+  private syncNativeTimerNotification(): void {
+    if (!this.nativeIos.isNative() || !this.running() || this.paused()) return;
+    const isBreak = this.kind() === 'break';
+    const subject = this.focusGoal() || this.label();
+    const title = isBreak ? 'Break complete!' : 'Focus session complete!';
+    const body = isBreak
+      ? 'Ready for your next Pomodoro.'
+      : `${subject} — time for a break.`;
+    void this.nativeIos.scheduleFocusTimerNotification(this.end, title, body);
   }
 
   private async sendNotification(title: string, body: string, tag: string): Promise<void> {

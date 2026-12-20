@@ -10,6 +10,7 @@ import { Capacitor } from '@capacitor/core';
 import { provideServiceWorker } from '@angular/service-worker';
 import { routes } from './app.routes';
 import { ThemeService } from './kit/theme.service';
+import { NativeIosService } from './services/native-ios.service';
 import { PlannerStateService } from './services/planner-state.service';
 import { PlannerSyncService } from './services/planner-sync.service';
 import { ReminderService } from './services/reminder.service';
@@ -28,9 +29,11 @@ export const appConfig: ApplicationConfig = {
     }),
     provideAppInitializer(async () => {
       inject(ThemeService);
+      const nativeIos = inject(NativeIosService);
       const state = inject(PlannerStateService);
       const sync = inject(PlannerSyncService);
       const reminder = inject(ReminderService);
+      nativeIos.start();
       await sync.start();
       await state.init();
       reminder.start();

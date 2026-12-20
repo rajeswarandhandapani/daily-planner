@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { ToastService } from '../kit/toast.service';
 import { localToday, reminderDue, reminderSummary } from '../domain/logic';
+import { NativeIosService } from './native-ios.service';
 import { PlannerStateService } from './planner-state.service';
 import { PlannerStoreService } from './planner-store.service';
 
@@ -15,6 +16,7 @@ export class ReminderService {
   private readonly store = inject(PlannerStoreService);
   private readonly state = inject(PlannerStateService);
   private readonly toast = inject(ToastService);
+  private readonly nativeIos = inject(NativeIosService);
 
   private timer: ReturnType<typeof setInterval> | null = null;
   private started = false;
@@ -39,10 +41,20 @@ export class ReminderService {
         this.timer = null;
       }
     });
+    void this.syncNativeSchedule();
     void this.check();
   }
 
+  async syncNativeSchedule(opts?: {
+    requestPermission?: boolean;
+  }): Promise<'granted' | 'denied' | 'prompt' | 'disabled'> {
+    if (!this.nativeIos.isNative()) return 'disabled';
+    const info = reminderSummary(this.state.tasks(), localToday());
+    return this.nativeIos.syncDailyReminder(this.state.settings().reminder, info.title, info.body, opts);
+  }
+
   async check(): Promise<void> {
+    if (this.nativeIos.isNative()) return;
     const date = localToday();
     const summary = reminderSummary(this.state.tasks(), date);
     if (
@@ -63,6 +75,15 @@ export class ReminderService {
 
   async show(date: string, { test = false }: { test?: boolean } = {}): Promise<void> {
     const info = reminderSummary(this.state.tasks(), date);
+    if (this.nativeIos.isNative()) {
+      const sent = await this.nativeIos.sendTestNotification(info.title, info.body);
+      this.toast.show(
+        test && sent
+          ? `Reminder scheduled: ${info.title}`
+          : `${info.title} — ${info.body}`,
+      );
+      return;
+    }
     let shown = false;
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try {

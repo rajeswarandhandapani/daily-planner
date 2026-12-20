@@ -3,7 +3,6 @@ import { Router } from '@angular/router';
 import { CloudSyncCardComponent } from '../../kit/cloud-sync-card.component';
 import { ConfirmDialogService } from '../../kit/confirm-dialog.service';
 import { shortDate } from '../../kit/dates';
-import { downloadFile } from '../../kit/storage-utils';
 import { KIT_THEMES, ThemeService } from '../../kit/theme.service';
 import { ToastService } from '../../kit/toast.service';
 import { makeReminderIcs, makeScheduleIcs } from '../../domain/calendar-ics';
@@ -28,6 +27,7 @@ import {
   type HabitDef,
   type Recurrence,
 } from '../../domain/models';
+import { NativeIosService } from '../../services/native-ios.service';
 import { PlannerStateService } from '../../services/planner-state.service';
 import { PlannerStoreService } from '../../services/planner-store.service';
 import { ReminderService } from '../../services/reminder.service';
@@ -384,6 +384,7 @@ export class DataPageComponent {
   readonly themeSvc = inject(ThemeService);
   private readonly store = inject(PlannerStoreService);
   private readonly reminder = inject(ReminderService);
+  private readonly nativeIos = inject(NativeIosService);
   private readonly confirmDlg = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
@@ -513,6 +514,15 @@ export class DataPageComponent {
       ...prev,
       reminder: { ...prev.reminder, enabled },
     }));
+    if (this.nativeIos.isNative()) {
+      const perm = await this.reminder.syncNativeSchedule({ requestPermission: enabled });
+      if (enabled && perm === 'denied') {
+        this.toast.show(
+          'iOS notifications are disabled. Enable them in Settings → Daily Planner.',
+        );
+      }
+      return;
+    }
     if (enabled && typeof Notification !== 'undefined') {
       const perm =
         Notification.permission === 'default'
@@ -535,42 +545,53 @@ export class DataPageComponent {
       ...prev,
       reminder: { ...prev.reminder, time: next },
     }));
+    void this.reminder.syncNativeSchedule();
     void this.reminder.check();
   }
 
   toggleReminderDay(dayIndex: number): void {
-    void this.state.updateSettings(prev => {
-      const cur = prev.reminder.days;
-      const days = cur.includes(dayIndex) ? cur.filter(x => x !== dayIndex) : [...cur, dayIndex];
-      return { ...prev, reminder: { ...prev.reminder, days } };
-    });
+    void this.state
+      .updateSettings(prev => {
+        const cur = prev.reminder.days;
+        const days = cur.includes(dayIndex) ? cur.filter(x => x !== dayIndex) : [...cur, dayIndex];
+        return { ...prev, reminder: { ...prev.reminder, days } };
+      })
+      .then(() => {
+        void this.reminder.syncNativeSchedule();
+      });
   }
 
   testReminder(): void {
     void this.reminder.show(this.state.today(), { test: true });
   }
 
-  downloadReminderIcs(): void {
-    downloadFile(
+  async downloadReminderIcs(): Promise<void> {
+    const outcome = await this.nativeIos.exportTextFile(
       'daily-planner-reminders.ics',
       makeReminderIcs(this.state.settings(), this.state.today(), this.state.tasks()),
       'text/calendar',
+      'Daily Planner reminders',
     );
-    this.toast.show('Reminder calendar downloaded.');
+    this.toast.show(
+      outcome === 'shared' ? 'Reminder calendar ready to share.' : 'Reminder calendar downloaded.',
+    );
   }
 
-  downloadScheduleIcs(): void {
-    downloadFile(
+  async downloadScheduleIcs(): Promise<void> {
+    const outcome = await this.nativeIos.exportTextFile(
       'daily-planner-schedule.ics',
       makeScheduleIcs(this.state.tasks(), this.state.today()),
       'text/calendar',
+      'Daily Planner schedule',
     );
-    this.toast.show('Schedule calendar downloaded.');
+    this.toast.show(
+      outcome === 'shared' ? 'Schedule calendar ready to share.' : 'Schedule calendar downloaded.',
+    );
   }
 
   async exportBackup(): Promise<void> {
     const now = new Date().toISOString();
-    downloadFile(
+    const outcome = await this.nativeIos.exportTextFile(
       `daily-planner-${this.state.today()}.json`,
       makeBackup(
         this.state.tasks(),
@@ -580,8 +601,12 @@ export class DataPageComponent {
         now,
       ),
       'application/json',
+      'Daily Planner backup',
     );
     await this.state.recordBackupExported(now);
+    if (outcome === 'shared') {
+      this.toast.show('Backup ready to share.');
+    }
   }
 
   async onFileSelected(event: Event): Promise<void> {
