@@ -135,7 +135,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
 
         <!-- Subtree View -->
         <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="goal-subtree-view">
-          <div class="card-body p-4 gap-3">
+          <div class="card-body p-3 sm:p-4 gap-3">
             @if (visibleRoots().length === 0) {
               <p class="text-sm opacity-70 m-0 text-center py-3">
                 No {{ treeFilter() === 'done' ? 'completed' : 'uncompleted' }} items in this subtree.
@@ -154,72 +154,78 @@ import { PlannerStateService } from '../../services/planner-state.service';
         </section>
 
         <ng-template #treeNodeTpl let-node let-depth="depth">
-          <div [class]="depth === 0 ? 'p-3 rounded-lg bg-base-200/35 border border-base-300/80 flex flex-col gap-1.5' : 'flex flex-col gap-1.5'">
-            <div class="flex flex-wrap items-center gap-2 py-0.5">
-              @if (hasExpandableChildren(node)) {
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs w-4 h-5 min-h-0 px-0 flex-none"
-                  [attr.aria-expanded]="'' + !isCollapsed(node.goal.id)"
-                  [attr.aria-label]="(isCollapsed(node.goal.id) ? 'Expand ' : 'Collapse ') + node.goal.title"
-                  (click)="toggleCollapse(node.goal.id)"
-                >
-                  {{ isCollapsed(node.goal.id) ? '▸' : '▾' }}
-                </button>
-              } @else {
-                <span class="w-4 flex-none"></span>
-              }
-              <input
-                type="checkbox"
-                class="checkbox checkbox-xs checkbox-primary flex-none"
-                [checked]="node.goal.done"
-                [attr.aria-label]="'Toggle goal ' + node.goal.title"
-                (change)="state.toggleGoal(node.planId, node.goal.id)"
-              />
-              <span
-                [class]="node.scope === 'year' ? 'badge badge-primary badge-outline badge-xs flex-none' : 'badge badge-ghost badge-xs flex-none'"
-              >
-                {{ node.periodLabel }}
-              </span>
-              <span
-                class="text-sm font-semibold flex-1 min-w-0 break-words"
-                [class.line-through]="node.goal.done"
-                [class.opacity-60]="node.goal.done"
-              >
-                {{ node.goal.title }}
-              </span>
-              <span class="text-[11px] opacity-70 whitespace-nowrap flex-none">
-                {{ node.doneTasks }}/{{ node.totalTasks }} tasks@if (node.focusMinutes > 0) { · {{ formatDur(node.focusMinutes) }}}
-              </span>
-              @if (node.scope === 'year' || node.scope === 'quarter') {
+          <div [class]="depth === 0 ? 'p-2.5 sm:p-3 rounded-lg bg-base-200/35 border border-base-300/80 flex flex-col gap-2' : 'flex flex-col gap-2'">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 py-0.5">
+              <div class="flex items-start gap-2 min-w-0 flex-1">
+                @if (hasExpandableChildren(node)) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs w-4 h-5 min-h-0 px-0 mt-0.5 flex-none"
+                    [attr.aria-expanded]="'' + !isCollapsed(node.goal.id)"
+                    [attr.aria-label]="(isCollapsed(node.goal.id) ? 'Expand ' : 'Collapse ') + node.goal.title"
+                    (click)="toggleCollapse(node.goal.id)"
+                  >
+                    {{ isCollapsed(node.goal.id) ? '▸' : '▾' }}
+                  </button>
+                } @else {
+                  <span class="w-4 flex-none"></span>
+                }
+                <input
+                  type="checkbox"
+                  class="checkbox checkbox-xs checkbox-primary mt-1 flex-none"
+                  [checked]="node.goal.done"
+                  [attr.aria-label]="'Toggle goal ' + node.goal.title"
+                  (change)="state.toggleGoal(node.planId, node.goal.id)"
+                />
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 flex-1">
+                  <span
+                    [class]="node.scope === 'year' ? 'badge badge-primary badge-outline badge-xs flex-none' : 'badge badge-ghost badge-xs flex-none'"
+                  >
+                    {{ node.periodLabel }}
+                  </span>
+                  <span
+                    class="text-sm font-semibold leading-snug break-words min-w-0"
+                    [class.line-through]="node.goal.done"
+                    [class.opacity-60]="node.goal.done"
+                  >
+                    {{ node.goal.title }}
+                  </span>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 pl-6 sm:pl-0 flex-none">
+                <span class="text-[11px] opacity-70 whitespace-nowrap flex-none">
+                  {{ node.doneTasks }}/{{ node.totalTasks }} tasks@if (node.focusMinutes > 0) { · {{ formatDur(node.focusMinutes) }}}
+                </span>
+                @if (node.scope === 'year' || node.scope === 'quarter') {
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-xs border-base-300 font-normal flex-none"
+                    data-testid="tree-add-subgoal-btn"
+                    [attr.aria-label]="'Add sub-goal under ' + node.goal.title"
+                    (click)="openBuilderForNode(node, 'subgoal')"
+                  >
+                    + Sub-goal
+                  </button>
+                }
                 <button
                   type="button"
                   class="btn btn-outline btn-xs border-base-300 font-normal flex-none"
-                  data-testid="tree-add-subgoal-btn"
-                  [attr.aria-label]="'Add sub-goal under ' + node.goal.title"
-                  (click)="openBuilderForNode(node, 'subgoal')"
+                  data-testid="tree-add-task-btn"
+                  [attr.aria-label]="'Add task under ' + node.goal.title"
+                  (click)="openBuilderForNode(node, 'task')"
                 >
-                  + Sub-goal
+                  + Task
                 </button>
-              }
-              <button
-                type="button"
-                class="btn btn-outline btn-xs border-base-300 font-normal flex-none"
-                data-testid="tree-add-task-btn"
-                [attr.aria-label]="'Add task under ' + node.goal.title"
-                (click)="openBuilderForNode(node, 'task')"
-              >
-                + Task
-              </button>
+              </div>
             </div>
 
             @if (!isCollapsed(node.goal.id) && (filteredNodeTasks(node).length > 0 || filteredChildren(node).length > 0)) {
-              <div class="border-l-2 border-base-300 ml-6 pl-3.5 flex flex-col gap-1.5">
+              <div class="border-l-2 border-base-300 ml-2.5 pl-2.5 sm:ml-6 sm:pl-3.5 flex flex-col gap-2">
                 @for (t of filteredNodeTasks(node); track t.id) {
-                  <div class="flex items-center gap-2 text-xs py-0.5">
+                  <div class="flex items-start gap-2 text-xs py-0.5">
                     <input
                       type="checkbox"
-                      class="checkbox checkbox-xs checkbox-primary flex-none"
+                      class="checkbox checkbox-xs checkbox-primary mt-0.5 flex-none"
                       [checked]="t.done"
                       [attr.aria-label]="'Toggle task ' + t.title"
                       (change)="state.toggleDone(t.id)"
