@@ -1432,6 +1432,16 @@ test('goal tree links Annual -> Quarterly -> Monthly -> Weekly goals, rolls up p
   const flat = flattenGoalNodes(roots);
   assert.equal(flat.length, 6);
 
+  // includeWeekly: false omits W: nodes while still rolling W: tasks up to the parent M: goal
+  const noWeeklyRoots = buildGoalTree(plans, tasks, days, { includeWeekly: false });
+  const noWeeklyYear = findGoalSubtree(noWeeklyRoots, 'g-year');
+  assert.ok(noWeeklyYear);
+  assert.equal(noWeeklyYear.totalGoals, 3);
+  assert.equal(noWeeklyYear.totalTasks, 3);
+  assert.equal(noWeeklyYear.doneTasks, 1);
+  assert.equal(noWeeklyYear.children[0].children[0].children.length, 0);
+  assert.equal(noWeeklyYear.children[0].children[0].tasks.length, 2);
+
   // Backup round-trip preserves parentGoalId
   const parsed = parseBackup(makeBackup(tasks, Object.values(days), Object.values(plans), DEFAULT_SETTINGS));
   const q1Plan = parsed.plans.find(p => p.id === 'Q:2027-Q1');

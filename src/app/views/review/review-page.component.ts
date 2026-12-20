@@ -668,8 +668,8 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
           </section>
 
           <ng-template #treeNodeTpl let-node let-depth="depth">
-            <div [class]="depth > 0 ? 'border-l-2 border-base-300 pl-3 ml-2 flex flex-col gap-1.5' : 'flex flex-col gap-1.5'">
-              <div class="flex flex-wrap items-center gap-2 py-1">
+            <div [class]="depth === 0 ? 'p-3 rounded-lg bg-base-200/35 border border-base-300/80 flex flex-col gap-1.5' : 'flex flex-col gap-1.5'">
+              <div class="flex flex-wrap items-center gap-2 py-0.5">
                 @if (hasExpandableChildren(node)) {
                   <button
                     type="button"
@@ -690,7 +690,11 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                   [attr.aria-label]="'Toggle goal ' + node.goal.title"
                   (change)="state.toggleGoal(node.planId, node.goal.id)"
                 />
-                <span class="badge badge-ghost badge-xs flex-none">{{ node.periodLabel }}</span>
+                <span
+                  [class]="node.scope === 'year' ? 'badge badge-primary badge-outline badge-xs flex-none' : 'badge badge-ghost badge-xs flex-none'"
+                >
+                  {{ node.periodLabel }}
+                </span>
                 <span
                   class="text-sm font-semibold flex-1 min-w-0 break-words"
                   [class.line-through]="node.goal.done"
@@ -699,19 +703,12 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                   {{ node.goal.title }}
                 </span>
                 <span class="text-[11px] opacity-70 whitespace-nowrap flex-none">
-                  @if (node.totalTasks > 0) {
-                    {{ node.doneTasks }}/{{ node.totalTasks }} done
-                  } @else {
-                    {{ node.goal.done ? 'Done' : 'Open' }}
-                  }
-                  @if (node.focusMinutes > 0) {
-                    · {{ formatDur(node.focusMinutes) }}
-                  }
+                  {{ node.doneTasks }}/{{ node.totalTasks }} tasks@if (node.focusMinutes > 0) { · {{ formatDur(node.focusMinutes) }}}
                 </span>
                 @if (node.scope === 'year' || node.scope === 'quarter') {
                   <button
                     type="button"
-                    class="btn btn-outline btn-xs flex-none"
+                    class="btn btn-outline btn-xs border-base-300 font-normal flex-none"
                     data-testid="tree-add-subgoal-btn"
                     [attr.aria-label]="'Add sub-goal under ' + node.goal.title"
                     (click)="openBuilderForNode(node, 'subgoal')"
@@ -719,52 +716,48 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                     + Sub-goal
                   </button>
                 }
-                @if (node.scope !== 'week') {
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs flex-none"
-                    data-testid="tree-add-task-btn"
-                    [attr.aria-label]="'Add task under ' + node.goal.title"
-                    (click)="openBuilderForNode(node, 'task')"
-                  >
-                    + Task
-                  </button>
-                }
+                <button
+                  type="button"
+                  class="btn btn-outline btn-xs border-base-300 font-normal flex-none"
+                  data-testid="tree-add-task-btn"
+                  [attr.aria-label]="'Add task under ' + node.goal.title"
+                  (click)="openBuilderForNode(node, 'task')"
+                >
+                  + Task
+                </button>
               </div>
 
-              @if (!isCollapsed(node.goal.id)) {
-                @for (child of filteredChildren(node); track child.goal.id) {
-                  <ng-container
-                    [ngTemplateOutlet]="treeNodeTpl"
-                    [ngTemplateOutletContext]="{ $implicit: child, depth: depth + 1 }"
-                  />
-                }
+              @if (!isCollapsed(node.goal.id) && (filteredNodeTasks(node).length > 0 || filteredChildren(node).length > 0)) {
+                <div class="border-l-2 border-base-300 pl-3 ml-3 flex flex-col gap-1.5">
+                  @for (t of filteredNodeTasks(node); track t.id) {
+                    <div class="flex items-center gap-2 text-xs py-0.5 pl-1">
+                      <input
+                        type="checkbox"
+                        class="checkbox checkbox-xs checkbox-primary flex-none"
+                        [checked]="t.done"
+                        [attr.aria-label]="'Toggle task ' + t.title"
+                        (change)="state.toggleDone(t.id)"
+                      />
+                      <span
+                        class="flex-1 min-w-0 break-words"
+                        [class.line-through]="t.done"
+                        [class.opacity-60]="t.done"
+                      >
+                        {{ t.title }}
+                      </span>
+                      <span class="badge badge-ghost badge-xs flex-none">
+                        {{ t.date ? formatShort(t.date) : 'Bucket' }}
+                      </span>
+                    </div>
+                  }
 
-                @if (filteredNodeTasks(node).length > 0) {
-                  <div class="border-l-2 border-base-200 pl-3 ml-5 flex flex-col gap-1">
-                    @for (t of filteredNodeTasks(node); track t.id) {
-                      <div class="flex items-center gap-2 text-xs py-0.5">
-                        <input
-                          type="checkbox"
-                          class="checkbox checkbox-xs checkbox-success flex-none"
-                          [checked]="t.done"
-                          [attr.aria-label]="'Toggle task ' + t.title"
-                          (change)="state.toggleDone(t.id)"
-                        />
-                        <span
-                          class="flex-1 min-w-0 break-words"
-                          [class.line-through]="t.done"
-                          [class.opacity-60]="t.done"
-                        >
-                          {{ t.title }}
-                        </span>
-                        <span class="badge badge-ghost badge-xs flex-none">
-                          {{ t.date ? formatShort(t.date) : 'Bucket' }}
-                        </span>
-                      </div>
-                    }
-                  </div>
-                }
+                  @for (child of filteredChildren(node); track child.goal.id) {
+                    <ng-container
+                      [ngTemplateOutlet]="treeNodeTpl"
+                      [ngTemplateOutletContext]="{ $implicit: child, depth: depth + 1 }"
+                    />
+                  }
+                </div>
               }
             </div>
           </ng-template>

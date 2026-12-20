@@ -481,18 +481,48 @@ export function buildGoalTree(
   plans: Record<string, PeriodPlan>,
   tasks: readonly TaskItem[],
   days: Record<string, DayRecord> = {},
+  opts?: { includeWeekly?: boolean },
 ): GoalTreeNode[] {
+  const includeWeekly = opts?.includeWeekly !== false;
+  const weekParentMap = new Map<string, string>();
+  if (!includeWeekly) {
+    for (const plan of Object.values(plans)) {
+      if (goalScopeOfPlanId(plan.id) !== 'week') continue;
+      for (const g of plan.goals ?? []) {
+        if (g.parentGoalId && g.parentGoalId !== g.id) {
+          weekParentMap.set(g.id, g.parentGoalId);
+        }
+      }
+    }
+  }
+  const remapGoalId = (goalId: string | null | undefined): string | null => {
+    if (!goalId) return null;
+    if (includeWeekly) return goalId;
+    let cursor: string | undefined = goalId;
+    const seen = new Set<string>();
+    while (cursor && weekParentMap.has(cursor) && !seen.has(cursor)) {
+      seen.add(cursor);
+      cursor = weekParentMap.get(cursor);
+    }
+    return cursor && !weekParentMap.has(cursor) ? cursor : null;
+  };
+
   const taskById = new Map<string, TaskItem>();
   for (const t of tasks) taskById.set(t.id, t);
 
   const directTasksByGoal = new Map<string, TaskItem[]>();
   for (const t of tasks) {
-    if (!t.goalId) continue;
-    if (t.sourceTaskId && taskById.get(t.sourceTaskId)?.goalId === t.goalId) continue;
-    let list = directTasksByGoal.get(t.goalId);
+    const rawGid = t.goalId;
+    if (!rawGid) continue;
+    const parentTaskGid = t.sourceTaskId ? taskById.get(t.sourceTaskId)?.goalId : undefined;
+    if (t.sourceTaskId && parentTaskGid === rawGid) continue;
+    const gid = remapGoalId(rawGid);
+    if (!gid) continue;
+    if (t.sourceTaskId && remapGoalId(parentTaskGid) === gid) continue;
+    let list = directTasksByGoal.get(gid);
     if (!list) {
       list = [];
-      directTasksByGoal.set(t.goalId, list);
+      directTasksByGoal.set(gid, list);
     }
     list.push(t);
   }
@@ -502,10 +532,11 @@ export function buildGoalTree(
     for (const s of day.sessions ?? []) {
       if (s.kind !== 'focus' || !s.taskId || s.minutes <= 0) continue;
       const task = taskById.get(s.taskId);
-      const gid =
+      const rawGid =
         task?.goalId ??
         (task?.sourceTaskId ? taskById.get(task.sourceTaskId)?.goalId : null) ??
         null;
+      const gid = remapGoalId(rawGid);
       if (!gid) continue;
       directFocusByGoal.set(gid, (directFocusByGoal.get(gid) ?? 0) + s.minutes);
     }
@@ -514,6 +545,7 @@ export function buildGoalTree(
   const nodeById = new Map<string, GoalTreeNode>();
   for (const plan of Object.values(plans)) {
     const scope = goalScopeOfPlanId(plan.id);
+    if (!includeWeekly && scope === 'week') continue;
     const periodLabel = formatPlanPeriodLabel(plan.id);
     for (const goal of plan.goals ?? []) {
       if (nodeById.has(goal.id)) continue;

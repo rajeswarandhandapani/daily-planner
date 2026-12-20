@@ -138,7 +138,7 @@ export class PlannerStateService {
     goalProgressMap(this.tasks(), this.days(), this.plans()),
   );
   readonly goalTree = computed(() =>
-    buildGoalTree(this.plans(), this.tasks(), this.days()),
+    buildGoalTree(this.plans(), this.tasks(), this.days(), { includeWeekly: false }),
   );
   readonly goalTitleById = computed(() => {
     const map: Record<string, string> = {};
