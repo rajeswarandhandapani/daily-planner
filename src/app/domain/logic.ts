@@ -322,6 +322,45 @@ export function yearPlanId(ymOrIso: string): string {
   return `Y:${yearOf(ymOrIso)}`;
 }
 
+export type GoalScope = 'year' | 'quarter' | 'month' | 'week';
+
+export function goalScopeOfPlanId(planId: string): GoalScope {
+  if (planId.startsWith('Y:')) return 'year';
+  if (planId.startsWith('Q:')) return 'quarter';
+  if (planId.startsWith('M:')) return 'month';
+  return 'week';
+}
+
+export function formatPlanPeriodLabel(planId: string): string {
+  if (planId.startsWith('Y:')) return planId.slice(2);
+  if (planId.startsWith('Q:')) {
+    const rest = planId.slice(2); // YYYY-QN
+    const [yr, q] = rest.split('-');
+    return q && yr ? `${q} ${yr}` : rest;
+  }
+  if (planId.startsWith('M:')) {
+    const ym = planId.slice(2);
+    return isMonthKey(ym) ? formatMonthKey(ym) : ym;
+  }
+  if (planId.startsWith('W:')) {
+    const iso = planId.slice(2);
+    if (isIsoDate(iso)) {
+      const m = Number(iso.slice(5, 7));
+      const d = Number(iso.slice(8, 10));
+      return `Wk ${MONTH_SHORT[(m - 1 + 12) % 12] ?? ''} ${d}`;
+    }
+    return `Wk ${iso}`;
+  }
+  return planId;
+}
+
+const GOAL_SCOPE_RANK: Record<GoalScope, number> = {
+  year: 0,
+  quarter: 1,
+  month: 2,
+  week: 3,
+};
+
 export interface GoalProgress {
   totalTasks: number;
   doneTasks: number;
@@ -332,20 +371,22 @@ export interface GoalProgress {
 /**
  * Computes execution proof per goalId across linked tasks and focus sessions.
  * Avoids double-counting daily slices whose Bucket parent already carries the same goalId.
+ * When `plans` is provided, recursively rolls direct child goal stats up into ancestor goals.
  */
 export function goalProgressMap(
   tasks: readonly TaskItem[],
   days: Record<string, DayRecord> = {},
+  plans?: Record<string, PeriodPlan>,
 ): Record<string, GoalProgress> {
   const taskById = new Map<string, TaskItem>();
   for (const t of tasks) taskById.set(t.id, t);
 
-  const map = new Map<string, GoalProgress>();
-  const ensure = (goalId: string): GoalProgress => {
-    let entry = map.get(goalId);
+  const direct = new Map<string, GoalProgress>();
+  const ensureDirect = (goalId: string): GoalProgress => {
+    let entry = direct.get(goalId);
     if (!entry) {
       entry = { totalTasks: 0, doneTasks: 0, focusSessions: 0, focusMinutes: 0 };
-      map.set(goalId, entry);
+      direct.set(goalId, entry);
     }
     return entry;
   };
@@ -355,7 +396,7 @@ export function goalProgressMap(
     if (t.sourceTaskId && taskById.get(t.sourceTaskId)?.goalId === t.goalId) {
       continue;
     }
-    const entry = ensure(t.goalId);
+    const entry = ensureDirect(t.goalId);
     entry.totalTasks += 1;
     if (t.done) entry.doneTasks += 1;
   }
@@ -369,14 +410,223 @@ export function goalProgressMap(
         (task?.sourceTaskId ? taskById.get(task.sourceTaskId)?.goalId : null) ??
         null;
       if (!gid) continue;
-      const entry = ensure(gid);
+      const entry = ensureDirect(gid);
       entry.focusMinutes += s.minutes;
       if (isPomodoroSession(s)) entry.focusSessions += 1;
     }
   }
 
+  if (!plans) {
+    const out: Record<string, GoalProgress> = {};
+    for (const [k, v] of direct.entries()) out[k] = v;
+    return out;
+  }
+
+  const parentByGoal = new Map<string, string>();
+  for (const plan of Object.values(plans)) {
+    for (const g of plan.goals ?? []) {
+      if (g.parentGoalId && g.parentGoalId !== g.id) {
+        parentByGoal.set(g.id, g.parentGoalId);
+      }
+    }
+  }
+
+  const rolled = new Map<string, GoalProgress>();
+  const ensureRolled = (goalId: string): GoalProgress => {
+    let entry = rolled.get(goalId);
+    if (!entry) {
+      entry = { totalTasks: 0, doneTasks: 0, focusSessions: 0, focusMinutes: 0 };
+      rolled.set(goalId, entry);
+    }
+    return entry;
+  };
+
+  for (const [goalId, stats] of direct.entries()) {
+    let cursor: string | undefined = goalId;
+    const visited = new Set<string>();
+    while (cursor && !visited.has(cursor)) {
+      visited.add(cursor);
+      const target = ensureRolled(cursor);
+      target.totalTasks += stats.totalTasks;
+      target.doneTasks += stats.doneTasks;
+      target.focusSessions += stats.focusSessions;
+      target.focusMinutes += stats.focusMinutes;
+      cursor = parentByGoal.get(cursor);
+    }
+  }
+
   const out: Record<string, GoalProgress> = {};
-  for (const [k, v] of map.entries()) out[k] = v;
+  for (const [k, v] of rolled.entries()) out[k] = v;
+  return out;
+}
+
+export interface GoalTreeNode {
+  goal: GoalItem;
+  planId: string;
+  scope: GoalScope;
+  periodLabel: string;
+  children: GoalTreeNode[];
+  tasks: TaskItem[];
+  completedTasks: TaskItem[];
+  openTasks: TaskItem[];
+  totalGoals: number;
+  doneGoals: number;
+  totalTasks: number;
+  doneTasks: number;
+  focusMinutes: number;
+  completionPct: number;
+}
+
+export function buildGoalTree(
+  plans: Record<string, PeriodPlan>,
+  tasks: readonly TaskItem[],
+  days: Record<string, DayRecord> = {},
+): GoalTreeNode[] {
+  const taskById = new Map<string, TaskItem>();
+  for (const t of tasks) taskById.set(t.id, t);
+
+  const directTasksByGoal = new Map<string, TaskItem[]>();
+  for (const t of tasks) {
+    if (!t.goalId) continue;
+    if (t.sourceTaskId && taskById.get(t.sourceTaskId)?.goalId === t.goalId) continue;
+    let list = directTasksByGoal.get(t.goalId);
+    if (!list) {
+      list = [];
+      directTasksByGoal.set(t.goalId, list);
+    }
+    list.push(t);
+  }
+
+  const directFocusByGoal = new Map<string, number>();
+  for (const day of Object.values(days)) {
+    for (const s of day.sessions ?? []) {
+      if (s.kind !== 'focus' || !s.taskId || s.minutes <= 0) continue;
+      const task = taskById.get(s.taskId);
+      const gid =
+        task?.goalId ??
+        (task?.sourceTaskId ? taskById.get(task.sourceTaskId)?.goalId : null) ??
+        null;
+      if (!gid) continue;
+      directFocusByGoal.set(gid, (directFocusByGoal.get(gid) ?? 0) + s.minutes);
+    }
+  }
+
+  const nodeById = new Map<string, GoalTreeNode>();
+  for (const plan of Object.values(plans)) {
+    const scope = goalScopeOfPlanId(plan.id);
+    const periodLabel = formatPlanPeriodLabel(plan.id);
+    for (const goal of plan.goals ?? []) {
+      if (nodeById.has(goal.id)) continue;
+      const sorted = sortTasksByPriority(directTasksByGoal.get(goal.id) ?? []);
+      const openTasks = sorted.filter(t => !t.done);
+      const completedTasks = sorted.filter(t => t.done);
+      nodeById.set(goal.id, {
+        goal,
+        planId: plan.id,
+        scope,
+        periodLabel,
+        children: [],
+        tasks: sorted,
+        completedTasks,
+        openTasks,
+        totalGoals: 1,
+        doneGoals: goal.done ? 1 : 0,
+        totalTasks: sorted.length,
+        doneTasks: completedTasks.length,
+        focusMinutes: directFocusByGoal.get(goal.id) ?? 0,
+        completionPct: 0,
+      });
+    }
+  }
+
+  const isAncestor = (candidateAncestorId: string, nodeId: string): boolean => {
+    let cursor = nodeById.get(candidateAncestorId)?.goal.parentGoalId ?? null;
+    const seen = new Set<string>([candidateAncestorId]);
+    while (cursor && !seen.has(cursor)) {
+      if (cursor === nodeId) return true;
+      seen.add(cursor);
+      cursor = nodeById.get(cursor)?.goal.parentGoalId ?? null;
+    }
+    return false;
+  };
+
+  const roots: GoalTreeNode[] = [];
+  for (const node of nodeById.values()) {
+    const parentId = node.goal.parentGoalId ?? null;
+    const parent =
+      parentId && parentId !== node.goal.id && !isAncestor(parentId, node.goal.id)
+        ? nodeById.get(parentId)
+        : undefined;
+    if (parent) parent.children.push(node);
+    else roots.push(node);
+  }
+
+  const sortNodes = (list: GoalTreeNode[]): void => {
+    list.sort(
+      (a, b) =>
+        GOAL_SCOPE_RANK[a.scope] - GOAL_SCOPE_RANK[b.scope] ||
+        a.planId.localeCompare(b.planId) ||
+        a.goal.title.localeCompare(b.goal.title),
+    );
+    for (const n of list) sortNodes(n.children);
+  };
+  sortNodes(roots);
+
+  const rollUp = (node: GoalTreeNode): void => {
+    let totalGoals = 1;
+    let doneGoals = node.goal.done ? 1 : 0;
+    let totalTasks = node.tasks.length;
+    let doneTasks = node.completedTasks.length;
+    let focusMinutes = node.focusMinutes;
+
+    for (const child of node.children) {
+      rollUp(child);
+      totalGoals += child.totalGoals;
+      doneGoals += child.doneGoals;
+      totalTasks += child.totalTasks;
+      doneTasks += child.doneTasks;
+      focusMinutes += child.focusMinutes;
+    }
+
+    node.totalGoals = totalGoals;
+    node.doneGoals = doneGoals;
+    node.totalTasks = totalTasks;
+    node.doneTasks = doneTasks;
+    node.focusMinutes = focusMinutes;
+    if (totalTasks > 0) {
+      node.completionPct = Math.round((doneTasks / totalTasks) * 100);
+    } else if (totalGoals > 1) {
+      node.completionPct = Math.round((doneGoals / totalGoals) * 100);
+    } else {
+      node.completionPct = node.goal.done ? 100 : 0;
+    }
+  };
+  for (const r of roots) rollUp(r);
+
+  return roots;
+}
+
+export function findGoalSubtree(
+  roots: readonly GoalTreeNode[],
+  goalId: string,
+): GoalTreeNode | null {
+  for (const n of roots) {
+    if (n.goal.id === goalId) return n;
+    const found = findGoalSubtree(n.children, goalId);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function flattenGoalNodes(
+  roots: readonly GoalTreeNode[],
+  depth = 0,
+): Array<{ node: GoalTreeNode; depth: number }> {
+  const out: Array<{ node: GoalTreeNode; depth: number }> = [];
+  for (const n of roots) {
+    out.push({ node: n, depth });
+    out.push(...flattenGoalNodes(n.children, depth + 1));
+  }
   return out;
 }
 
@@ -2066,7 +2316,13 @@ function cleanPeriodPlan(raw: unknown): PeriodPlan | null {
       const title = trimCap(g['title'], MAX_TITLE_LEN);
       if (!gid || !title || seenGoals.has(gid)) continue;
       seenGoals.add(gid);
-      goals.push({ id: gid, title, done: g['done'] === true });
+      const parentGoalId = trimCap(g['parentGoalId'], 64);
+      goals.push({
+        id: gid,
+        title,
+        done: g['done'] === true,
+        ...(parentGoalId && parentGoalId !== gid ? { parentGoalId } : {}),
+      });
     }
   }
 

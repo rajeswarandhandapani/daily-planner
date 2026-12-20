@@ -7,6 +7,7 @@ import {
   bucketIdsInPlan,
   bucketProgress,
   bucketTasks,
+  buildGoalTree,
   carryForwardPending,
   cleanSettings,
   effectiveBucketMonth,
@@ -122,7 +123,12 @@ export class PlannerStateService {
   readonly undatedTasks = computed(() => this.tasks().filter(t => t.date === null));
   readonly bucket = computed(() => bucketTasks(this.tasks(), this.selectedDate()));
   readonly bucketStats = computed(() => bucketProgress(this.tasks(), this.days()));
-  readonly goalStats = computed(() => goalProgressMap(this.tasks(), this.days()));
+  readonly goalStats = computed(() =>
+    goalProgressMap(this.tasks(), this.days(), this.plans()),
+  );
+  readonly goalTree = computed(() =>
+    buildGoalTree(this.plans(), this.tasks(), this.days()),
+  );
   readonly goalTitleById = computed(() => {
     const map: Record<string, string> = {};
     for (const p of Object.values(this.plans())) {
@@ -1233,7 +1239,7 @@ export class PlannerStateService {
     }
   }
 
-  async addGoal(planId: string, title: string): Promise<void> {
+  async addGoal(planId: string, title: string, parentGoalId?: string | null): Promise<void> {
     const clean = title.trim().slice(0, 180);
     if (!clean) return;
     const plan = this.getOrCreatePlan(planId);
@@ -1241,8 +1247,30 @@ export class PlannerStateService {
       this.toast.show(`Up to ${MAX_GOALS} goals per period.`);
       return;
     }
-    const goal: GoalItem = { id: uid('g'), title: clean, done: false };
+    const cleanParent = parentGoalId?.trim() || null;
+    const goal: GoalItem = {
+      id: uid('g'),
+      title: clean,
+      done: false,
+      ...(cleanParent ? { parentGoalId: cleanParent } : {}),
+    };
     plan.goals.push(goal);
+    await this.savePlan(plan);
+  }
+
+  async setGoalParent(
+    planId: string,
+    goalId: string,
+    parentGoalId: string | null,
+  ): Promise<void> {
+    const plan = this.getOrCreatePlan(planId);
+    const cleanParent = parentGoalId?.trim() || null;
+    plan.goals = plan.goals.map(g => {
+      if (g.id !== goalId) return g;
+      const next: GoalItem = { id: g.id, title: g.title, done: g.done };
+      if (cleanParent && cleanParent !== goalId) next.parentGoalId = cleanParent;
+      return next;
+    });
     await this.savePlan(plan);
   }
 

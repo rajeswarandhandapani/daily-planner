@@ -142,6 +142,8 @@ export interface GoalItem {
   id: string;
   title: string;
   done: boolean;
+  /** Optional parent goal ID (e.g. Quarterly -> Annual, Monthly -> Quarterly, Weekly -> Monthly). */
+  parentGoalId?: string | null;
 }
 
 export interface WeeklyReflection {

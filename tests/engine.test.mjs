@@ -7,6 +7,7 @@ import {
   bucketIdsInPlan,
   bucketProgress,
   bucketTasks,
+  buildGoalTree,
   carryForwardPending,
   cleanSettings,
   dayLoad,
@@ -15,6 +16,8 @@ import {
   detectConflicts,
   effectiveBucketMonth,
   filterTasksByLens,
+  findGoalSubtree,
+  flattenGoalNodes,
   focusByTask,
   focusLogForDates,
   focusSeries,
@@ -1354,6 +1357,85 @@ test('searchPlanner matches tasks, bucket items, subtasks, notes, focus goals, a
   const multiHits = searchPlanner('momentum retro', tasks, days, plans);
   assert.equal(multiHits.length, 1);
   assert.equal(multiHits[0].kind, 'note');
+});
+
+test('goal tree links Annual -> Quarterly -> Monthly -> Weekly goals, rolls up progress without double counting, and handles cycles', () => {
+  const plans = {
+    'Y:2027': {
+      id: 'Y:2027',
+      goals: [{ id: 'g-year', title: 'Get healthier', done: false }],
+    },
+    'Q:2027-Q1': {
+      id: 'Q:2027-Q1',
+      goals: [{ id: 'g-q1', title: 'Complete checkups', done: false, parentGoalId: 'g-year' }],
+    },
+    'M:2027-01': {
+      id: 'M:2027-01',
+      goals: [{ id: 'g-jan', title: 'Finish medical exams', done: false, parentGoalId: 'g-q1' }],
+    },
+    'W:2027-01-04': {
+      id: 'W:2027-01-04',
+      goals: [{ id: 'g-wk1', title: 'Book appointments', done: true, parentGoalId: 'g-jan' }],
+    },
+    'M:2027-02': {
+      id: 'M:2027-02',
+      goals: [
+        { id: 'cyc-a', title: 'Cycle A', done: false, parentGoalId: 'cyc-b' },
+        { id: 'cyc-b', title: 'Cycle B', done: false, parentGoalId: 'cyc-a' },
+      ],
+    },
+  };
+  const tasks = [
+    task({ id: 'b-scan', title: 'CT Scan', date: null, goalId: 'g-jan', done: false }),
+    task({ id: 's-scan', title: 'CT Scan', sourceTaskId: 'b-scan', date: '2027-01-05', goalId: 'g-jan', done: false }),
+    task({ id: 't-call', title: 'Call clinic', date: '2027-01-04', goalId: 'g-wk1', done: true }),
+    task({ id: 't-q1', title: 'Review labs', date: '2027-02-01', goalId: 'g-q1', done: false }),
+  ];
+  const days = {
+    '2027-01-04': {
+      date: '2027-01-04',
+      habits: {},
+      note: '',
+      sessions: [{ id: 's1', taskId: 't-call', kind: 'focus', minutes: 25, endedAt: '2027-01-04T10:00:00Z', completed: true }],
+    },
+    '2027-01-05': {
+      date: '2027-01-05',
+      habits: {},
+      note: '',
+      sessions: [{ id: 's2', taskId: 's-scan', kind: 'focus', minutes: 40, endedAt: '2027-01-05T10:00:00Z', completed: true }],
+    },
+  };
+
+  // Recursive roll-up in goalProgressMap without double-counting bucket daily slice
+  const stats = goalProgressMap(tasks, days, plans);
+  assert.deepEqual(stats['g-wk1'], { totalTasks: 1, doneTasks: 1, focusSessions: 1, focusMinutes: 25 });
+  assert.deepEqual(stats['g-jan'], { totalTasks: 2, doneTasks: 1, focusSessions: 2, focusMinutes: 65 });
+  assert.deepEqual(stats['g-q1'], { totalTasks: 3, doneTasks: 1, focusSessions: 2, focusMinutes: 65 });
+  assert.deepEqual(stats['g-year'], { totalTasks: 3, doneTasks: 1, focusSessions: 2, focusMinutes: 65 });
+
+  // buildGoalTree builds nested subtree and splits open vs completed tasks
+  const roots = buildGoalTree(plans, tasks, days);
+  const yearNode = findGoalSubtree(roots, 'g-year');
+  assert.ok(yearNode);
+  assert.equal(yearNode.totalGoals, 4);
+  assert.equal(yearNode.doneGoals, 1);
+  assert.equal(yearNode.totalTasks, 3);
+  assert.equal(yearNode.doneTasks, 1);
+  assert.equal(yearNode.focusMinutes, 65);
+  assert.equal(yearNode.completionPct, 33);
+  assert.equal(yearNode.children[0].goal.id, 'g-q1');
+  assert.equal(yearNode.children[0].openTasks.length, 1);
+  assert.equal(yearNode.children[0].children[0].goal.id, 'g-jan');
+  assert.equal(yearNode.children[0].children[0].children[0].completedTasks[0].id, 't-call');
+
+  // Cycle nodes stay finite and don't hang flattenGoalNodes
+  const flat = flattenGoalNodes(roots);
+  assert.equal(flat.length, 6);
+
+  // Backup round-trip preserves parentGoalId
+  const parsed = parseBackup(makeBackup(tasks, Object.values(days), Object.values(plans), DEFAULT_SETTINGS));
+  const q1Plan = parsed.plans.find(p => p.id === 'Q:2027-Q1');
+  assert.equal(q1Plan?.goals[0].parentGoalId, 'g-year');
 });
 
 

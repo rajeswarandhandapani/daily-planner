@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,11 +8,15 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { barPath, pointerIn } from '../../kit/chart-kit';
 import { dayLetter, shortDate } from '../../kit/dates';
 import { ToastService } from '../../kit/toast.service';
 import {
+  type GoalTreeNode,
   addDays,
+  findGoalSubtree,
+  flattenGoalNodes,
   focusLogForDates,
   focusSeries,
   focusTimeOfDay,
@@ -39,9 +44,10 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
   selector: 'dp-review-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [NgTemplateOutlet, RouterLink],
   template: `
     <div class="flex justify-center">
-      <div class="inline-flex p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5" role="tablist" aria-label="Review period">
+      <div class="inline-flex flex-wrap justify-center p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5" role="tablist" aria-label="Review period">
         <button
           type="button"
           role="tab"
@@ -53,6 +59,18 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
           (click)="mode.set('week')"
         >
           Weekly
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="btn btn-sm border-0"
+          [class.btn-primary]="mode() === 'goals'"
+          [class.btn-ghost]="mode() !== 'goals'"
+          [attr.aria-selected]="'' + (mode() === 'goals')"
+          data-testid="review-mode-goals"
+          (click)="mode.set('goals')"
+        >
+          Goals
         </button>
         <button
           type="button"
@@ -512,6 +530,208 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
         </label>
       </div>
     </section>
+    } @else if (mode() === 'goals') {
+      <!-- Goals & Themes Subtree Explorer -->
+      <div class="flex flex-col gap-3.5" data-testid="goals-tree-panel">
+        <div class="text-center flex flex-col gap-0.5">
+          <h1 class="text-xl font-bold tracking-tight m-0">Goal Tree</h1>
+          <p class="text-xs opacity-70 m-0">
+            Pick a theme or goal to see completed vs uncompleted subtrees and tasks.
+          </p>
+        </div>
+
+        @if (flatGoals().length === 0) {
+          <section class="card bg-base-100 border border-base-300 shadow-xs">
+            <div class="card-body p-6 text-center gap-3 items-center">
+              <p class="text-sm opacity-75 m-0">
+                No goals or themes yet. Add Annual themes, Quarterly outcomes, or Monthly goals to build your tree.
+              </p>
+              <a routerLink="/month" class="btn btn-primary btn-sm">Set up goals in Month →</a>
+            </div>
+          </section>
+        } @else {
+          <!-- Selector, Filter & Summary -->
+          <section class="card bg-base-100 border border-base-300 shadow-xs">
+            <div class="card-body p-4 gap-3">
+              <div class="flex flex-wrap items-end justify-between gap-2.5">
+                <label class="flex flex-col gap-1 flex-1 min-w-[200px]">
+                  <span class="text-xs opacity-75 font-medium">Goal or theme</span>
+                  <select
+                    class="select select-bordered select-sm w-full min-h-9"
+                    aria-label="Choose a goal or theme"
+                    data-testid="goal-tree-selector"
+                    [value]="selectedGoalId()"
+                    (change)="selectedGoalId.set(asValue($event))"
+                  >
+                    <option value="">All goals &amp; themes</option>
+                    @for (entry of flatGoals(); track entry.node.goal.id) {
+                      <option [value]="entry.node.goal.id">
+                        {{ indentPrefix(entry.depth) }}{{ entry.node.periodLabel }}: {{ entry.node.goal.title }}
+                      </option>
+                    }
+                  </select>
+                </label>
+
+                <div class="inline-flex p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5 flex-none" role="group" aria-label="Filter subtree items">
+                  <button
+                    type="button"
+                    class="btn btn-xs border-0"
+                    [class.btn-primary]="treeFilter() === 'all'"
+                    [class.btn-ghost]="treeFilter() !== 'all'"
+                    [attr.aria-pressed]="'' + (treeFilter() === 'all')"
+                    data-testid="goal-tree-filter-all"
+                    (click)="treeFilter.set('all')"
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs border-0"
+                    [class.btn-primary]="treeFilter() === 'open'"
+                    [class.btn-ghost]="treeFilter() !== 'open'"
+                    [attr.aria-pressed]="'' + (treeFilter() === 'open')"
+                    data-testid="goal-tree-filter-open"
+                    (click)="treeFilter.set('open')"
+                  >
+                    Uncompleted
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs border-0"
+                    [class.btn-primary]="treeFilter() === 'done'"
+                    [class.btn-ghost]="treeFilter() !== 'done'"
+                    [attr.aria-pressed]="'' + (treeFilter() === 'done')"
+                    data-testid="goal-tree-filter-done"
+                    (click)="treeFilter.set('done')"
+                  >
+                    Completed
+                  </button>
+                </div>
+              </div>
+
+              <!-- Roll-up summary -->
+              <div class="flex flex-col gap-1.5 pt-2 border-t border-base-300" data-testid="goal-tree-summary">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span class="font-semibold">{{ treeSummary().completionPct }}% complete</span>
+                  <span class="opacity-75">
+                    {{ treeSummary().doneTasks }} done · {{ treeSummary().openTasks }} remaining tasks
+                    · {{ treeSummary().doneGoals }}/{{ treeSummary().totalGoals }} goals
+                    @if (treeSummary().focusMinutes > 0) {
+                      · {{ formatDur(treeSummary().focusMinutes) }} focused
+                    }
+                  </span>
+                </div>
+                <div class="w-full h-2 rounded bg-base-200 overflow-hidden">
+                  <div
+                    class="h-full rounded transition-all bg-primary"
+                    [style.width.%]="treeSummary().completionPct"
+                  ></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Subtree View -->
+          <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="goal-subtree-view">
+            <div class="card-body p-4 gap-3">
+              @if (visibleRoots().length === 0) {
+                <p class="text-sm opacity-70 m-0 text-center py-3">
+                  No {{ treeFilter() === 'done' ? 'completed' : 'uncompleted' }} items in this subtree.
+                </p>
+              } @else {
+                <div class="flex flex-col gap-3">
+                  @for (root of visibleRoots(); track root.goal.id) {
+                    <ng-container
+                      [ngTemplateOutlet]="treeNodeTpl"
+                      [ngTemplateOutletContext]="{ $implicit: root, depth: 0 }"
+                    />
+                  }
+                </div>
+              }
+            </div>
+          </section>
+
+          <ng-template #treeNodeTpl let-node let-depth="depth">
+            <div [class]="depth > 0 ? 'border-l-2 border-base-300 pl-3 ml-2 flex flex-col gap-1.5' : 'flex flex-col gap-1.5'">
+              <div class="flex flex-wrap items-center gap-2 py-1">
+                @if (hasExpandableChildren(node)) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs w-6 h-6 min-h-0 px-0 flex-none"
+                    [attr.aria-expanded]="'' + !isCollapsed(node.goal.id)"
+                    [attr.aria-label]="(isCollapsed(node.goal.id) ? 'Expand ' : 'Collapse ') + node.goal.title"
+                    (click)="toggleCollapse(node.goal.id)"
+                  >
+                    {{ isCollapsed(node.goal.id) ? '▸' : '▾' }}
+                  </button>
+                } @else {
+                  <span class="w-6 flex-none"></span>
+                }
+                <input
+                  type="checkbox"
+                  class="checkbox checkbox-xs checkbox-primary flex-none"
+                  [checked]="node.goal.done"
+                  [attr.aria-label]="'Toggle goal ' + node.goal.title"
+                  (change)="state.toggleGoal(node.planId, node.goal.id)"
+                />
+                <span class="badge badge-ghost badge-xs flex-none">{{ node.periodLabel }}</span>
+                <span
+                  class="text-sm font-semibold flex-1 min-w-0 break-words"
+                  [class.line-through]="node.goal.done"
+                  [class.opacity-60]="node.goal.done"
+                >
+                  {{ node.goal.title }}
+                </span>
+                <span class="text-[11px] opacity-70 whitespace-nowrap flex-none">
+                  @if (node.totalTasks > 0) {
+                    {{ node.doneTasks }}/{{ node.totalTasks }} done
+                  } @else {
+                    {{ node.goal.done ? 'Done' : 'Open' }}
+                  }
+                  @if (node.focusMinutes > 0) {
+                    · {{ formatDur(node.focusMinutes) }}
+                  }
+                </span>
+              </div>
+
+              @if (!isCollapsed(node.goal.id)) {
+                @for (child of filteredChildren(node); track child.goal.id) {
+                  <ng-container
+                    [ngTemplateOutlet]="treeNodeTpl"
+                    [ngTemplateOutletContext]="{ $implicit: child, depth: depth + 1 }"
+                  />
+                }
+
+                @if (filteredNodeTasks(node).length > 0) {
+                  <div class="border-l-2 border-base-200 pl-3 ml-5 flex flex-col gap-1">
+                    @for (t of filteredNodeTasks(node); track t.id) {
+                      <div class="flex items-center gap-2 text-xs py-0.5">
+                        <input
+                          type="checkbox"
+                          class="checkbox checkbox-xs checkbox-success flex-none"
+                          [checked]="t.done"
+                          [attr.aria-label]="'Toggle task ' + t.title"
+                          (change)="state.toggleDone(t.id)"
+                        />
+                        <span
+                          class="flex-1 min-w-0 break-words"
+                          [class.line-through]="t.done"
+                          [class.opacity-60]="t.done"
+                        >
+                          {{ t.title }}
+                        </span>
+                        <span class="badge badge-ghost badge-xs flex-none">
+                          {{ t.date ? formatShort(t.date) : 'Bucket' }}
+                        </span>
+                      </div>
+                    }
+                  </div>
+                }
+              }
+            </div>
+          </ng-template>
+        }
+      </div>
     } @else {
       <!-- Year in Review & New Year Reset -->
       <div class="flex flex-col gap-3.5" data-testid="year-review-panel">
@@ -753,15 +973,28 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                   </button>
                 </div>
               }
-              <form class="flex gap-2" (submit)="addNextQ1Goal($event)">
+              <form class="flex flex-wrap gap-2" (submit)="addNextQ1Goal($event)">
                 <input
                   type="text"
-                  class="input input-bordered input-sm flex-1 min-w-0 min-h-10"
+                  class="input input-bordered input-sm flex-1 min-w-[140px] min-h-10"
                   [placeholder]="'Add a Q1 ' + nextYear() + ' outcome…'"
                   aria-label="New next-year Q1 outcome"
                   [value]="nextQ1GoalDraft()"
                   (input)="nextQ1GoalDraft.set(asValue($event))"
                 />
+                @if (nextYearGoals().length > 0) {
+                  <select
+                    class="select select-bordered select-sm min-h-10 max-w-[180px]"
+                    aria-label="Parent next-year theme"
+                    [value]="nextQ1ParentId()"
+                    (change)="nextQ1ParentId.set(asValue($event))"
+                  >
+                    <option value="">No theme</option>
+                    @for (yg of nextYearGoals(); track yg.id) {
+                      <option [value]="yg.id">{{ yg.title }}</option>
+                    }
+                  </select>
+                }
                 <button type="submit" class="btn btn-outline btn-sm min-h-10 flex-none">Add</button>
               </form>
             </div>
@@ -783,12 +1016,16 @@ export class ReviewPageComponent {
   readonly padT = 14;
   readonly padB = 24;
 
-  readonly mode = signal<'week' | 'year'>('week');
+  readonly mode = signal<'week' | 'goals' | 'year'>('week');
+  readonly selectedGoalId = signal('');
+  readonly treeFilter = signal<'all' | 'open' | 'done'>('all');
+  readonly collapsedGoalIds = signal<Set<string>>(new Set());
   readonly reviewYear = signal(yearOf(this.state.today()));
   readonly keptBucketIds = signal<Set<string>>(new Set());
   readonly triageStaleOnly = signal(false);
   readonly nextYearGoalDraft = signal('');
   readonly nextQ1GoalDraft = signal('');
+  readonly nextQ1ParentId = signal('');
   readonly tip = signal<{ x: number; y: number; label: string; focusedMin: number; doneCount: number } | null>(null);
   readonly showAllFocusLog = signal(false);
   readonly wins = signal('');
@@ -873,6 +1110,39 @@ export class ReviewPageComponent {
   readonly nextQ1PlanId = computed(() => quarterPlanId(`${this.nextYear()}-01`));
   readonly nextYearGoals = computed(() => this.state.plans()[this.nextYearPlanId()]?.goals ?? []);
   readonly nextQ1Goals = computed(() => this.state.plans()[this.nextQ1PlanId()]?.goals ?? []);
+  readonly flatGoals = computed(() => flattenGoalNodes(this.state.goalTree()));
+  readonly activeTreeRoots = computed<GoalTreeNode[]>(() => {
+    const roots = this.state.goalTree();
+    const sel = this.selectedGoalId();
+    if (!sel) return roots;
+    const found = findGoalSubtree(roots, sel);
+    return found ? [found] : roots;
+  });
+  readonly visibleRoots = computed(() =>
+    this.activeTreeRoots().filter(n => this.nodeMatchesFilter(n)),
+  );
+  readonly treeSummary = computed(() => {
+    let totalGoals = 0;
+    let doneGoals = 0;
+    let totalTasks = 0;
+    let doneTasks = 0;
+    let focusMinutes = 0;
+    for (const r of this.activeTreeRoots()) {
+      totalGoals += r.totalGoals;
+      doneGoals += r.doneGoals;
+      totalTasks += r.totalTasks;
+      doneTasks += r.doneTasks;
+      focusMinutes += r.focusMinutes;
+    }
+    const openTasks = Math.max(0, totalTasks - doneTasks);
+    const completionPct =
+      totalTasks > 0
+        ? Math.round((doneTasks / totalTasks) * 100)
+        : totalGoals > 0
+          ? Math.round((doneGoals / totalGoals) * 100)
+          : 0;
+    return { totalGoals, doneGoals, totalTasks, doneTasks, openTasks, focusMinutes, completionPct };
+  });
   readonly triageItems = computed(() => {
     const kept = this.keptBucketIds();
     const stale = this.yearData().staleBucketIds;
@@ -1060,8 +1330,49 @@ export class ReviewPageComponent {
     event.preventDefault();
     const val = this.nextQ1GoalDraft().trim();
     if (!val) return;
-    await this.state.addGoal(this.nextQ1PlanId(), val);
+    await this.state.addGoal(this.nextQ1PlanId(), val, this.nextQ1ParentId() || null);
     this.nextQ1GoalDraft.set('');
+    this.nextQ1ParentId.set('');
+  }
+
+  indentPrefix(depth: number): string {
+    return depth > 0 ? `${'— '.repeat(depth)}` : '';
+  }
+
+  hasExpandableChildren(node: GoalTreeNode): boolean {
+    return node.children.length > 0 || node.tasks.length > 0;
+  }
+
+  isCollapsed(goalId: string): boolean {
+    return this.collapsedGoalIds().has(goalId);
+  }
+
+  toggleCollapse(goalId: string): void {
+    this.collapsedGoalIds.update(prev => {
+      const next = new Set(prev);
+      if (next.has(goalId)) next.delete(goalId);
+      else next.add(goalId);
+      return next;
+    });
+  }
+
+  filteredNodeTasks(node: GoalTreeNode) {
+    const f = this.treeFilter();
+    if (f === 'done') return node.completedTasks;
+    if (f === 'open') return node.openTasks;
+    return [...node.openTasks, ...node.completedTasks];
+  }
+
+  filteredChildren(node: GoalTreeNode): GoalTreeNode[] {
+    return node.children.filter(c => this.nodeMatchesFilter(c));
+  }
+
+  private nodeMatchesFilter(node: GoalTreeNode): boolean {
+    const f = this.treeFilter();
+    if (f === 'all') return true;
+    const goalMatch = f === 'done' ? node.goal.done : !node.goal.done;
+    const taskMatch = f === 'done' ? node.completedTasks.length > 0 : node.openTasks.length > 0;
+    return goalMatch || taskMatch || node.children.some(c => this.nodeMatchesFilter(c));
   }
 
   async copyYearSummary(): Promise<void> {

@@ -137,6 +137,19 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                   <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
                     {{ g.title }}
                   </span>
+                  @if (yearGoals().length > 0) {
+                    <select
+                      class="select select-bordered select-xs max-w-[160px]"
+                      [attr.aria-label]="'Parent theme for ' + g.title"
+                      [value]="g.parentGoalId ?? ''"
+                      (change)="state.setGoalParent(qPlanId(), g.id, asValue($event) || null)"
+                    >
+                      <option value="">No theme</option>
+                      @for (yg of yearGoals(); track yg.id) {
+                        <option [value]="yg.id" [selected]="yg.id === g.parentGoalId">{{ yg.title }}</option>
+                      }
+                    </select>
+                  }
                   @if (goalProgressLabel(g.id); as prog) {
                     <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
                       {{ prog }}
@@ -163,15 +176,29 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                   </button>
                 </div>
               }
-              <form class="flex gap-2" (submit)="addQuarterGoal($event)">
+              <form class="flex flex-wrap gap-2" (submit)="addQuarterGoal($event)">
                 <input
                   type="text"
-                  class="input input-bordered input-sm flex-1 min-w-0 min-h-10"
+                  class="input input-bordered input-sm flex-1 min-w-[140px] min-h-10"
                   placeholder="Add a quarterly milestone…"
                   aria-label="New quarterly goal"
                   [value]="quarterGoalDraft()"
                   (input)="quarterGoalDraft.set(asValue($event))"
                 />
+                @if (yearGoals().length > 0) {
+                  <select
+                    class="select select-bordered select-sm min-h-10 max-w-[180px]"
+                    aria-label="Parent annual theme"
+                    data-testid="quarter-parent-select"
+                    [value]="quarterParentId()"
+                    (change)="quarterParentId.set(asValue($event))"
+                  >
+                    <option value="">No theme</option>
+                    @for (yg of yearGoals(); track yg.id) {
+                      <option [value]="yg.id">{{ yg.title }}</option>
+                    }
+                  </select>
+                }
                 <button type="submit" class="btn btn-outline btn-sm min-h-10 flex-none">Add</button>
               </form>
             </div>
@@ -196,6 +223,19 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
             <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
               {{ g.title }}
             </span>
+            @if (monthParentOptions().length > 0) {
+              <select
+                class="select select-bordered select-xs max-w-[170px]"
+                [attr.aria-label]="'Parent goal for ' + g.title"
+                [value]="g.parentGoalId ?? ''"
+                (change)="state.setGoalParent(planId(), g.id, asValue($event) || null)"
+              >
+                <option value="">No parent</option>
+                @for (opt of monthParentOptions(); track opt.id) {
+                  <option [value]="opt.id" [selected]="opt.id === g.parentGoalId">{{ opt.label }}</option>
+                }
+              </select>
+            }
             @if (goalProgressLabel(g.id); as prog) {
               <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
                 {{ prog }}
@@ -222,15 +262,29 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
             </button>
           </div>
         }
-        <form class="flex gap-2" (submit)="addGoal($event)">
+        <form class="flex flex-wrap gap-2" (submit)="addGoal($event)">
           <input
             type="text"
-            class="input input-bordered input-sm flex-1 min-h-10"
+            class="input input-bordered input-sm flex-1 min-w-[140px] min-h-10"
             placeholder="Add a monthly milestone…"
             aria-label="New monthly goal"
             [value]="goalDraft()"
             (input)="goalDraft.set(asValue($event))"
           />
+          @if (monthParentOptions().length > 0) {
+            <select
+              class="select select-bordered select-sm min-h-10 max-w-[200px]"
+              aria-label="Parent goal for new monthly goal"
+              data-testid="month-parent-select"
+              [value]="monthParentId()"
+              (change)="monthParentId.set(asValue($event))"
+            >
+              <option value="">No parent</option>
+              @for (opt of monthParentOptions(); track opt.id) {
+                <option [value]="opt.id">{{ opt.label }}</option>
+              }
+            </select>
+          }
           <button type="submit" class="btn btn-outline btn-sm min-h-10">Add</button>
         </form>
       </div>
@@ -381,6 +435,8 @@ export class MonthPageComponent {
   readonly goalDraft = signal('');
   readonly yearGoalDraft = signal('');
   readonly quarterGoalDraft = signal('');
+  readonly quarterParentId = signal('');
+  readonly monthParentId = signal('');
   readonly isCompassExpanded = signal(true);
   readonly taskDraft = signal('');
   readonly selectedIso = signal(this.state.selectedDate());
@@ -397,6 +453,10 @@ export class MonthPageComponent {
   readonly yearGoals = computed(() => this.state.plans()[this.yPlanId()]?.goals ?? []);
   readonly quarterGoals = computed(() => this.state.plans()[this.qPlanId()]?.goals ?? []);
   readonly goals = computed(() => this.state.plans()[this.planId()]?.goals ?? []);
+  readonly monthParentOptions = computed(() => [
+    ...this.quarterGoals().map(g => ({ id: g.id, label: `Q${this.currentQuarter()}: ${g.title}` })),
+    ...this.yearGoals().map(g => ({ id: g.id, label: `${this.currentYear()}: ${g.title}` })),
+  ]);
   readonly compassGoalCount = computed(() => this.yearGoals().length + this.quarterGoals().length);
 
   readonly monthHeading = computed(() => {
@@ -468,8 +528,9 @@ export class MonthPageComponent {
     event.preventDefault();
     const val = this.goalDraft().trim();
     if (!val) return;
-    await this.state.addGoal(this.planId(), val);
+    await this.state.addGoal(this.planId(), val, this.monthParentId() || null);
     this.goalDraft.set('');
+    this.monthParentId.set('');
   }
 
   async addYearGoal(event: Event): Promise<void> {
@@ -484,8 +545,9 @@ export class MonthPageComponent {
     event.preventDefault();
     const val = this.quarterGoalDraft().trim();
     if (!val) return;
-    await this.state.addGoal(this.qPlanId(), val);
+    await this.state.addGoal(this.qPlanId(), val, this.quarterParentId() || null);
     this.quarterGoalDraft.set('');
+    this.quarterParentId.set('');
   }
 
   sendGoalToBucket(goal: GoalItem): void {

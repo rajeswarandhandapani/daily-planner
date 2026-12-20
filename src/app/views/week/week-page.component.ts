@@ -16,9 +16,15 @@ import {
   filterTasksByLens,
   formatDuration,
   mondayOf,
+  monthKey,
+  monthPlanId,
+  quarterOfMonth,
+  quarterPlanId,
   sortTasksByPriority,
   weekDates,
   weekPlanId,
+  yearOf,
+  yearPlanId,
 } from '../../domain/logic';
 import type { GoalItem, TaskItem } from '../../domain/models';
 import { PlannerStateService } from '../../services/planner-state.service';
@@ -115,6 +121,19 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
             <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
               {{ g.title }}
             </span>
+            @if (weekParentOptions().length > 0) {
+              <select
+                class="select select-bordered select-xs max-w-[170px]"
+                [attr.aria-label]="'Parent goal for ' + g.title"
+                [value]="g.parentGoalId ?? ''"
+                (change)="state.setGoalParent(planId(), g.id, asValue($event) || null)"
+              >
+                <option value="">No parent</option>
+                @for (opt of weekParentOptions(); track opt.id) {
+                  <option [value]="opt.id" [selected]="opt.id === g.parentGoalId">{{ opt.label }}</option>
+                }
+              </select>
+            }
             @if (goalProgressLabel(g.id); as prog) {
               <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
                 {{ prog }}
@@ -151,15 +170,29 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
           </div>
         }
 
-        <form class="flex gap-2" (submit)="addGoal($event)">
+        <form class="flex flex-wrap gap-2" (submit)="addGoal($event)">
           <input
             type="text"
-            class="input input-bordered input-sm flex-1 min-h-10"
+            class="input input-bordered input-sm flex-1 min-w-[140px] min-h-10"
             placeholder="Add a weekly goal…"
             aria-label="New weekly goal"
             [value]="goalDraft()"
             (input)="goalDraft.set(asValue($event))"
           />
+          @if (weekParentOptions().length > 0) {
+            <select
+              class="select select-bordered select-sm min-h-10 max-w-[200px]"
+              aria-label="Parent goal for new weekly goal"
+              data-testid="week-parent-select"
+              [value]="weekParentId()"
+              (change)="weekParentId.set(asValue($event))"
+            >
+              <option value="">No parent</option>
+              @for (opt of weekParentOptions(); track opt.id) {
+                <option [value]="opt.id">{{ opt.label }}</option>
+              }
+            </select>
+          }
           <button type="submit" class="btn btn-outline btn-sm min-h-10">Add</button>
         </form>
       </div>
@@ -317,6 +350,7 @@ export class WeekPageComponent {
   private readonly dayAddInputRef = viewChild<ElementRef<HTMLInputElement>>('dayAddInput');
 
   readonly goalDraft = signal('');
+  readonly weekParentId = signal('');
   readonly dayDrafts = signal<Record<string, string>>({});
   readonly addingDay = signal<string | null>(null);
   readonly draggingId = signal<string | null>(null);
@@ -325,6 +359,18 @@ export class WeekPageComponent {
   readonly currentMonday = computed(() => mondayOf(this.state.today()));
   readonly planId = computed(() => weekPlanId(this.state.weekMonday()));
   readonly goals = computed(() => this.state.plans()[this.planId()]?.goals ?? []);
+  readonly weekParentOptions = computed(() => {
+    const monday = this.state.weekMonday();
+    const ym = monthKey(monday);
+    const q = quarterOfMonth(ym);
+    const yr = yearOf(ym);
+    const plans = this.state.plans();
+    return [
+      ...(plans[monthPlanId(ym)]?.goals ?? []).map(g => ({ id: g.id, label: `Month: ${g.title}` })),
+      ...(plans[quarterPlanId(ym)]?.goals ?? []).map(g => ({ id: g.id, label: `Q${q}: ${g.title}` })),
+      ...(plans[yearPlanId(ym)]?.goals ?? []).map(g => ({ id: g.id, label: `${yr}: ${g.title}` })),
+    ];
+  });
   readonly undatedList = computed(() => {
     const monday = this.state.weekMonday();
     const dates = weekDates(monday);
@@ -396,8 +442,9 @@ export class WeekPageComponent {
     event.preventDefault();
     const val = this.goalDraft().trim();
     if (!val) return;
-    await this.state.addGoal(this.planId(), val);
+    await this.state.addGoal(this.planId(), val, this.weekParentId() || null);
     this.goalDraft.set('');
+    this.weekParentId.set('');
   }
 
   sendGoalToToday(goal: GoalItem): void {
