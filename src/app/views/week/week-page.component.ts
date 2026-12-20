@@ -110,55 +110,59 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
         </div>
 
         @for (g of goals(); track g.id) {
-          <div class="flex flex-wrap items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              class="checkbox checkbox-sm checkbox-primary flex-none"
-              [checked]="g.done"
-              [attr.aria-label]="'Toggle weekly goal ' + g.title"
-              (change)="state.toggleGoal(planId(), g.id)"
-            />
-            <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
-              {{ g.title }}
-            </span>
-            @if (g.parentGoalId && state.goalTitleById()[g.parentGoalId]) {
-              <span class="badge badge-ghost badge-xs max-w-[170px] truncate" [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]">
-                ↳ {{ state.goalTitleById()[g.parentGoalId] }}
+          <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 text-sm">
+            <div class="flex items-start sm:items-center gap-2 flex-1 min-w-0 sm:min-w-[180px]">
+              <input
+                type="checkbox"
+                class="checkbox checkbox-sm checkbox-primary flex-none mt-0.5 sm:mt-0"
+                [checked]="g.done"
+                [attr.aria-label]="'Toggle weekly goal ' + g.title"
+                (change)="state.toggleGoal(planId(), g.id)"
+              />
+              <span class="flex-1 min-w-0 break-words leading-snug" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                {{ g.title }}
               </span>
-            }
-            @if (goalProgressLabel(g.id); as prog) {
-              <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
-                {{ prog }}
-              </span>
-            }
-            @if (!g.done) {
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 pl-7 sm:pl-0 sm:ml-auto flex-none">
+              @if (g.parentGoalId && state.goalTitleById()[g.parentGoalId]) {
+                <span class="badge badge-ghost badge-xs max-w-[170px] truncate" [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]">
+                  ↳ {{ state.goalTitleById()[g.parentGoalId] }}
+                </span>
+              }
+              @if (goalProgressLabel(g.id); as prog) {
+                <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                  {{ prog }}
+                </span>
+              }
+              @if (!g.done) {
+                <button
+                  type="button"
+                  class="btn btn-outline btn-xs"
+                  data-testid="goal-to-today-btn"
+                  [attr.aria-label]="'Add ' + g.title + ' to Today'"
+                  (click)="sendGoalToToday(g)"
+                >
+                  → Today
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-xs"
+                  data-testid="goal-to-bucket-btn"
+                  [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
+                  (click)="sendGoalToBucket(g)"
+                >
+                  → Bucket
+                </button>
+              }
               <button
                 type="button"
-                class="btn btn-outline btn-xs"
-                data-testid="goal-to-today-btn"
-                [attr.aria-label]="'Add ' + g.title + ' to Today'"
-                (click)="sendGoalToToday(g)"
+                class="btn btn-ghost btn-xs opacity-65"
+                [attr.aria-label]="'Delete weekly goal ' + g.title"
+                (click)="state.deleteGoal(planId(), g.id)"
               >
-                → Today
+                ×
               </button>
-              <button
-                type="button"
-                class="btn btn-outline btn-xs"
-                data-testid="goal-to-bucket-btn"
-                [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
-                (click)="sendGoalToBucket(g)"
-              >
-                → Bucket
-              </button>
-            }
-            <button
-              type="button"
-              class="btn btn-ghost btn-xs opacity-65"
-              [attr.aria-label]="'Delete weekly goal ' + g.title"
-              (click)="state.deleteGoal(planId(), g.id)"
-            >
-              ×
-            </button>
+            </div>
           </div>
         }
 

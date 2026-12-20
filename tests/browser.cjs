@@ -968,6 +968,21 @@ async function noOverflow(page, label) {
   await page.locator('[data-testid="goal-subtree-view"]').getByText('Q1 checkups').waitFor();
   await page.locator('[data-testid="goal-subtree-view"]').getByText('Jan exams').waitFor();
   await page.locator('[data-testid="goal-subtree-view"]').getByText('Book annual physical').waitFor();
+  const headings = page.locator('[data-testid="goal-subtree-view"] [data-testid="goal-tree-node-heading"]');
+  const headingCount = await headings.count();
+  assert.ok(headingCount >= 3, 'Expected at least 3 visible Goal Tree headings');
+  for (let i = 0; i < headingCount; i++) {
+    const box = await headings.nth(i).boundingBox();
+    assert.ok(box && box.width >= 180, `Goal Tree heading #${i} width (${box?.width}px) is too narrow on 390px mobile`);
+  }
+  const janGoalBox = await page.locator('[data-testid="goal-subtree-view"]').getByRole('checkbox', { name: 'Toggle goal Jan exams' }).boundingBox();
+  const physicalTaskBox = await page.locator('[data-testid="goal-subtree-view"]').getByRole('checkbox', { name: 'Toggle task Book annual physical' }).boundingBox();
+  assert.ok(
+    janGoalBox && physicalTaskBox && physicalTaskBox.x > janGoalBox.x,
+    `Expected task checkbox (x=${physicalTaskBox?.x}) to be indented right of parent goal checkbox (x=${janGoalBox?.x})`,
+  );
+  await noOverflow(page, 'Goals Tree with subtree (390px)');
+  await page.screenshot({ path: path.join(OUT, 'goals-mobile.png'), fullPage: true });
 
   // 10. Review view: SVG chart, categories, reflection persistence
   await nav(page, 'Review');

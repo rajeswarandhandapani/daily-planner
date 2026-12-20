@@ -82,41 +82,45 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
             <div class="flex flex-col gap-2 min-w-0" data-testid="year-goals">
               <h2 class="text-sm font-bold m-0">{{ currentYear() }} Annual themes</h2>
               @for (g of yearGoals(); track g.id) {
-                <div class="flex flex-wrap items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    class="checkbox checkbox-sm checkbox-primary flex-none"
-                    [checked]="g.done"
-                    [attr.aria-label]="'Toggle annual goal ' + g.title"
-                    (change)="state.toggleGoal(yPlanId(), g.id)"
-                  />
-                  <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
-                    {{ g.title }}
-                  </span>
-                  @if (goalProgressLabel(g.id); as prog) {
-                    <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
-                      {{ prog }}
+                <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 text-sm">
+                  <div class="flex items-start sm:items-center gap-2 flex-1 min-w-0 sm:min-w-[180px]">
+                    <input
+                      type="checkbox"
+                      class="checkbox checkbox-sm checkbox-primary flex-none mt-0.5 sm:mt-0"
+                      [checked]="g.done"
+                      [attr.aria-label]="'Toggle annual goal ' + g.title"
+                      (change)="state.toggleGoal(yPlanId(), g.id)"
+                    />
+                    <span class="flex-1 min-w-0 break-words leading-snug" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                      {{ g.title }}
                     </span>
-                  }
-                  @if (!g.done) {
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5 pl-7 sm:pl-0 sm:ml-auto flex-none">
+                    @if (goalProgressLabel(g.id); as prog) {
+                      <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                        {{ prog }}
+                      </span>
+                    }
+                    @if (!g.done) {
+                      <button
+                        type="button"
+                        class="btn btn-outline btn-xs"
+                        data-testid="goal-to-bucket-btn"
+                        [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
+                        (click)="sendGoalToBucket(g)"
+                      >
+                        → Bucket
+                      </button>
+                    }
                     <button
                       type="button"
-                      class="btn btn-outline btn-xs"
-                      data-testid="goal-to-bucket-btn"
-                      [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
-                      (click)="sendGoalToBucket(g)"
+                      class="btn btn-ghost btn-xs opacity-65"
+                      [attr.aria-label]="'Delete annual goal ' + g.title"
+                      (click)="state.deleteGoal(yPlanId(), g.id)"
                     >
-                      → Bucket
+                      ×
                     </button>
-                  }
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs opacity-65"
-                    [attr.aria-label]="'Delete annual goal ' + g.title"
-                    (click)="state.deleteGoal(yPlanId(), g.id)"
-                  >
-                    ×
-                  </button>
+                  </div>
                 </div>
               }
               <form class="flex gap-2" (submit)="addYearGoal($event)">
@@ -136,46 +140,50 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
             <div class="flex flex-col gap-2 min-w-0" data-testid="quarter-goals">
               <h2 class="text-sm font-bold m-0">Q{{ currentQuarter() }} {{ currentYear() }} outcomes</h2>
               @for (g of quarterGoals(); track g.id) {
-                <div class="flex flex-wrap items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    class="checkbox checkbox-sm checkbox-primary flex-none"
-                    [checked]="g.done"
-                    [attr.aria-label]="'Toggle quarterly goal ' + g.title"
-                    (change)="state.toggleGoal(qPlanId(), g.id)"
-                  />
-                  <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
-                    {{ g.title }}
-                  </span>
-                  @if (g.parentGoalId && state.goalTitleById()[g.parentGoalId]) {
-                    <span class="badge badge-ghost badge-xs max-w-[160px] truncate" [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]">
-                      ↳ {{ state.goalTitleById()[g.parentGoalId] }}
+                <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 text-sm">
+                  <div class="flex items-start sm:items-center gap-2 flex-1 min-w-0 sm:min-w-[180px]">
+                    <input
+                      type="checkbox"
+                      class="checkbox checkbox-sm checkbox-primary flex-none mt-0.5 sm:mt-0"
+                      [checked]="g.done"
+                      [attr.aria-label]="'Toggle quarterly goal ' + g.title"
+                      (change)="state.toggleGoal(qPlanId(), g.id)"
+                    />
+                    <span class="flex-1 min-w-0 break-words leading-snug" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                      {{ g.title }}
                     </span>
-                  }
-                  @if (goalProgressLabel(g.id); as prog) {
-                    <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
-                      {{ prog }}
-                    </span>
-                  }
-                  @if (!g.done) {
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5 pl-7 sm:pl-0 sm:ml-auto flex-none">
+                    @if (g.parentGoalId && state.goalTitleById()[g.parentGoalId]) {
+                      <span class="badge badge-ghost badge-xs max-w-[160px] truncate" [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]">
+                        ↳ {{ state.goalTitleById()[g.parentGoalId] }}
+                      </span>
+                    }
+                    @if (goalProgressLabel(g.id); as prog) {
+                      <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                        {{ prog }}
+                      </span>
+                    }
+                    @if (!g.done) {
+                      <button
+                        type="button"
+                        class="btn btn-outline btn-xs"
+                        data-testid="goal-to-bucket-btn"
+                        [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
+                        (click)="sendGoalToBucket(g)"
+                      >
+                        → Bucket
+                      </button>
+                    }
                     <button
                       type="button"
-                      class="btn btn-outline btn-xs"
-                      data-testid="goal-to-bucket-btn"
-                      [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
-                      (click)="sendGoalToBucket(g)"
+                      class="btn btn-ghost btn-xs opacity-65"
+                      [attr.aria-label]="'Delete quarterly goal ' + g.title"
+                      (click)="state.deleteGoal(qPlanId(), g.id)"
                     >
-                      → Bucket
+                      ×
                     </button>
-                  }
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs opacity-65"
-                    [attr.aria-label]="'Delete quarterly goal ' + g.title"
-                    (click)="state.deleteGoal(qPlanId(), g.id)"
-                  >
-                    ×
-                  </button>
+                  </div>
                 </div>
               }
               <form class="flex flex-wrap gap-2" (submit)="addQuarterGoal($event)">
@@ -214,46 +222,50 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Monthly goals</h2>
         @for (g of goals(); track g.id) {
-          <div class="flex flex-wrap items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              class="checkbox checkbox-sm checkbox-primary flex-none"
-              [checked]="g.done"
-              [attr.aria-label]="'Toggle monthly goal ' + g.title"
-              (change)="state.toggleGoal(planId(), g.id)"
-            />
-            <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
-              {{ g.title }}
-            </span>
-            @if (g.parentGoalId && state.goalTitleById()[g.parentGoalId]) {
-              <span class="badge badge-ghost badge-xs max-w-[170px] truncate" [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]">
-                ↳ {{ state.goalTitleById()[g.parentGoalId] }}
+          <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 text-sm">
+            <div class="flex items-start sm:items-center gap-2 flex-1 min-w-0 sm:min-w-[180px]">
+              <input
+                type="checkbox"
+                class="checkbox checkbox-sm checkbox-primary flex-none mt-0.5 sm:mt-0"
+                [checked]="g.done"
+                [attr.aria-label]="'Toggle monthly goal ' + g.title"
+                (change)="state.toggleGoal(planId(), g.id)"
+              />
+              <span class="flex-1 min-w-0 break-words leading-snug" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                {{ g.title }}
               </span>
-            }
-            @if (goalProgressLabel(g.id); as prog) {
-              <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
-                {{ prog }}
-              </span>
-            }
-            @if (!g.done) {
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 pl-7 sm:pl-0 sm:ml-auto flex-none">
+              @if (g.parentGoalId && state.goalTitleById()[g.parentGoalId]) {
+                <span class="badge badge-ghost badge-xs max-w-[170px] truncate" [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]">
+                  ↳ {{ state.goalTitleById()[g.parentGoalId] }}
+                </span>
+              }
+              @if (goalProgressLabel(g.id); as prog) {
+                <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                  {{ prog }}
+                </span>
+              }
+              @if (!g.done) {
+                <button
+                  type="button"
+                  class="btn btn-outline btn-xs"
+                  data-testid="goal-to-bucket-btn"
+                  [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
+                  (click)="sendGoalToBucket(g)"
+                >
+                  → Bucket
+                </button>
+              }
               <button
                 type="button"
-                class="btn btn-outline btn-xs"
-                data-testid="goal-to-bucket-btn"
-                [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
-                (click)="sendGoalToBucket(g)"
+                class="btn btn-ghost btn-xs opacity-65"
+                [attr.aria-label]="'Delete monthly goal ' + g.title"
+                (click)="state.deleteGoal(planId(), g.id)"
               >
-                → Bucket
+                ×
               </button>
-            }
-            <button
-              type="button"
-              class="btn btn-ghost btn-xs opacity-65"
-              [attr.aria-label]="'Delete monthly goal ' + g.title"
-              (click)="state.deleteGoal(planId(), g.id)"
-            >
-              ×
-            </button>
+            </div>
           </div>
         }
         <form class="flex flex-wrap gap-2" (submit)="addGoal($event)">
