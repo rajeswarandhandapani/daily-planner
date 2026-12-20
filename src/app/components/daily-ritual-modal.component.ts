@@ -4,12 +4,13 @@ import {
   bucketIdsInPlan,
   dayLoad,
   dayPomodoroCount,
+  filterTasksByLens,
   formatDuration,
   isWaitingTask,
   sortTasksByPriority,
   tasksForDayView,
 } from '../domain/logic';
-import { MAX_TITLE_LEN } from '../domain/models';
+import { CATEGORIES, MAX_TITLE_LEN, type CategoryId } from '../domain/models';
 import { PlannerStateService } from '../services/planner-state.service';
 
 @Component({
@@ -84,23 +85,43 @@ import { PlannerStateService } from '../services/planner-state.service';
                 </section>
               }
 
-              @if (pullSuggestions().length > 0) {
+              @if (allPullableBucket().length > 0) {
                 <section class="flex flex-col gap-1.5">
                   <h3 class="text-xs font-bold uppercase tracking-wide opacity-75 m-0">
-                    Pull from Bucket
+                    Pull from Bucket ({{ allPullableBucket().length }})
                   </h3>
-                  @for (t of pullSuggestions(); track t.id) {
-                    <div class="flex items-center justify-between gap-2 text-sm py-1 border-t border-base-300 first-of-type:border-t-0">
-                      <span class="truncate flex-1 min-w-0">{{ t.title }}</span>
-                      <button
-                        type="button"
-                        class="btn btn-outline btn-xs flex-none"
-                        (click)="state.pullToDate(t.id, selectedDate())"
-                      >
-                        + Pull
-                      </button>
-                    </div>
+                  @if (allPullableBucket().length > 5) {
+                    <input
+                      type="text"
+                      class="input input-bordered input-xs w-full min-h-8"
+                      placeholder="Filter bucket tasks…"
+                      aria-label="Filter bucket tasks"
+                      data-testid="kickoff-bucket-filter"
+                      [value]="bucketFilter()"
+                      (input)="bucketFilter.set(asValue($event))"
+                    />
                   }
+                  <div class="max-h-56 overflow-y-auto flex flex-col">
+                    @if (pullSuggestions().length === 0) {
+                      <p class="text-xs opacity-65 m-0 py-2">No matching bucket tasks.</p>
+                    } @else {
+                      @for (t of pullSuggestions(); track t.id) {
+                        <div class="flex items-center justify-between gap-2 text-sm py-1 pr-1 border-t border-base-300 first-of-type:border-t-0">
+                          <span class="flex items-center gap-2 min-w-0 flex-1">
+                            <i class="cat-dot flex-none" [style.background]="'var(' + categoryColor(t.category) + ')'"></i>
+                            <span class="truncate">{{ t.title }}</span>
+                          </span>
+                          <button
+                            type="button"
+                            class="btn btn-outline btn-xs flex-none"
+                            (click)="state.pullToDate(t.id, selectedDate())"
+                          >
+                            + Pull
+                          </button>
+                        </div>
+                      }
+                    }
+                  </div>
                 </section>
               }
 
@@ -123,7 +144,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                     }
                   </div>
                 </section>
-              } @else if (!yesterdayCue() && pullSuggestions().length === 0) {
+              } @else if (!yesterdayCue() && allPullableBucket().length === 0) {
                 <p class="text-sm opacity-75 m-0">
                   Fresh slate! Add one key task to kick off your day.
                 </p>
@@ -244,6 +265,10 @@ export class DailyRitualModalComponent {
   readonly maxLen = MAX_TITLE_LEN;
   readonly mode = signal<'morning' | 'evening' | null>(null);
   readonly firstThingDraft = signal('');
+  readonly bucketFilter = signal('');
+  private readonly categoryColorMap: Record<string, string> = Object.fromEntries(
+    CATEGORIES.map(c => [c.id, c.colorVar]),
+  );
 
   readonly dayTasks = computed(() =>
     sortTasksByPriority(tasksForDayView(this.state.tasks(), this.selectedDate())),
@@ -258,12 +283,17 @@ export class DailyRitualModalComponent {
   readonly yesterdayCue = computed(
     () => this.state.days()[addDays(this.selectedDate(), -1)]?.firstThingNext?.trim() || '',
   );
-  readonly pullSuggestions = computed(() => {
+  readonly allPullableBucket = computed(() => {
     const inPlan = bucketIdsInPlan(this.dayTasks(), this.selectedDate());
-    return this.state
-      .bucket()
-      .filter(t => !inPlan.has(t.id))
-      .slice(0, 5);
+    return filterTasksByLens(
+      this.state.bucket().filter(t => !inPlan.has(t.id)),
+      this.state.contextLens(),
+    );
+  });
+  readonly pullSuggestions = computed(() => {
+    const q = this.bucketFilter().trim().toLowerCase();
+    const list = this.allPullableBucket();
+    return q ? list.filter(t => t.title.toLowerCase().includes(q)) : list;
   });
   readonly dayLoadStats = computed(() =>
     dayLoad(
@@ -277,6 +307,7 @@ export class DailyRitualModalComponent {
   );
 
   openMorning(): void {
+    this.bucketFilter.set('');
     this.mode.set('morning');
   }
 
@@ -293,6 +324,10 @@ export class DailyRitualModalComponent {
 
   formatDur(min: number): string {
     return formatDuration(min);
+  }
+
+  categoryColor(category: CategoryId): string {
+    return this.categoryColorMap[category] ?? '--color-base-content';
   }
 
   asValue(event: Event): string {
