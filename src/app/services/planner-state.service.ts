@@ -71,6 +71,16 @@ export interface NewTaskInput {
   goalId?: string | null;
 }
 
+export interface GoalBuilderSeed {
+  year?: number;
+  quarter?: 1 | 2 | 3 | 4;
+  month?: number; // 1..12
+  annualGoalId?: string;
+  quarterGoalId?: string;
+  monthGoalId?: string;
+  focusField?: 'annual' | 'quarter' | 'month' | 'tasks';
+}
+
 function uid(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
@@ -101,6 +111,7 @@ export class PlannerStateService {
   readonly month = signal(monthKey(localToday()));
   readonly contextLens = signal<ContextLens>(readStoredLens());
   readonly commandPaletteOpen = signal(false);
+  readonly goalBuilderSeed = signal<GoalBuilderSeed | null>(null);
 
   readonly tasks = signal<TaskItem[]>([]);
   readonly days = signal<Record<string, DayRecord>>({});
@@ -316,6 +327,14 @@ export class PlannerStateService {
 
   toggleCommandPalette(): void {
     this.commandPaletteOpen.update(v => !v);
+  }
+
+  openGoalBuilder(seed: GoalBuilderSeed = {}): void {
+    this.goalBuilderSeed.set({ ...seed });
+  }
+
+  closeGoalBuilder(): void {
+    this.goalBuilderSeed.set(null);
   }
 
   // --- Tasks ---
@@ -1239,13 +1258,17 @@ export class PlannerStateService {
     }
   }
 
-  async addGoal(planId: string, title: string, parentGoalId?: string | null): Promise<void> {
+  async addGoal(
+    planId: string,
+    title: string,
+    parentGoalId?: string | null,
+  ): Promise<GoalItem | null> {
     const clean = title.trim().slice(0, 180);
-    if (!clean) return;
+    if (!clean) return null;
     const plan = this.getOrCreatePlan(planId);
     if (plan.goals.length >= MAX_GOALS) {
       this.toast.show(`Up to ${MAX_GOALS} goals per period.`);
-      return;
+      return null;
     }
     const cleanParent = parentGoalId?.trim() || null;
     const goal: GoalItem = {
@@ -1256,6 +1279,7 @@ export class PlannerStateService {
     };
     plan.goals.push(goal);
     await this.savePlan(plan);
+    return goal;
   }
 
   async setGoalParent(

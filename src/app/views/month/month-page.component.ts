@@ -54,17 +54,27 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
     <!-- Annual & Quarterly Compass -->
     <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="year-quarter-compass">
       <div class="card-body p-4 gap-3">
-        <button
-          type="button"
-          class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer font-bold text-base"
-          [attr.aria-expanded]="'' + isCompassExpanded()"
-          (click)="isCompassExpanded.set(!isCompassExpanded())"
-        >
-          <span>{{ isCompassExpanded() ? '▾' : '▸' }} {{ currentYear() }} &amp; Q{{ currentQuarter() }} Compass</span>
-          @if (compassGoalCount() > 0) {
-            <span class="badge badge-sm badge-ghost">{{ compassGoalCount() }}</span>
-          }
-        </button>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer font-bold text-base"
+            [attr.aria-expanded]="'' + isCompassExpanded()"
+            (click)="isCompassExpanded.set(!isCompassExpanded())"
+          >
+            <span>{{ isCompassExpanded() ? '▾' : '▸' }} {{ currentYear() }} &amp; Q{{ currentQuarter() }} Compass</span>
+            @if (compassGoalCount() > 0) {
+              <span class="badge badge-sm badge-ghost">{{ compassGoalCount() }}</span>
+            }
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-xs"
+            data-testid="month-open-goal-builder-btn"
+            (click)="openGoalBuilder()"
+          >
+            + Add goal
+          </button>
+        </div>
 
         @if (isCompassExpanded()) {
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 border-t border-base-300">
@@ -137,18 +147,10 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                   <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
                     {{ g.title }}
                   </span>
-                  @if (yearGoals().length > 0) {
-                    <select
-                      class="select select-bordered select-xs max-w-[160px]"
-                      [attr.aria-label]="'Parent theme for ' + g.title"
-                      [value]="g.parentGoalId ?? ''"
-                      (change)="state.setGoalParent(qPlanId(), g.id, asValue($event) || null)"
-                    >
-                      <option value="">No theme</option>
-                      @for (yg of yearGoals(); track yg.id) {
-                        <option [value]="yg.id" [selected]="yg.id === g.parentGoalId">{{ yg.title }}</option>
-                      }
-                    </select>
+                  @if (g.parentGoalId && state.goalTitleById()[g.parentGoalId]) {
+                    <span class="badge badge-ghost badge-xs max-w-[160px] truncate" [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]">
+                      ↳ {{ state.goalTitleById()[g.parentGoalId] }}
+                    </span>
                   }
                   @if (goalProgressLabel(g.id); as prog) {
                     <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
@@ -223,18 +225,10 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
             <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
               {{ g.title }}
             </span>
-            @if (monthParentOptions().length > 0) {
-              <select
-                class="select select-bordered select-xs max-w-[170px]"
-                [attr.aria-label]="'Parent goal for ' + g.title"
-                [value]="g.parentGoalId ?? ''"
-                (change)="state.setGoalParent(planId(), g.id, asValue($event) || null)"
-              >
-                <option value="">No parent</option>
-                @for (opt of monthParentOptions(); track opt.id) {
-                  <option [value]="opt.id" [selected]="opt.id === g.parentGoalId">{{ opt.label }}</option>
-                }
-              </select>
+            @if (g.parentGoalId && state.goalTitleById()[g.parentGoalId]) {
+              <span class="badge badge-ghost badge-xs max-w-[170px] truncate" [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]">
+                ↳ {{ state.goalTitleById()[g.parentGoalId] }}
+              </span>
             }
             @if (goalProgressLabel(g.id); as prog) {
               <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
@@ -548,6 +542,16 @@ export class MonthPageComponent {
     await this.state.addGoal(this.qPlanId(), val, this.quarterParentId() || null);
     this.quarterGoalDraft.set('');
     this.quarterParentId.set('');
+  }
+
+  openGoalBuilder(): void {
+    this.state.openGoalBuilder({
+      year: this.currentYear(),
+      quarter: this.currentQuarter(),
+      month: Number(this.state.month().slice(5, 7)),
+      annualGoalId: '__new__',
+      focusField: 'annual',
+    });
   }
 
   sendGoalToBucket(goal: GoalItem): void {

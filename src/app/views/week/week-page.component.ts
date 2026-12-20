@@ -121,18 +121,10 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
             <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
               {{ g.title }}
             </span>
-            @if (weekParentOptions().length > 0) {
-              <select
-                class="select select-bordered select-xs max-w-[170px]"
-                [attr.aria-label]="'Parent goal for ' + g.title"
-                [value]="g.parentGoalId ?? ''"
-                (change)="state.setGoalParent(planId(), g.id, asValue($event) || null)"
-              >
-                <option value="">No parent</option>
-                @for (opt of weekParentOptions(); track opt.id) {
-                  <option [value]="opt.id" [selected]="opt.id === g.parentGoalId">{{ opt.label }}</option>
-                }
-              </select>
+            @if (g.parentGoalId && state.goalTitleById()[g.parentGoalId]) {
+              <span class="badge badge-ghost badge-xs max-w-[170px] truncate" [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]">
+                ↳ {{ state.goalTitleById()[g.parentGoalId] }}
+              </span>
             }
             @if (goalProgressLabel(g.id); as prog) {
               <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">

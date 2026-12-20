@@ -962,6 +962,28 @@ async function noOverflow(page, label) {
   await page.locator('[data-testid="goal-subtree-view"]').getByText('Reach 100 focus hours').first().waitFor();
   await page.locator('[data-testid="goal-tree-filter-all"]').click();
   await noOverflow(page, 'Goals Tree (390px)');
+
+  // Unified Goal Builder popup: create Annual -> Quarterly -> Monthly + starter Task in one save
+  await page.locator('[data-testid="open-goal-builder-btn"]').click();
+  const gbDialog = page.locator('[data-testid="goal-builder-dialog"]');
+  await gbDialog.waitFor({ state: 'visible' });
+  await noOverflow(page, 'Goal Builder (390px)');
+  await gbDialog.locator('[data-testid="gb-annual-select"]').selectOption('__new__');
+  await gbDialog.locator('[data-testid="gb-annual-input"]').fill('Health 2027');
+  await gbDialog.locator('[data-testid="gb-quarter-select"]').selectOption('__new__');
+  await gbDialog.locator('[data-testid="gb-quarter-input"]').fill('Q1 checkups');
+  await gbDialog.locator('[data-testid="gb-month-select"]').selectOption('__new__');
+  await gbDialog.locator('[data-testid="gb-month-input"]').fill('Jan exams');
+  await gbDialog.locator('[data-testid="gb-tasks-input"]').fill('Book annual physical');
+  await gbDialog.locator('[data-testid="gb-save-btn"]').click();
+  await gbDialog.waitFor({ state: 'hidden' });
+  await page.locator('#toast', { hasText: 'Saved 3 goals and 1 task.' }).waitFor();
+  await page.locator('[data-testid="goal-tree-selector"]').selectOption('');
+  await page.locator('[data-testid="goal-subtree-view"]').getByText('Health 2027').waitFor();
+  await page.locator('[data-testid="goal-subtree-view"]').getByText('Q1 checkups').waitFor();
+  await page.locator('[data-testid="goal-subtree-view"]').getByText('Jan exams').waitFor();
+  await page.locator('[data-testid="goal-subtree-view"]').getByText('Book annual physical').waitFor();
+
   await page.locator('[data-testid="review-mode-year"]').click();
   await page.locator('[data-testid="year-review-panel"]').getByRole('heading', { name: '2026 Year in Review' }).waitFor();
   const triageKeepBtn = page.locator('[data-testid="year-bucket-triage"]').getByRole('button', { name: 'Keep' }).first();

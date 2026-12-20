@@ -8,7 +8,6 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { barPath, pointerIn } from '../../kit/chart-kit';
 import { dayLetter, shortDate } from '../../kit/dates';
 import { ToastService } from '../../kit/toast.service';
@@ -44,7 +43,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
   selector: 'dp-review-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterLink],
+  imports: [NgTemplateOutlet],
   template: `
     <div class="flex justify-center">
       <div class="inline-flex flex-wrap justify-center p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5" role="tablist" aria-label="Review period">
@@ -544,12 +543,29 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
           <section class="card bg-base-100 border border-base-300 shadow-xs">
             <div class="card-body p-6 text-center gap-3 items-center">
               <p class="text-sm opacity-75 m-0">
-                No goals or themes yet. Add Annual themes, Quarterly outcomes, or Monthly goals to build your tree.
+                No goals or themes yet. Add Annual themes, Quarterly outcomes, or Monthly goals in one place.
               </p>
-              <a routerLink="/month" class="btn btn-primary btn-sm">Set up goals in Month →</a>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                data-testid="open-goal-builder-btn"
+                (click)="state.openGoalBuilder({ annualGoalId: '__new__', focusField: 'annual' })"
+              >
+                + Add goal
+              </button>
             </div>
           </section>
         } @else {
+          <div class="flex justify-end">
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              data-testid="open-goal-builder-btn"
+              (click)="state.openGoalBuilder({ annualGoalId: '__new__', focusField: 'annual' })"
+            >
+              + Add goal
+            </button>
+          </div>
           <!-- Selector, Filter & Summary -->
           <section class="card bg-base-100 border border-base-300 shadow-xs">
             <div class="card-body p-4 gap-3">
@@ -692,6 +708,28 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                     · {{ formatDur(node.focusMinutes) }}
                   }
                 </span>
+                @if (node.scope === 'year' || node.scope === 'quarter') {
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-xs flex-none"
+                    data-testid="tree-add-subgoal-btn"
+                    [attr.aria-label]="'Add sub-goal under ' + node.goal.title"
+                    (click)="openBuilderForNode(node, 'subgoal')"
+                  >
+                    + Sub-goal
+                  </button>
+                }
+                @if (node.scope !== 'week') {
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs flex-none"
+                    data-testid="tree-add-task-btn"
+                    [attr.aria-label]="'Add task under ' + node.goal.title"
+                    (click)="openBuilderForNode(node, 'task')"
+                  >
+                    + Task
+                  </button>
+                }
               </div>
 
               @if (!isCollapsed(node.goal.id)) {
@@ -1333,6 +1371,79 @@ export class ReviewPageComponent {
     await this.state.addGoal(this.nextQ1PlanId(), val, this.nextQ1ParentId() || null);
     this.nextQ1GoalDraft.set('');
     this.nextQ1ParentId.set('');
+  }
+
+  openBuilderForNode(node: GoalTreeNode, action: 'subgoal' | 'task'): void {
+    const metaById = new Map<string, { planId: string; parentGoalId?: string | null }>();
+    for (const plan of Object.values(this.state.plans())) {
+      for (const g of plan.goals ?? []) {
+        metaById.set(g.id, { planId: plan.id, parentGoalId: g.parentGoalId });
+      }
+    }
+
+    let year = yearOf(this.state.today());
+    let quarter: 1 | 2 | 3 | 4 = 1;
+    let month = Number(this.state.today().slice(5, 7));
+    let annualGoalId = '';
+    let quarterGoalId = '';
+    let monthGoalId = '';
+
+    let cursor: string | null | undefined = node.goal.id;
+    const seen = new Set<string>();
+    while (cursor && !seen.has(cursor)) {
+      seen.add(cursor);
+      const info = metaById.get(cursor);
+      if (!info) break;
+      const pid = info.planId;
+      if (pid.startsWith('Y:')) {
+        year = Number(pid.slice(2));
+        annualGoalId = cursor;
+      } else if (pid.startsWith('Q:')) {
+        year = Number(pid.slice(2, 6));
+        quarter = Number(pid.slice(8, 9)) as 1 | 2 | 3 | 4;
+        month = (quarter - 1) * 3 + 1;
+        quarterGoalId = cursor;
+      } else if (pid.startsWith('M:')) {
+        year = Number(pid.slice(2, 6));
+        month = Number(pid.slice(7, 9));
+        quarter = (Math.floor((month - 1) / 3) + 1) as 1 | 2 | 3 | 4;
+        monthGoalId = cursor;
+      }
+      cursor = info.parentGoalId;
+    }
+
+    if (action === 'subgoal') {
+      if (node.scope === 'year') {
+        this.state.openGoalBuilder({
+          year,
+          quarter,
+          month,
+          annualGoalId,
+          quarterGoalId: '__new__',
+          focusField: 'quarter',
+        });
+      } else {
+        this.state.openGoalBuilder({
+          year,
+          quarter,
+          month,
+          annualGoalId,
+          quarterGoalId,
+          monthGoalId: '__new__',
+          focusField: 'month',
+        });
+      }
+    } else {
+      this.state.openGoalBuilder({
+        year,
+        quarter,
+        month,
+        annualGoalId,
+        quarterGoalId,
+        monthGoalId,
+        focusField: 'tasks',
+      });
+    }
   }
 
   indentPrefix(depth: number): string {

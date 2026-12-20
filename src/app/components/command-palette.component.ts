@@ -289,6 +289,16 @@ export class CommandPaletteComponent {
         },
       },
       {
+        id: 'action:add-goal',
+        label: 'Add goal / breakdown',
+        subtitle: 'Create Annual, Quarterly, Monthly goals & tasks',
+        keywords: 'add new goal theme outcome breakdown tree annual quarter month',
+        run: () => {
+          this.close();
+          this.state.openGoalBuilder();
+        },
+      },
+      {
         id: 'lens:all',
         label: 'Lens: All',
         subtitle: 'Show work and personal tasks',

@@ -4,6 +4,7 @@ import { CommandPaletteComponent } from './components/command-palette.component'
 import { FocusBarComponent } from './components/focus-bar.component';
 import { FocusCompleteModalComponent } from './components/focus-complete-modal.component';
 import { FocusStartModalComponent } from './components/focus-start-modal.component';
+import { GoalBuilderModalComponent } from './components/goal-builder-modal.component';
 import { AppShellComponent, type KitNavItem } from './kit/app-shell.component';
 import { CloudSyncService } from './kit/cloud-sync.service';
 import { PlannerStateService } from './services/planner-state.service';
@@ -19,6 +20,7 @@ import { PlannerStateService } from './services/planner-state.service';
     FocusStartModalComponent,
     FocusCompleteModalComponent,
     CommandPaletteComponent,
+    GoalBuilderModalComponent,
   ],
   template: `
     <kit-app-shell
@@ -34,6 +36,7 @@ import { PlannerStateService } from './services/planner-state.service';
       <dp-focus-start-modal />
       <dp-focus-complete-modal />
       <dp-command-palette />
+      <dp-goal-builder-modal />
     }
   `,
 })
