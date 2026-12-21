@@ -41,6 +41,17 @@ import { HabitStripComponent } from './habit-strip.component';
 import { QuickAddComponent } from './quick-add.component';
 import { TaskCardComponent } from './task-card.component';
 
+const PLAN_VIEW_KEY = 'dp_plan_view';
+
+function readStoredPlanView(): 'list' | 'board' {
+  if (typeof localStorage === 'undefined') return 'list';
+  try {
+    const val = localStorage.getItem(PLAN_VIEW_KEY);
+    if (val === 'board' || val === 'list') return val;
+  } catch {}
+  return 'list';
+}
+
 @Component({
   selector: 'dp-today-page',
   standalone: true,
@@ -130,29 +141,8 @@ import { TaskCardComponent } from './task-card.component';
       </button>
     </header>
 
-    <!-- Daily Habits & Daily Note -->
-    <div class="today-top-grid">
-      <dp-habit-strip [date]="state.selectedDate()" />
-
-      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="daily-note-card">
-        <div class="card-body p-4 gap-2">
-          <div class="flex items-center justify-between gap-2">
-            <label for="day-note" class="text-base font-bold">Daily note</label>
-            <span class="text-xs opacity-65" data-testid="note-status">{{ noteStatus() }}</span>
-          </div>
-          <textarea
-            id="day-note"
-            rows="3"
-            class="textarea textarea-bordered w-full flex-1"
-            placeholder="Wins, blockers, or shutdown notes for this day…"
-            aria-label="Note for this day"
-            [value]="noteDraft()"
-            (input)="onNoteInput($event)"
-            (blur)="flushNote()"
-          ></textarea>
-        </div>
-      </section>
-    </div>
+    <!-- Compact Daily Habits Strip -->
+    <dp-habit-strip [date]="state.selectedDate()" />
 
     <!-- Main 2-Column Split Workspace -->
     <div class="flex flex-wrap items-center justify-between gap-2" data-testid="context-lens-bar">
@@ -265,7 +255,11 @@ import { TaskCardComponent } from './task-card.component';
     <div class="today-grid">
       <!-- Primary Left Column: Daily Plan -->
       <div class="today-main">
-        <section class="card bg-base-100 border border-base-300 shadow-xs sticky-board-panel" data-testid="daily-plan-panel">
+        <section
+          class="card bg-base-100 border border-base-300 shadow-xs"
+          [class.sticky-board-panel]="planView() === 'board'"
+          data-testid="daily-plan-panel"
+        >
           <div class="card-body p-3 sm:p-4 gap-3">
             <!-- Daily Plan Header -->
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -281,24 +275,56 @@ import { TaskCardComponent } from './task-card.component';
                 }
               </div>
 
-              @if (dailyFocusTarget() > 0) {
+              <div class="flex items-center gap-2 flex-wrap">
+                @if (dailyFocusTarget() > 0) {
+                  <div
+                    class="deep-work-meter"
+                    [class.is-met]="focusTargetMet()"
+                    data-testid="daily-focus-target"
+                    [attr.data-met]="'' + focusTargetMet()"
+                    [attr.title]="'Daily deep-work target: ' + dayPomodoros() + '/' + dailyFocusTarget() + ' focus sessions' + (load().focusedMin > 0 ? ' (' + formatDur(load().focusedMin) + ' focused)' : '')"
+                  >
+                    <span class="deep-work-dots" aria-hidden="true">
+                      @for (filled of focusTargetDots(); track $index) {
+                        <i class="deep-work-dot" [class.filled]="filled"></i>
+                      }
+                    </span>
+                    <span class="text-xs font-medium whitespace-nowrap">
+                      {{ dayPomodoros() }}/{{ dailyFocusTarget() }} deep work@if (focusTargetMet()) { ✓ }
+                    </span>
+                  </div>
+                }
+
                 <div
-                  class="deep-work-meter"
-                  [class.is-met]="focusTargetMet()"
-                  data-testid="daily-focus-target"
-                  [attr.data-met]="'' + focusTargetMet()"
-                  [attr.title]="'Daily deep-work target: ' + dayPomodoros() + '/' + dailyFocusTarget() + ' focus sessions' + (load().focusedMin > 0 ? ' (' + formatDur(load().focusedMin) + ' focused)' : '')"
+                  class="plan-view-toggle p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5"
+                  role="group"
+                  aria-label="Daily plan layout"
+                  data-testid="plan-view-toggle"
                 >
-                  <span class="deep-work-dots" aria-hidden="true">
-                    @for (filled of focusTargetDots(); track $index) {
-                      <i class="deep-work-dot" [class.filled]="filled"></i>
-                    }
-                  </span>
-                  <span class="text-xs font-medium whitespace-nowrap">
-                    {{ dayPomodoros() }}/{{ dailyFocusTarget() }} deep work@if (focusTargetMet()) { ✓ }
-                  </span>
+                  <button
+                    type="button"
+                    class="btn btn-xs border-0"
+                    [class.btn-primary]="planView() === 'list'"
+                    [class.btn-ghost]="planView() !== 'list'"
+                    [attr.aria-pressed]="'' + (planView() === 'list')"
+                    data-testid="plan-view-list"
+                    (click)="setPlanView('list')"
+                  >
+                    List
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs border-0"
+                    [class.btn-primary]="planView() === 'board'"
+                    [class.btn-ghost]="planView() !== 'board'"
+                    [attr.aria-pressed]="'' + (planView() === 'board')"
+                    data-testid="plan-view-board"
+                    (click)="setPlanView('board')"
+                  >
+                    Board
+                  </button>
                 </div>
-              }
+              </div>
             </div>
 
             @if (load().totalCount > 0) {
@@ -342,7 +368,10 @@ import { TaskCardComponent } from './task-card.component';
                       </h3>
                       <span class="text-xs opacity-65">{{ scheduledDoneCount() }}/{{ scheduledTasks().length }}</span>
                     </div>
-                    <div class="sticky-board-grid">
+                    <div
+                      [class.plan-list-grid]="planView() === 'list'"
+                      [class.sticky-board-grid]="planView() === 'board'"
+                    >
                       @for (t of scheduledTasks(); track t.id) {
                         <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" [showCategory]="true" />
                       }
@@ -366,7 +395,10 @@ import { TaskCardComponent } from './task-card.component';
                           </h3>
                           <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
                         </div>
-                        <div class="sticky-board-grid">
+                        <div
+                          [class.plan-list-grid]="planView() === 'list'"
+                          [class.sticky-board-grid]="planView() === 'board'"
+                        >
                           @for (t of group.tasks; track t.id) {
                             <dp-task-card [task]="t" [conflict]="false" />
                           }
@@ -389,7 +421,10 @@ import { TaskCardComponent } from './task-card.component';
                       <span class="badge badge-xs badge-ghost">{{ waitingTasks().length }}</span>
                     </button>
                     @if (isWaitingExpanded()) {
-                      <div class="sticky-board-grid">
+                      <div
+                        [class.plan-list-grid]="planView() === 'list'"
+                        [class.sticky-board-grid]="planView() === 'board'"
+                      >
                         @for (t of waitingTasks(); track t.id) {
                           <dp-task-card [task]="t" [conflict]="false" [showCategory]="true" />
                         }
@@ -399,6 +434,29 @@ import { TaskCardComponent } from './task-card.component';
                 }
               </div>
             }
+
+            <form
+              class="flex gap-2 pt-2 border-t border-base-300"
+              data-testid="inline-quick-add-form"
+              (submit)="submitInlineTask($event)"
+            >
+              <input
+                type="text"
+                class="input input-bordered input-sm flex-1 min-w-0 min-h-9"
+                [placeholder]="'+ Quick add to ' + pullTargetLabel() + '…'"
+                aria-label="Quick add task to selected day"
+                data-testid="inline-quick-add-input"
+                [value]="inlineTaskDraft()"
+                (input)="inlineTaskDraft.set(asInputValue($event))"
+              />
+              <button
+                type="submit"
+                class="btn btn-outline btn-sm min-h-9 flex-none"
+                [disabled]="!inlineTaskDraft().trim()"
+              >
+                Add
+              </button>
+            </form>
           </div>
         </section>
 
@@ -461,8 +519,64 @@ import { TaskCardComponent } from './task-card.component';
         }
       </div>
 
-      <!-- Context Right Rail: Bucket + Weekly Goals -->
+      <!-- Context Right Rail: Weekly Goals, Bucket, Upcoming & Daily Note -->
       <aside class="today-rail" aria-label="Planning sidebar">
+        <!-- This Week's Goals -->
+        <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="today-week-goals">
+          <div class="card-body p-3 sm:p-4 gap-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-sm sm:text-base font-bold m-0">This week’s goals</h2>
+              <a routerLink="/plan/week" class="link text-xs opacity-80 whitespace-nowrap">
+                @if (weeklyGoals().length > 0) {
+                  {{ weeklyGoalsDone() }}/{{ weeklyGoals().length }} · Week →
+                } @else {
+                  Set in Week →
+                }
+              </a>
+            </div>
+            @if (weeklyGoals().length === 0) {
+              <p class="text-xs opacity-70 m-0">
+                Keep your weekly targets visible while planning each day.
+              </p>
+            } @else {
+              <div class="flex flex-col gap-1.5">
+                @for (g of weeklyGoals(); track g.id) {
+                  <div class="flex flex-wrap items-center gap-1.5 text-sm">
+                    <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                      <input
+                        type="checkbox"
+                        class="checkbox checkbox-xs checkbox-primary flex-none"
+                        [checked]="g.done"
+                        [attr.aria-label]="'Toggle weekly goal ' + g.title"
+                        (change)="state.toggleGoal(currentWeekPlanId(), g.id)"
+                      />
+                      <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                        {{ g.title }}
+                      </span>
+                    </label>
+                    @if (goalProgressLabel(g.id); as prog) {
+                      <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                        {{ prog }}
+                      </span>
+                    }
+                    @if (!g.done) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-xs px-1.5 flex-none"
+                        data-testid="today-goal-spawn-btn"
+                        [attr.aria-label]="'Add task for goal ' + g.title"
+                        (click)="spawnGoalTask(g)"
+                      >
+                        + Plan
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </section>
+
         <!-- Bucket (grouped by category & priority; multi-select pull into Daily plan) -->
         @if (filteredBucket().length > 0) {
           <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="bucket-panel">
@@ -509,7 +623,7 @@ import { TaskCardComponent } from './task-card.component';
               </div>
 
               @if (isBucketExpanded()) {
-                <div class="flex flex-col gap-3">
+                <div class="bucket-scroll-area flex flex-col gap-2.5">
                   @for (group of bucketCategoryGroups(); track group.category.id) {
                     <div class="flex flex-col gap-1.5" [attr.data-bucket-category]="group.category.id">
                       <div class="flex items-center justify-between gap-2">
@@ -522,7 +636,7 @@ import { TaskCardComponent } from './task-card.component';
 
                       @for (t of group.tasks; track t.id) {
                         <div
-                          class="p-2.5 rounded-lg cat-tint flex items-center justify-between gap-2"
+                          class="p-2 rounded-lg cat-tint flex items-center justify-between gap-2"
                           [attr.data-bucket-task]="t.id"
                           [attr.data-cat]="t.category"
                         >
@@ -588,11 +702,11 @@ import { TaskCardComponent } from './task-card.component';
                             } @else {
                               <button
                                 type="button"
-                                class="btn btn-primary btn-xs min-h-8 whitespace-nowrap"
+                                class="btn btn-outline btn-xs min-h-7 whitespace-nowrap"
                                 [attr.aria-label]="'Pull ' + t.title + ' into plan'"
                                 (click)="pullOne(t.id)"
                               >
-                                Pull into {{ pullTargetLabel() }}
+                                + {{ pullTargetLabel() }}
                               </button>
                             }
                           </div>
@@ -634,7 +748,7 @@ import { TaskCardComponent } from './task-card.component';
                 <div class="flex flex-col gap-1.5" data-testid="upcoming-bucket-list">
                   @for (item of filteredUpcomingBucket(); track item.task.id) {
                     <div
-                      class="p-2.5 rounded-lg cat-tint flex items-center justify-between gap-2"
+                      class="p-2 rounded-lg cat-tint flex items-center justify-between gap-2"
                       [attr.data-upcoming-task]="item.task.id"
                       [attr.data-cat]="item.task.category"
                     >
@@ -676,11 +790,11 @@ import { TaskCardComponent } from './task-card.component';
                         } @else {
                           <button
                             type="button"
-                            class="btn btn-outline btn-xs min-h-8 whitespace-nowrap"
+                            class="btn btn-outline btn-xs min-h-7 whitespace-nowrap"
                             [attr.aria-label]="'Pull ' + item.task.title + ' into plan'"
                             (click)="pullOne(item.task.id)"
                           >
-                            Pull into {{ pullTargetLabel() }}
+                            + {{ pullTargetLabel() }}
                           </button>
                         }
                       </div>
@@ -692,80 +806,32 @@ import { TaskCardComponent } from './task-card.component';
           </section>
         }
 
-        <!-- This Week's Goals -->
-        <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="today-week-goals">
-          <div class="card-body p-4 gap-2.5">
+        <!-- Daily Note (expanded by default) -->
+        <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="daily-note-card">
+          <div class="card-body p-3 sm:p-4 gap-2">
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-base font-bold m-0">This week’s goals</h2>
-              <a routerLink="/plan/week" class="link text-xs opacity-80 whitespace-nowrap">
-                @if (weeklyGoals().length > 0) {
-                  {{ weeklyGoalsDone() }}/{{ weeklyGoals().length }} · Week →
-                } @else {
-                  Set in Week →
-                }
-              </a>
+              <button
+                type="button"
+                class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer font-bold text-sm"
+                data-testid="daily-note-toggle"
+                [attr.aria-expanded]="'' + isNoteExpanded()"
+                (click)="toggleNote()"
+              >
+                <span>{{ isNoteExpanded() ? '▾' : '▸' }} Daily note</span>
+              </button>
+              <span class="text-xs opacity-65" data-testid="note-status">{{ noteStatus() }}</span>
             </div>
-            @if (weeklyGoals().length === 0) {
-              <p class="text-xs opacity-70 m-0">
-                Keep your weekly targets visible while planning each day.
-              </p>
-            } @else {
-              <div class="flex flex-col gap-1.5">
-                @for (g of weeklyGoals(); track g.id) {
-                  <div class="flex flex-wrap items-center gap-1.5 text-sm">
-                    <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
-                      <input
-                        type="checkbox"
-                        class="checkbox checkbox-xs checkbox-primary flex-none"
-                        [checked]="g.done"
-                        [attr.aria-label]="'Toggle weekly goal ' + g.title"
-                        (change)="state.toggleGoal(currentWeekPlanId(), g.id)"
-                      />
-                      <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
-                        {{ g.title }}
-                      </span>
-                    </label>
-                    @if (goalProgressLabel(g.id); as prog) {
-                      <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
-                        {{ prog }}
-                      </span>
-                    }
-                    @if (!g.done) {
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-xs px-1.5 flex-none"
-                        data-testid="today-goal-spawn-btn"
-                        [attr.aria-label]="'Add task for goal ' + g.title"
-                        (click)="spawnGoalTask(g)"
-                      >
-                        + Plan
-                      </button>
-                    }
-                  </div>
-                }
-
-                @if (waitingTasks().length > 0) {
-                  <section class="flex flex-col gap-2 pt-2 border-t border-base-300" data-testid="waiting-section">
-                    <button
-                      type="button"
-                      class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer text-xs font-bold uppercase tracking-wide opacity-75"
-                      data-testid="waiting-section-toggle"
-                      [attr.aria-expanded]="'' + isWaitingExpanded()"
-                      (click)="isWaitingExpanded.set(!isWaitingExpanded())"
-                    >
-                      <span>{{ isWaitingExpanded() ? '▾' : '▸' }} Waiting on</span>
-                      <span class="badge badge-xs badge-ghost">{{ waitingTasks().length }}</span>
-                    </button>
-                    @if (isWaitingExpanded()) {
-                      <div class="sticky-board-grid">
-                        @for (t of waitingTasks(); track t.id) {
-                          <dp-task-card [task]="t" [conflict]="false" [showCategory]="true" />
-                        }
-                      </div>
-                    }
-                  </section>
-                }
-              </div>
+            @if (isNoteExpanded()) {
+              <textarea
+                id="day-note"
+                rows="3"
+                class="textarea textarea-bordered textarea-sm w-full"
+                placeholder="Wins, blockers, or shutdown notes for this day…"
+                aria-label="Note for this day"
+                [value]="noteDraft()"
+                (input)="onNoteInput($event)"
+                (blur)="flushNote()"
+              ></textarea>
             }
           </div>
         </section>
@@ -785,6 +851,9 @@ export class TodayPageComponent {
 
   readonly noteDraft = signal('');
   readonly noteStatus = signal('');
+  readonly planView = signal<'list' | 'board'>(readStoredPlanView());
+  readonly isNoteExpanded = signal(true);
+  readonly inlineTaskDraft = signal('');
   readonly isBucketExpanded = signal(true);
   readonly isUpcomingExpanded = signal(false);
   readonly isFocusLogExpanded = signal(false);
@@ -1042,6 +1111,35 @@ export class TodayPageComponent {
 
   spawnGoalTask(goal: GoalItem): void {
     void this.state.createTaskFromGoal(goal, this.state.selectedDate());
+  }
+
+  setPlanView(mode: 'list' | 'board'): void {
+    this.planView.set(mode);
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(PLAN_VIEW_KEY, mode);
+    } catch {}
+  }
+
+  toggleNote(): void {
+    this.isNoteExpanded.update(open => !open);
+  }
+
+  asInputValue(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  async submitInlineTask(event: Event): Promise<void> {
+    event.preventDefault();
+    const title = this.inlineTaskDraft().trim();
+    if (!title) return;
+    const category = this.state.contextLens() === 'personal' ? 'personal' : 'work';
+    const created = await this.state.addTask({
+      title,
+      date: this.state.selectedDate(),
+      category,
+    });
+    if (created) this.inlineTaskDraft.set('');
   }
 
   toggleBucket(): void {

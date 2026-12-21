@@ -323,7 +323,7 @@ async function noOverflow(page, label) {
   await page.getByRole('heading', { name: 'Thursday, November 26' }).waitFor();
   const pullHingeTomorrowBtn = page.getByRole('button', { name: 'Pull Fix kitchen hinge into plan' });
   await pullHingeTomorrowBtn.waitFor();
-  assert.equal((await pullHingeTomorrowBtn.innerText()).trim(), 'Pull into Nov 26');
+  assert.equal((await pullHingeTomorrowBtn.innerText()).trim(), '+ Nov 26');
   await page.getByRole('button', { name: 'Back to today →' }).click();
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Pull Fix kitchen hinge into plan' }).count(), 0);
@@ -777,12 +777,12 @@ async function noOverflow(page, label) {
   const noteBoxMobile = await page.locator('[data-testid="daily-note-card"]').boundingBox();
   const dailyPlanBoxMobile = await page.locator('[data-testid="daily-plan-panel"]').boundingBox();
   assert.ok(
-    habitsBoxMobile && noteBoxMobile && habitsBoxMobile.y + habitsBoxMobile.height <= noteBoxMobile.y,
-    'Daily note renders below Daily habits on mobile',
+    habitsBoxMobile && dailyPlanBoxMobile && habitsBoxMobile.y + habitsBoxMobile.height <= dailyPlanBoxMobile.y,
+    'Daily habits strip renders above Daily plan on mobile',
   );
   assert.ok(
-    noteBoxMobile && dailyPlanBoxMobile && noteBoxMobile.y + noteBoxMobile.height <= dailyPlanBoxMobile.y,
-    'Daily note renders above Daily plan on mobile',
+    dailyPlanBoxMobile && noteBoxMobile && dailyPlanBoxMobile.y + dailyPlanBoxMobile.height <= noteBoxMobile.y,
+    'Daily plan renders above Daily note on mobile',
   );
   await page.getByRole('button', { name: 'Add a habit' }).click();
   await page.getByRole('textbox', { name: 'New habit name' }).fill('Morning walk');
@@ -1175,29 +1175,48 @@ async function noOverflow(page, label) {
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await nav(page, 'Today');
+  await page.locator('.plan-list-grid').first().waitFor();
+  assert.equal(
+    await page.locator('[data-testid="plan-view-list"]').getAttribute('aria-pressed'),
+    'true',
+    'Daily plan defaults to List view',
+  );
+  await page.locator('[data-testid="plan-view-board"]').click();
   await page.locator('.sticky-board-grid').first().waitFor();
+  await noOverflow(page, 'Today Desktop Board (1280px)');
+  await page.locator('[data-testid="plan-view-list"]').click();
+  await page.locator('.plan-list-grid').first().waitFor();
+
+  await page.locator('[data-testid="inline-quick-add-input"]').fill('Send weekly status');
+  await page.locator('[data-testid="inline-quick-add-input"]').press('Enter');
+  await page.locator('[data-testid="daily-plan-panel"]').getByText('Send weekly status').waitFor();
+
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P2' }).waitFor();
   await page.locator('[data-testid="today-week-goals"]').getByText('Finish Q4 launch').waitFor();
   await page.locator('[data-testid="today-week-goals"] [data-testid="today-goal-spawn-btn"]').first().click();
   await page.locator('dp-task-card', { hasText: 'Finish Q4 launch' }).locator('[data-testid="goal-badge"]', { hasText: 'Finish Q4 launch' }).waitFor();
   const habitsBoxDesktop = await page.locator('[data-testid="habits-card"]').boundingBox();
+  const weekGoalsBoxDesktop = await page.locator('[data-testid="today-week-goals"]').boundingBox();
   const noteBoxDesktop = await page.locator('[data-testid="daily-note-card"]').boundingBox();
   const dailyPlanBoxDesktop = await page.locator('[data-testid="daily-plan-panel"]').boundingBox();
   assert.ok(
     habitsBoxDesktop &&
-      noteBoxDesktop &&
-      habitsBoxDesktop.x + habitsBoxDesktop.width <= noteBoxDesktop.x &&
-      Math.abs(habitsBoxDesktop.y - noteBoxDesktop.y) <= 2,
-    'Daily habits and Daily note render side by side on desktop',
+      dailyPlanBoxDesktop &&
+      habitsBoxDesktop.y + habitsBoxDesktop.height <= dailyPlanBoxDesktop.y,
+    'Daily habits strip renders above Daily plan on desktop',
   );
   assert.ok(
-    habitsBoxDesktop &&
+    dailyPlanBoxDesktop &&
       noteBoxDesktop &&
-      dailyPlanBoxDesktop &&
-      habitsBoxDesktop.y + habitsBoxDesktop.height <= dailyPlanBoxDesktop.y &&
-      noteBoxDesktop.y + noteBoxDesktop.height <= dailyPlanBoxDesktop.y,
-    'Daily habits and Daily note render above Daily plan on desktop',
+      dailyPlanBoxDesktop.x + dailyPlanBoxDesktop.width <= noteBoxDesktop.x,
+    'Daily plan and Daily note render side by side on desktop',
+  );
+  assert.ok(
+    weekGoalsBoxDesktop &&
+      noteBoxDesktop &&
+      weekGoalsBoxDesktop.y + weekGoalsBoxDesktop.height <= noteBoxDesktop.y,
+    'Weekly goals render above Daily note in the right rail on desktop',
   );
   await noOverflow(page, 'Today Desktop (1280px)');
   await page.screenshot({ path: path.join(OUT, 'today-desktop.png'), fullPage: true });

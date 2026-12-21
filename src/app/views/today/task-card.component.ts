@@ -132,7 +132,8 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 } @else {
                   <button
                     type="button"
-                    class="btn btn-outline btn-xs gap-1"
+                    class="btn btn-primary btn-xs gap-1"
+                    [class.btn-outline]="!task().spotlight"
                     [attr.aria-label]="'Focus on ' + task().title"
                     (click)="focusTimer.requestFocus(task())"
                   >
