@@ -55,6 +55,7 @@ import {
   type TaskTemplate,
   type WeeklyReflection,
 } from '../domain/models';
+import { NativeIosService } from './native-ios.service';
 import { PlannerStoreService } from './planner-store.service';
 
 export interface NewTaskInput {
@@ -104,6 +105,7 @@ export class PlannerStateService {
   private readonly store = inject(PlannerStoreService);
   private readonly toast = inject(ToastService);
   private readonly cloudSync = inject(CloudSyncService);
+  private readonly nativeIos = inject(NativeIosService);
 
   readonly today = signal(localToday());
   readonly selectedDate = signal(localToday());
@@ -543,6 +545,8 @@ export class PlannerStateService {
     const current = this.tasks().find(t => t.id === id);
     if (!current) return;
     const done = !current.done;
+    if (done) this.nativeIos.impactMedium();
+    else this.nativeIos.impactLight();
 
     if (current.date === null && done) {
       const completedDate = this.today();
@@ -962,6 +966,7 @@ export class PlannerStateService {
   async toggleSubtask(taskId: string, subId: string): Promise<void> {
     const current = this.tasks().find(t => t.id === taskId);
     if (!current) return;
+    this.nativeIos.impactLight();
     const subtasks = current.subtasks.map(s => (s.id === subId ? { ...s, done: !s.done } : s));
     await this.syncSubtasks(taskId, subtasks);
   }
@@ -1004,6 +1009,7 @@ export class PlannerStateService {
   }
 
   async toggleHabit(date: string, habitId: string): Promise<void> {
+    this.nativeIos.impactLight();
     const day = this.getOrCreateDay(date);
     if (day.habits[habitId]) delete day.habits[habitId];
     else day.habits[habitId] = true;
