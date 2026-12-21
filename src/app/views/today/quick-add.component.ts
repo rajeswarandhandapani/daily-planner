@@ -22,9 +22,11 @@ import {
   applyMonthPrefix,
   effectiveBucketMonth,
   formatMonthKey,
+  formatPlanPeriodLabel,
   isMonthKey,
   monthKey,
   monthPlanId,
+  planStartIso,
   quarterPlanId,
   shiftMonth,
   weekPlanId,
@@ -436,6 +438,14 @@ export class QuickAddComponent {
     if (!resolved) {
       if (this.recurrence() === 'monthly' && this.effectiveMonth() > monthKey(this.selectedDate())) {
         return `Will appear in your Bucket starting ${formatMonthKey(this.effectiveMonth())}.`;
+      }
+      const linkedGoalId = this.goalId();
+      if (linkedGoalId) {
+        const planId = this.state.goalPlanIdById()[linkedGoalId];
+        const start = planId ? planStartIso(planId) : null;
+        if (planId && start && start > this.selectedDate()) {
+          return `Will appear in Upcoming (enters Bucket starting ${formatPlanPeriodLabel(planId)}).`;
+        }
       }
       return this.editingTask()
         ? 'Leave Date blank to keep in your Bucket.'

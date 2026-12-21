@@ -411,7 +411,7 @@ export class DataPageComponent {
   });
 
   readonly todaySummary = computed(() => {
-    const s = reminderSummary(this.state.tasks(), this.state.today());
+    const s = reminderSummary(this.state.tasks(), this.state.today(), this.state.plans());
     return `${s.title} — ${s.body}`;
   });
 

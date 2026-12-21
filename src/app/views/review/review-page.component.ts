@@ -863,7 +863,13 @@ export class ReviewPageComponent {
   });
 
   readonly staleBucket = computed(() =>
-    staleBucketTasks(this.state.tasks(), this.state.days(), this.state.today(), 14),
+    staleBucketTasks(
+      this.state.tasks(),
+      this.state.days(),
+      this.state.today(),
+      14,
+      this.state.plans(),
+    ),
   );
 
   readonly weekFocusLog = computed(() =>
@@ -880,6 +886,7 @@ export class ReviewPageComponent {
       this.state.settings().habits,
       this.reviewYear(),
       this.state.today(),
+      this.state.plans(),
     ),
   );
   readonly nextYear = computed(() => this.reviewYear() + 1);

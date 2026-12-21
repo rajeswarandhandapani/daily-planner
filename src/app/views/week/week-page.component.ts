@@ -371,7 +371,10 @@ export class WeekPageComponent {
     const monday = this.state.weekMonday();
     const dates = weekDates(monday);
     const refIso = dates.includes(this.state.today()) ? this.state.today() : addDays(monday, 6);
-    return filterTasksByLens(bucketTasks(this.state.tasks(), refIso), this.state.contextLens());
+    return filterTasksByLens(
+      bucketTasks(this.state.tasks(), refIso, this.state.plans()),
+      this.state.contextLens(),
+    );
   });
 
   readonly weekHeading = computed(() => {

@@ -984,6 +984,40 @@ async function noOverflow(page, label) {
   await noOverflow(page, 'Goals Tree with subtree (390px)');
   await page.screenshot({ path: path.join(OUT, 'goals-mobile.png'), fullPage: true });
 
+  // 9d. Future-goal task is deferred from active Bucket into collapsed Upcoming card on Today
+  await page.locator('[data-testid="open-goal-builder-btn"]').click();
+  await gbDialog.waitFor({ state: 'visible' });
+  await gbDialog.getByLabel('Annual theme year', { exact: true }).selectOption('2027');
+  await gbDialog.getByLabel('Quarter', { exact: true }).selectOption('1');
+  await gbDialog.getByLabel('Month', { exact: true }).selectOption('1');
+  await gbDialog.locator('[data-testid="gb-annual-select"]').selectOption('__new__');
+  await gbDialog.locator('[data-testid="gb-annual-input"]').fill('Finance 2027');
+  await gbDialog.locator('[data-testid="gb-quarter-select"]').selectOption('__new__');
+  await gbDialog.locator('[data-testid="gb-quarter-input"]').fill('Tax season');
+  await gbDialog.locator('[data-testid="gb-month-select"]').selectOption('__new__');
+  await gbDialog.locator('[data-testid="gb-month-input"]').fill('Jan prep');
+  await gbDialog.locator('[data-testid="gb-tasks-input"]').fill('File 2027 taxes');
+  await gbDialog.locator('[data-testid="gb-task-target-hint"]', { hasText: 'appears in Bucket starting Jan 2027' }).waitFor();
+  await gbDialog.locator('[data-testid="gb-save-btn"]').click();
+  await gbDialog.waitFor({ state: 'hidden' });
+  await page.locator('#toast', { hasText: 'Upcoming · starts Jan 2027' }).waitFor();
+
+  await nav(page, 'Today');
+  await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+  assert.equal(
+    await page.locator('[data-testid="bucket-panel"]', { hasText: 'File 2027 taxes' }).count(),
+    0,
+    'future-goal task must not appear in current active Bucket',
+  );
+  const upcomingToggle = page.locator('[data-testid="upcoming-bucket-toggle"]');
+  await upcomingToggle.waitFor({ state: 'visible' });
+  assert.equal(await upcomingToggle.getAttribute('aria-expanded'), 'false', 'Upcoming starts collapsed');
+  await upcomingToggle.click();
+  await page.locator('[data-testid="upcoming-bucket-list"]').getByText('File 2027 taxes').waitFor();
+  await page.locator('[data-testid="upcoming-bucket-list"] [data-testid="upcoming-period-badge"]', { hasText: 'Starts Jan 2027' }).first().waitFor();
+  await noOverflow(page, 'Today with Upcoming expanded (390px)');
+  await upcomingToggle.click();
+
   // 10. Review view: SVG chart, categories, reflection persistence
   await nav(page, 'Review');
   await page.getByRole('heading', { name: 'Weekly Review' }).waitFor();

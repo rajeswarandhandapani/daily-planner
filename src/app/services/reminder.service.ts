@@ -49,14 +49,14 @@ export class ReminderService {
     requestPermission?: boolean;
   }): Promise<'granted' | 'denied' | 'prompt' | 'disabled'> {
     if (!this.nativeIos.isNative()) return 'disabled';
-    const info = reminderSummary(this.state.tasks(), localToday());
+    const info = reminderSummary(this.state.tasks(), localToday(), this.state.plans());
     return this.nativeIos.syncDailyReminder(this.state.settings().reminder, info.title, info.body, opts);
   }
 
   async check(): Promise<void> {
     if (this.nativeIos.isNative()) return;
     const date = localToday();
-    const summary = reminderSummary(this.state.tasks(), date);
+    const summary = reminderSummary(this.state.tasks(), date, this.state.plans());
     if (
       !reminderDue({
         reminder: this.state.settings().reminder,
@@ -74,7 +74,7 @@ export class ReminderService {
   }
 
   async show(date: string, { test = false }: { test?: boolean } = {}): Promise<void> {
-    const info = reminderSummary(this.state.tasks(), date);
+    const info = reminderSummary(this.state.tasks(), date, this.state.plans());
     if (this.nativeIos.isNative()) {
       const sent = await this.nativeIos.sendTestNotification(info.title, info.body);
       this.toast.show(

@@ -354,6 +354,91 @@ export function formatPlanPeriodLabel(planId: string): string {
   return planId;
 }
 
+export function planStartIso(planId: string): string | null {
+  if (planId.startsWith('W:')) {
+    const iso = planId.slice(2);
+    return isIsoDate(iso) ? iso : null;
+  }
+  if (planId.startsWith('M:')) {
+    const ym = planId.slice(2);
+    return isMonthKey(ym) ? `${ym}-01` : null;
+  }
+  if (planId.startsWith('Q:')) {
+    const match = /^Q:(\d{4})-Q([1-4])$/.exec(planId);
+    if (!match) return null;
+    const yr = match[1];
+    const q = Number(match[2]);
+    return `${yr}-${String((q - 1) * 3 + 1).padStart(2, '0')}-01`;
+  }
+  if (planId.startsWith('Y:')) {
+    const yr = planId.slice(2);
+    return /^\d{4}$/.test(yr) ? `${yr}-01-01` : null;
+  }
+  return null;
+}
+
+interface GoalPlanMeta {
+  planId: string;
+  title: string;
+}
+
+function buildGoalPlanMap(plans?: Record<string, PeriodPlan>): Map<string, GoalPlanMeta> {
+  const map = new Map<string, GoalPlanMeta>();
+  if (!plans) return map;
+  for (const plan of Object.values(plans)) {
+    for (const g of plan.goals ?? []) {
+      if (!map.has(g.id)) {
+        map.set(g.id, { planId: plan.id, title: g.title });
+      }
+    }
+  }
+  return map;
+}
+
+export interface BucketStartInfo {
+  startIso: string;
+  periodLabel: string;
+  reason: 'month' | 'goal';
+  goalTitle: string | null;
+}
+
+function taskBucketStartInfoWithMap(
+  task: Pick<TaskItem, 'date' | 'recurrence' | 'bucketMonth' | 'title' | 'createdAt' | 'goalId'>,
+  goalMap: Map<string, GoalPlanMeta>,
+): BucketStartInfo | null {
+  if (task.date !== null) return null;
+  const goalMeta = task.goalId ? goalMap.get(task.goalId) : undefined;
+  const goalTitle = goalMeta?.title ?? null;
+
+  const bm = effectiveBucketMonth(task);
+  const monthCandidate: BucketStartInfo | null = bm
+    ? { startIso: `${bm}-01`, periodLabel: formatMonthKey(bm), reason: 'month', goalTitle }
+    : null;
+
+  const goalStart = goalMeta ? planStartIso(goalMeta.planId) : null;
+  const goalCandidate: BucketStartInfo | null =
+    goalMeta && goalStart
+      ? {
+          startIso: goalStart,
+          periodLabel: formatPlanPeriodLabel(goalMeta.planId),
+          reason: 'goal',
+          goalTitle,
+        }
+      : null;
+
+  if (monthCandidate && goalCandidate) {
+    return goalCandidate.startIso > monthCandidate.startIso ? goalCandidate : monthCandidate;
+  }
+  return monthCandidate ?? goalCandidate;
+}
+
+export function taskBucketStartInfo(
+  task: Pick<TaskItem, 'date' | 'recurrence' | 'bucketMonth' | 'title' | 'createdAt' | 'goalId'>,
+  plans?: Record<string, PeriodPlan>,
+): BucketStartInfo | null {
+  return taskBucketStartInfoWithMap(task, buildGoalPlanMap(plans));
+}
+
 const GOAL_SCOPE_RANK: Record<GoalScope, number> = {
   year: 0,
   quarter: 1,
@@ -754,21 +839,62 @@ export function tasksForDayView(
 
 /**
  * Returns incomplete undated tasks in the Unfinished Bucket, sorted by priority.
- * When `referenceIso` is provided, monthly recurring tasks scheduled for a future month
- * (`bucketMonth > monthKey(referenceIso)`) are excluded until that month arrives.
+ * When `referenceIso` is provided, excludes tasks deferred to a future month (`bucketMonth`)
+ * or linked to a goal whose period starts after `referenceIso`.
  */
-export function bucketTasks(allTasks: readonly TaskItem[], referenceIso?: string): TaskItem[] {
-  const refMonth = referenceIso ? monthKey(referenceIso) : null;
+export function bucketTasks(
+  allTasks: readonly TaskItem[],
+  referenceIso?: string,
+  plans?: Record<string, PeriodPlan>,
+): TaskItem[] {
+  const goalMap = referenceIso && plans ? buildGoalPlanMap(plans) : new Map<string, GoalPlanMeta>();
   return sortTasksByPriority(
     allTasks.filter(t => {
       if (t.date !== null || t.done) return false;
-      if (refMonth) {
-        const bm = effectiveBucketMonth(t);
-        if (bm && bm > refMonth) return false;
+      if (referenceIso) {
+        const info = taskBucketStartInfoWithMap(t, goalMap);
+        if (info && info.startIso > referenceIso) return false;
       }
       return true;
     }),
   );
+}
+
+export interface UpcomingBucketItem {
+  task: TaskItem;
+  startIso: string;
+  periodLabel: string;
+  goalTitle: string | null;
+}
+
+/**
+ * Returns incomplete undated tasks scheduled for a future period (via `bucketMonth` or a
+ * linked goal whose period starts after `referenceIso`), sorted soonest-first then by priority.
+ */
+export function upcomingBucketTasks(
+  allTasks: readonly TaskItem[],
+  referenceIso: string,
+  plans?: Record<string, PeriodPlan>,
+): UpcomingBucketItem[] {
+  const goalMap = plans ? buildGoalPlanMap(plans) : new Map<string, GoalPlanMeta>();
+  const items: UpcomingBucketItem[] = [];
+  for (const t of allTasks) {
+    if (t.date !== null || t.done) continue;
+    const info = taskBucketStartInfoWithMap(t, goalMap);
+    if (!info || info.startIso <= referenceIso) continue;
+    items.push({
+      task: t,
+      startIso: info.startIso,
+      periodLabel: info.periodLabel,
+      goalTitle: info.goalTitle,
+    });
+  }
+  return items.sort((a, b) => {
+    if (a.startIso !== b.startIso) return a.startIso < b.startIso ? -1 : 1;
+    if (a.task.priority !== b.task.priority) return a.task.priority === 'high' ? -1 : 1;
+    if (a.task.order !== b.task.order) return a.task.order - b.task.order;
+    return a.task.createdAt.localeCompare(b.task.createdAt);
+  });
 }
 
 /**
@@ -1549,10 +1675,11 @@ export function staleBucketTasks(
   days: Record<string, DayRecord>,
   todayIso: string,
   thresholdDays = 14,
+  plans?: Record<string, PeriodPlan>,
 ): StaleBucketItem[] {
   const progress = bucketProgress(tasks, days);
   const items: StaleBucketItem[] = [];
-  for (const t of bucketTasks(tasks)) {
+  for (const t of bucketTasks(tasks, todayIso, plans)) {
     const lastActiveIso = progress[t.id]?.lastWorked ?? isoDateOfTimestamp(t.createdAt) ?? todayIso;
     const daysIdle = daysBetween(lastActiveIso, todayIso);
     if (daysIdle >= thresholdDays) {
@@ -1895,6 +2022,7 @@ export function yearReview(
   habits: readonly HabitDef[],
   year: number,
   todayIso: string,
+  plans?: Record<string, PeriodPlan>,
 ): YearReviewData {
   const prefix = `${year}-`;
   const taskById = new Map<string, TaskItem>();
@@ -1986,7 +2114,7 @@ export function yearReview(
 
   const progress = bucketProgress(tasks, days);
   const staleBucketIds = new Set<string>();
-  for (const t of bucketTasks(tasks)) {
+  for (const t of bucketTasks(tasks, todayIso, plans)) {
     const lastActive = progress[t.id]?.lastWorked ?? isoDateOfTimestamp(t.createdAt) ?? todayIso;
     if (daysBetween(lastActive, todayIso) >= 14) {
       staleBucketIds.add(t.id);
@@ -2053,9 +2181,13 @@ export interface ReminderSummary {
   allTop3Done: boolean;
 }
 
-export function reminderSummary(tasks: readonly TaskItem[], todayIso: string): ReminderSummary {
+export function reminderSummary(
+  tasks: readonly TaskItem[],
+  todayIso: string,
+  plans?: Record<string, PeriodPlan>,
+): ReminderSummary {
   const todays = sortTasksByPriority(tasksForDayView(tasks, todayIso));
-  const bucketCount = bucketTasks(tasks, todayIso).length;
+  const bucketCount = bucketTasks(tasks, todayIso, plans).length;
   const top3 = todays.filter(t => t.top3);
   const allTop3Done = top3.length > 0 && top3.every(t => t.done);
   const remaining = todays.filter(t => !t.done);

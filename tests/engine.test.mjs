@@ -52,6 +52,7 @@ import {
   niceHourScale,
   overdueTasks,
   parseBackup,
+  planStartIso,
   planningStreak,
   pomodoroSessionsByTask,
   pomodorosByTask,
@@ -67,6 +68,7 @@ import {
   stripMonthPrefix,
   stuckTasks,
   tasksForDayView,
+  upcomingBucketTasks,
   weeklyFocusTrend,
   weeklyReview,
   yearOf,
@@ -1446,6 +1448,74 @@ test('goal tree links Annual -> Quarterly -> Monthly -> Weekly goals, rolls up p
   const parsed = parseBackup(makeBackup(tasks, Object.values(days), Object.values(plans), DEFAULT_SETTINGS));
   const q1Plan = parsed.plans.find(p => p.id === 'Q:2027-Q1');
   assert.equal(q1Plan?.goals[0].parentGoalId, 'g-year');
+});
+
+test('future-goal tasks are deferred from active bucket and appear in upcomingBucketTasks', () => {
+  assert.equal(planStartIso('W:2026-12-28'), '2026-12-28');
+  assert.equal(planStartIso('M:2027-01'), '2027-01-01');
+  assert.equal(planStartIso('Q:2027-Q2'), '2027-04-01');
+  assert.equal(planStartIso('Y:2027'), '2027-01-01');
+  assert.equal(planStartIso('invalid'), null);
+  assert.equal(planStartIso('M:2027-13'), null);
+  assert.equal(planStartIso('Q:2027-Q5'), null);
+
+  const plans = {
+    'Y:2026': { id: 'Y:2026', goals: [{ id: 'g-2026', title: 'Current year', done: false }] },
+    'Y:2027': { id: 'Y:2027', goals: [{ id: 'g-2027', title: 'Next year', done: false }] },
+    'Q:2027-Q2': { id: 'Q:2027-Q2', goals: [{ id: 'g-q2', title: 'Q2 goal', done: false }] },
+    'M:2027-01': { id: 'M:2027-01', goals: [{ id: 'g-jan', title: 'Jan goal', done: false }] },
+    'W:2026-12-28': { id: 'W:2026-12-28', goals: [{ id: 'g-wk', title: 'Next week goal', done: false }] },
+  };
+  const oldCreated = '2026-10-01T10:00:00Z';
+  const tasks = [
+    task({ id: 't-unlinked', title: 'Unlinked', date: null, createdAt: oldCreated }),
+    task({ id: 't-cur', title: 'Current year task', date: null, goalId: 'g-2026', createdAt: oldCreated }),
+    task({ id: 't-wk', title: 'Next week task', date: null, goalId: 'g-wk', createdAt: oldCreated }),
+    task({ id: 't-jan', title: 'Jan goal task', date: null, goalId: 'g-jan', createdAt: oldCreated }),
+    task({ id: 't-yr', title: '2027 theme task', date: null, goalId: 'g-2027', priority: 'high', createdAt: oldCreated }),
+    task({ id: 't-q2', title: 'Q2 goal task', date: null, goalId: 'g-q2', createdAt: oldCreated }),
+    task({
+      id: 't-rec-feb',
+      title: 'Feb - Pay insurance',
+      date: null,
+      recurrence: 'monthly',
+      bucketMonth: '2027-02',
+      createdAt: oldCreated,
+    }),
+  ];
+
+  // On 2026-12-20, only unlinked and current-year tasks belong in active bucket
+  assert.deepEqual(
+    bucketTasks(tasks, '2026-12-20', plans).map(t => t.id),
+    ['t-unlinked', 't-cur'],
+  );
+
+  // Upcoming bucket sorts soonest-first, then priority
+  const upcoming = upcomingBucketTasks(tasks, '2026-12-20', plans);
+  assert.deepEqual(
+    upcoming.map(u => [u.task.id, u.startIso, u.periodLabel, u.goalTitle]),
+    [
+      ['t-wk', '2026-12-28', 'Wk Dec 28', 'Next week goal'],
+      ['t-yr', '2027-01-01', '2027', 'Next year'],
+      ['t-jan', '2027-01-01', 'Jan 2027', 'Jan goal'],
+      ['t-rec-feb', '2027-02-01', 'Feb 2027', null],
+      ['t-q2', '2027-04-01', 'Q2 2027', 'Q2 goal'],
+    ],
+  );
+
+  // Once 2027-01-01 arrives, next-week, 2027 year, and Jan goal tasks enter the active bucket
+  assert.deepEqual(
+    bucketTasks(tasks, '2027-01-01', plans).map(t => t.id),
+    ['t-yr', 't-unlinked', 't-cur', 't-wk', 't-jan'],
+  );
+
+  // staleBucketTasks and reminderSummary ignore future-goal tasks when plans are passed
+  assert.deepEqual(
+    staleBucketTasks(tasks, {}, '2026-12-20', 14, plans).map(s => s.task.id),
+    ['t-cur', 't-unlinked'],
+  );
+  const summary = reminderSummary(tasks, '2026-12-20', plans);
+  assert.equal(summary.body, '2 tasks waiting in your Bucket.');
 });
 
 

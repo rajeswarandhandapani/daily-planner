@@ -24,6 +24,7 @@ import {
   formatDuration,
   groupTasksByCategory,
   isWaitingTask,
+  matchesContextLens,
   mondayOf,
   recurrenceShortLabel,
   sortTasksByPriority,
@@ -605,6 +606,92 @@ import { TaskCardComponent } from './task-card.component';
           </section>
         }
 
+        <!-- Upcoming (future goals & future-month recurring tasks) -->
+        @if (filteredUpcomingBucket().length > 0) {
+          <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="upcoming-bucket-panel">
+            <div class="card-body p-3 sm:p-4 gap-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer font-bold text-sm"
+                  data-testid="upcoming-bucket-toggle"
+                  [attr.aria-expanded]="'' + isUpcomingExpanded()"
+                  (click)="toggleUpcoming()"
+                >
+                  <span>{{ isUpcomingExpanded() ? '▾' : '▸' }} Upcoming</span>
+                  <span class="badge badge-sm badge-ghost">
+                    @if (state.contextLens() !== 'all' && filteredUpcomingBucket().length !== state.upcomingBucket().length) {
+                      {{ filteredUpcomingBucket().length }}/{{ state.upcomingBucket().length }}
+                    } @else {
+                      {{ filteredUpcomingBucket().length }}
+                    }
+                  </span>
+                </button>
+                <span class="text-[11px] opacity-60">Future goals &amp; months</span>
+              </div>
+
+              @if (isUpcomingExpanded()) {
+                <div class="flex flex-col gap-1.5" data-testid="upcoming-bucket-list">
+                  @for (item of filteredUpcomingBucket(); track item.task.id) {
+                    <div
+                      class="p-2.5 rounded-lg cat-tint flex items-center justify-between gap-2"
+                      [attr.data-upcoming-task]="item.task.id"
+                      [attr.data-cat]="item.task.category"
+                    >
+                      <div class="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          class="text-sm font-semibold leading-snug break-words text-left bg-transparent border-0 p-0 cursor-pointer hover:underline"
+                          (click)="quickAdd.openEdit(item.task)"
+                        >
+                          {{ item.task.title }}
+                        </button>
+                        <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs opacity-80">
+                          <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="upcoming-period-badge">
+                            Starts {{ item.periodLabel }}
+                          </span>
+                          @if (item.goalTitle) {
+                            <span class="badge badge-ghost badge-xs max-w-[160px] truncate" [attr.title]="item.goalTitle">
+                              ◎ {{ item.goalTitle }}
+                            </span>
+                          }
+                          @if (item.task.priority === 'high') {
+                            <span class="badge badge-error badge-outline badge-xs">High</span>
+                          }
+                          @if (recurrenceLabel(item.task.recurrence); as recLabel) {
+                            <span class="badge badge-info badge-outline badge-xs">↻ {{ recLabel }}</span>
+                          }
+                        </div>
+                      </div>
+
+                      <div class="flex items-center gap-1 flex-none">
+                        @if (pulledOnSelectedDate().has(item.task.id)) {
+                          <span class="badge badge-success badge-outline badge-xs" data-testid="in-plan-badge">
+                            In plan
+                          </span>
+                        } @else if (doneOnSelectedDate().has(item.task.id)) {
+                          <span class="badge badge-success badge-outline badge-xs" data-testid="done-today-badge">
+                            {{ state.selectedDate() === state.today() ? 'Done today ✓' : 'Done ✓' }}
+                          </span>
+                        } @else {
+                          <button
+                            type="button"
+                            class="btn btn-outline btn-xs min-h-8 whitespace-nowrap"
+                            [attr.aria-label]="'Pull ' + item.task.title + ' into plan'"
+                            (click)="pullOne(item.task.id)"
+                          >
+                            Pull into {{ pullTargetLabel() }}
+                          </button>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </section>
+        }
+
         <!-- This Week's Goals -->
         <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="today-week-goals">
           <div class="card-body p-4 gap-2.5">
@@ -699,6 +786,7 @@ export class TodayPageComponent {
   readonly noteDraft = signal('');
   readonly noteStatus = signal('');
   readonly isBucketExpanded = signal(true);
+  readonly isUpcomingExpanded = signal(false);
   readonly isFocusLogExpanded = signal(false);
   readonly isWaitingExpanded = signal(false);
   readonly dismissedHandoffDate = signal<string | null>(null);
@@ -749,6 +837,11 @@ export class TodayPageComponent {
   readonly filteredBucket = computed(() =>
     filterTasksByLens(this.state.bucket(), this.state.contextLens()),
   );
+
+  readonly filteredUpcomingBucket = computed(() => {
+    const lens = this.state.contextLens();
+    return this.state.upcomingBucket().filter(item => matchesContextLens(item.task.category, lens));
+  });
 
   readonly hiddenByLensCount = computed(
     () =>
@@ -953,6 +1046,10 @@ export class TodayPageComponent {
 
   toggleBucket(): void {
     this.isBucketExpanded.update(open => !open);
+  }
+
+  toggleUpcoming(): void {
+    this.isUpcomingExpanded.update(open => !open);
   }
 
   toggleFocusLog(): void {

@@ -27,8 +27,10 @@ import {
   recurrenceShortLabel,
   rolloverTo,
   stripMonthPrefix,
+  taskBucketStartInfo,
   tasksForDayView,
   top3CountOnScope,
+  upcomingBucketTasks,
 } from '../domain/logic';
 import {
   type BackupData,
@@ -134,7 +136,10 @@ export class PlannerStateService {
   });
 
   readonly undatedTasks = computed(() => this.tasks().filter(t => t.date === null));
-  readonly bucket = computed(() => bucketTasks(this.tasks(), this.selectedDate()));
+  readonly bucket = computed(() => bucketTasks(this.tasks(), this.selectedDate(), this.plans()));
+  readonly upcomingBucket = computed(() =>
+    upcomingBucketTasks(this.tasks(), this.selectedDate(), this.plans()),
+  );
   readonly bucketStats = computed(() => bucketProgress(this.tasks(), this.days()));
   readonly goalStats = computed(() =>
     goalProgressMap(this.tasks(), this.days(), this.plans()),
@@ -146,6 +151,13 @@ export class PlannerStateService {
     const map: Record<string, string> = {};
     for (const p of Object.values(this.plans())) {
       for (const g of p.goals) map[g.id] = g.title;
+    }
+    return map;
+  });
+  readonly goalPlanIdById = computed(() => {
+    const map: Record<string, string> = {};
+    for (const p of Object.values(this.plans())) {
+      for (const g of p.goals) map[g.id] = p.id;
     }
     return map;
   });
@@ -398,10 +410,15 @@ export class PlannerStateService {
       if (resolvedBucketMonth && resolvedBucketMonth > monthKey(target)) {
         this.toast.show(`Scheduled for ${formatMonthKey(resolvedBucketMonth)} Bucket.`);
       } else {
-        this.toast.show('Added to Bucket.', {
-          label: target === this.today() ? 'Pull to today' : 'Pull to day',
-          run: () => void this.pullToDate(created.id, target),
-        });
+        const startInfo = taskBucketStartInfo(created, this.plans());
+        if (startInfo && startInfo.startIso > target) {
+          this.toast.show(`Scheduled for ${startInfo.periodLabel} (Upcoming).`);
+        } else {
+          this.toast.show('Added to Bucket.', {
+            label: target === this.today() ? 'Pull to today' : 'Pull to day',
+            run: () => void this.pullToDate(created.id, target),
+          });
+        }
       }
     }
     return created;

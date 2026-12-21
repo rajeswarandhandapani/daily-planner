@@ -14,7 +14,7 @@ import {
   type CategoryId,
   MAX_TITLE_LEN,
 } from '../domain/models';
-import { quarterOfMonth, yearOf } from '../domain/logic';
+import { formatPlanPeriodLabel, planStartIso, quarterOfMonth, yearOf } from '../domain/logic';
 import { PlannerStateService } from '../services/planner-state.service';
 
 const MONTH_NAMES = [
@@ -369,35 +369,53 @@ export class GoalBuilderModalComponent {
     return list;
   });
 
+  readonly targetPlanId = computed<string | null>(() => {
+    if (this.monthChoice()) return this.monthPlanId();
+    if (this.quarterChoice()) return this.quarterPlanId();
+    if (this.annualChoice()) return this.annualPlanId();
+    return null;
+  });
+
+  readonly futureBucketStartLabel = computed<string | null>(() => {
+    if (this.taskDest() !== 'bucket') return null;
+    const pid = this.targetPlanId();
+    if (!pid) return null;
+    const start = planStartIso(pid);
+    if (!start || start <= this.state.today()) return null;
+    return formatPlanPeriodLabel(pid);
+  });
+
   readonly taskTargetHint = computed(() => {
     const mChoice = this.monthChoice();
     const qChoice = this.quarterChoice();
     const aChoice = this.annualChoice();
     const mShort = MONTH_SHORT[this.month() - 1] ?? '';
+    const futureLabel = this.futureBucketStartLabel();
+    const suffix = futureLabel ? ` · appears in Bucket starting ${futureLabel}` : '';
 
     if (mChoice === NEW_SENTINEL) {
       const label = this.monthDraft().trim() || 'new monthly goal';
-      return `Tasks link to: ${mShort} ${this.year()} — ${label}`;
+      return `Tasks link to: ${mShort} ${this.year()} — ${label}${suffix}`;
     }
     if (mChoice) {
       const title = this.state.goalTitleById()[mChoice] ?? 'selected monthly goal';
-      return `Tasks link to: ${mShort} ${this.year()} — ${title}`;
+      return `Tasks link to: ${mShort} ${this.year()} — ${title}${suffix}`;
     }
     if (qChoice === NEW_SENTINEL) {
       const label = this.quarterDraft().trim() || 'new quarterly outcome';
-      return `Tasks link to: Q${this.quarter()} ${this.year()} — ${label}`;
+      return `Tasks link to: Q${this.quarter()} ${this.year()} — ${label}${suffix}`;
     }
     if (qChoice) {
       const title = this.state.goalTitleById()[qChoice] ?? 'selected quarterly outcome';
-      return `Tasks link to: Q${this.quarter()} ${this.year()} — ${title}`;
+      return `Tasks link to: Q${this.quarter()} ${this.year()} — ${title}${suffix}`;
     }
     if (aChoice === NEW_SENTINEL) {
       const label = this.annualDraft().trim() || 'new annual theme';
-      return `Tasks link to: ${this.year()} — ${label}`;
+      return `Tasks link to: ${this.year()} — ${label}${suffix}`;
     }
     if (aChoice) {
       const title = this.state.goalTitleById()[aChoice] ?? 'selected annual theme';
-      return `Tasks link to: ${this.year()} — ${title}`;
+      return `Tasks link to: ${this.year()} — ${title}${suffix}`;
     }
     return 'No goal selected — tasks will be saved unlinked.';
   });
@@ -549,6 +567,13 @@ export class GoalBuilderModalComponent {
     }
 
     const targetGoalId = monthId ?? quarterId ?? annualId;
+    const targetPlanId = monthId
+      ? this.monthPlanId()
+      : quarterId
+        ? this.quarterPlanId()
+        : annualId
+          ? this.annualPlanId()
+          : null;
     const taskLines = this.tasksDraft()
       .split(/\r?\n/)
       .map(l => l.trim())
@@ -574,7 +599,16 @@ export class GoalBuilderModalComponent {
     const parts: string[] = [];
     if (goalsCreated > 0) parts.push(`${goalsCreated} ${goalsCreated === 1 ? 'goal' : 'goals'}`);
     if (tasksCreated > 0) parts.push(`${tasksCreated} ${tasksCreated === 1 ? 'task' : 'tasks'}`);
-    this.toast.show(`Saved ${parts.join(' and ')}.`);
+    const targetStart = targetPlanId ? planStartIso(targetPlanId) : null;
+    const upcomingSuffix =
+      tasksCreated > 0 &&
+      destDate === null &&
+      targetPlanId &&
+      targetStart &&
+      targetStart > this.state.today()
+        ? ` (Upcoming · starts ${formatPlanPeriodLabel(targetPlanId)})`
+        : '';
+    this.toast.show(`Saved ${parts.join(' and ')}.${upcomingSuffix}`);
     this.close();
   }
 }
