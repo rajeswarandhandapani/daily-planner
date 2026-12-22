@@ -64,6 +64,8 @@ export const CAPACITY_PRESETS = [240, 300, 360, 420, 480, 600] as const;
 export const FOCUS_PRESETS = [15, 25, 45, 50] as const;
 export const BREAK_PRESETS = [5, 10] as const;
 export const DAILY_FOCUS_TARGET_PRESETS = [0, 2, 4, 6, 8] as const;
+/** Minutes before a task's start time; 0 reminds at the start time itself. */
+export const TASK_REMINDER_PRESETS = [0, 5, 10, 15, 30] as const;
 export const HABIT_WEEKLY_TARGETS = [7, 6, 5, 4, 3, 2, 1] as const;
 
 export interface Subtask {
@@ -167,6 +169,8 @@ export interface PlannerSettings {
   habits: HabitDef[];
   templates?: TaskTemplate[];
   reminder: ReminderConfig;
+  /** Minutes before a scheduled task to remind, or null when off. */
+  taskReminderMin: number | null;
 }
 
 export interface BackupData {
@@ -193,4 +197,5 @@ export const DEFAULT_SETTINGS: PlannerSettings = {
   beep: true,
   habits: [],
   reminder: { ...DEFAULT_REMINDER, days: [...DEFAULT_REMINDER.days] },
+  taskReminderMin: null,
 };

@@ -37,7 +37,7 @@ Built with standalone, zoneless Angular (Signals, `@if`/`@for`, hash routing), *
 | Path | Purpose |
 | --- | --- |
 | `src/app/domain/` (`models.ts`, `logic.ts`, `calendar-ics.ts`) | Task sorting, time-block conflicts, rollover, streaks, weekly review, `.ics` export, backup validation |
-| `src/app/services/` (`planner-store`, `planner-state`, `focus-timer`, `reminder`) | IndexedDB persistence, reactive signal state, Pomodoro focus timer with Wake Lock & breaks, daily reminders |
+| `src/app/services/` (`planner-store`, `planner-state`, `focus-timer`, `reminder`, `task-reminder`) | IndexedDB persistence, reactive signal state, Pomodoro focus timer with Wake Lock & breaks, daily reminders, task start reminders (scheduled notifications on iOS; on the web only while the app is open) |
 | `src/app/views/` (`today/`, `week/`, `month/`, `review/`, `data/`) | Daily planner, 7-day board, monthly calendar, weekly review & SVG charts, theme/settings/backups |
 | `src/app/kit/` | Shared `angular-pwa-kit` theme, IndexedDB helper, shell, toast, confirm dialog, dates, `.ics`, and chart helpers |
 | `ngsw-config.json` | Offline asset caching via `@angular/service-worker` |

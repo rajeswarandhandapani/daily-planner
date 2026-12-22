@@ -1224,6 +1224,78 @@ async function noOverflow(page, label) {
   await page.setViewportSize({ width: 390, height: 844 });
   await nav(page, 'Today');
 
+  // 12b. Task start reminders: opt in, banner, snooze, start focus, and system notification
+  await context.grantPermissions(['notifications']);
+  await nav(page, 'Settings');
+  await page.getByLabel('Task start reminders').selectOption('5');
+  await page.locator('[data-testid="task-reminder-hint"]', { hasText: 'only appear while the planner is open' }).waitFor();
+  await noOverflow(page, 'Settings with task reminders');
+  await page.screenshot({ path: path.join(OUT, 'task-reminder-settings.png'), fullPage: true });
+
+  const addTimedTask = async (title, minutesAhead) => {
+    const time = await page.evaluate(min => {
+      const d = new Date(Math.ceil(Date.now() / 60000) * 60000 + min * 60000);
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }, minutesAhead);
+    await page.locator('[data-testid="add-task-fab"]').click();
+    const dlg = page.locator('[data-testid="quick-add-dialog"]');
+    await dlg.getByRole('textbox').first().fill(title);
+    await dlg.getByLabel('Task start time').fill(time);
+    await dlg.getByRole('button', { name: 'Add task', exact: true }).click();
+    await dlg.waitFor({ state: 'detached' });
+  };
+  await nav(page, 'Today');
+  await addTimedTask('Reminder demo', 20);
+  const reminderCard = page.locator('[data-testid="task-reminder"]');
+  await page.clock.runFor(60 * 1000);
+  assert.equal(await reminderCard.count(), 0, 'No reminder before the lead time');
+  await page.clock.runFor(16 * 60 * 1000);
+  await reminderCard.getByText('Reminder demo').waitFor();
+  await reminderCard.getByText(/^Starts in [345] min/).waitFor();
+  await noOverflow(page, 'Task reminder');
+  await page.screenshot({ path: path.join(OUT, 'task-reminder.png') });
+
+  await reminderCard.getByRole('button', { name: 'Snooze 10 min' }).click();
+  await reminderCard.waitFor({ state: 'detached' });
+  await page.clock.runFor(8 * 60 * 1000);
+  assert.equal(await reminderCard.count(), 0, 'Snoozed reminder stays away');
+  await page.clock.runFor(3 * 60 * 1000);
+  await reminderCard.getByRole('button', { name: 'Start focus' }).click();
+  await page.locator('[data-testid="start-focus-submit"]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.clock.runFor(2 * 60 * 1000);
+  assert.equal(await reminderCard.count(), 0, 'Handled reminder does not repeat');
+
+  // With the planner in the background it also raises a notification carrying both actions.
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await page.evaluate(() => {
+    document.hasFocus = () => false;
+    window.__notes = [];
+    ServiceWorkerRegistration.prototype.showNotification = async (title, options) => {
+      window.__notes.push({ title, options });
+    };
+  });
+  await addTimedTask('Background demo', 3);
+  await reminderCard.getByText('Background demo').waitFor();
+  await page.waitForFunction(() => window.__notes.length > 0);
+  const notes = await page.evaluate(() => window.__notes);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].title, 'Background demo');
+  assert.deepEqual(notes[0].options.actions.map(a => a.action), ['focus', 'snooze']);
+
+  // Clicking Snooze on it reaches the app through the Angular service worker's message.
+  await page.evaluate(note => {
+    navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {
+      data: { type: 'NOTIFICATION_CLICK', data: { action: 'snooze', notification: { data: note.options.data } } },
+    }));
+  }, notes[0]);
+  await reminderCard.waitFor({ state: 'detached' });
+  await page.locator('#toast', { hasText: 'Snoozed for 10 minutes.' }).waitFor();
+
+  await nav(page, 'Settings');
+  await page.getByLabel('Task start reminders').selectOption('');
+  await nav(page, 'Today');
+
   // 13. Angular Service Worker offline reload
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();

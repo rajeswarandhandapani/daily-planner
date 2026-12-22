@@ -76,6 +76,15 @@ import {
   yearReview,
 } from '../src/app/domain/logic.ts';
 import { escapeIcsText, foldIcsLine, makeReminderIcs, makeScheduleIcs } from '../src/app/domain/calendar-ics.ts';
+import {
+  MAX_NATIVE_TASK_REMINDERS,
+  cleanTaskReminderMemory,
+  nativeTaskReminders,
+  planTaskReminders,
+  taskReminderKey,
+  taskReminderNotificationId,
+  taskReminderText,
+} from '../src/app/domain/task-reminders.ts';
 import { CATEGORIES, DEFAULT_SETTINGS } from '../src/app/domain/models.ts';
 import {
   buildPlannerChunks,
@@ -1520,3 +1529,60 @@ test('future-goal tasks are deferred from active bucket and appear in upcomingBu
 
 
 
+
+test('task start reminders: planning, delivery memory, snooze, and iOS scheduling', () => {
+  const at = time => new Date(`2026-11-25T${time}:00`).getTime();
+  const none = { fired: {}, snoozed: {} };
+  const mk = (id, over = {}) => ({
+    id, title: id, date: '2026-11-25', startTime: '14:00', done: false, waitingOn: null, ...over,
+  });
+  const t = mk('a');
+  const key = taskReminderKey(t);
+  const keys = (tasks, now, mem = none, lead = 5) =>
+    planTaskReminders(tasks, lead, at(now), mem).map(r => r.taskId);
+
+  assert.equal(planTaskReminders([t], 5, at('09:00'), none)[0].fireAt, at('13:55'));
+  assert.deepEqual(keys([t], '09:00', none, null), [], 'off');
+  assert.equal(planTaskReminders([t], 0, at('09:00'), none)[0].fireAt, at('14:00'), '0 is not off');
+  assert.deepEqual(
+    keys([mk('b', { done: true }), mk('c', { waitingOn: 'Sam' }), mk('d', { date: null }), mk('e', { startTime: null })], '09:00'),
+    [],
+  );
+  assert.deepEqual(keys([t], '14:09'), ['a'], 'late but within grace');
+  assert.deepEqual(keys([t], '14:10'), [], 'too late');
+
+  // Delivered once; a rescheduled task gets a new reminder; a future iOS entry is still pending.
+  const fired = { fired: { [key]: at('13:55') }, snoozed: {} };
+  assert.deepEqual(keys([t], '13:56', fired), []);
+  assert.deepEqual(keys([mk('a', { startTime: '15:00' })], '13:56', fired), ['a']);
+  assert.deepEqual(keys([t], '13:00', fired), ['a']);
+
+  // Snoozing brings a delivered reminder back exactly once.
+  const snoozed = { fired: { [key]: at('13:55') }, snoozed: { [key]: at('14:06') } };
+  assert.equal(planTaskReminders([t], 5, at('13:56'), snoozed)[0].fireAt, at('14:06'));
+  assert.deepEqual(keys([t], '14:12', snoozed), ['a']);
+  assert.deepEqual(keys([t], '14:07', { ...snoozed, fired: { [key]: at('14:06') } }), []);
+
+  // iOS: inside the lead window falls back to the start time; started tasks are not scheduled.
+  const native = (tasks, now) => nativeTaskReminders(planTaskReminders(tasks, 5, at(now), none), at(now));
+  assert.equal(native([t], '13:58')[0].fireAt, at('14:00'));
+  assert.deepEqual(native([t], '14:03'), []);
+  assert.equal(native(Array.from({ length: 60 }, (_, i) => mk(`n${i}`)), '09:00').length, MAX_NATIVE_TASK_REMINDERS);
+
+  const r = planTaskReminders([t], 5, at('09:00'), none)[0];
+  assert.equal(taskReminderText(r, at('13:55')), 'Starts in 5 min · 14:00');
+  assert.equal(taskReminderText(r, at('14:00')), 'Starting now · 14:00');
+  assert.equal(taskReminderText(r, at('14:06')), 'Planned for 14:00');
+
+  const id = taskReminderNotificationId(key);
+  assert.ok(Number.isInteger(id) && id >= 100_000_000 && id < 2 ** 31);
+  assert.notEqual(id, taskReminderNotificationId(taskReminderKey(mk('b'))));
+
+  assert.deepEqual(cleanTaskReminderMemory({ fired: { x: 1, y: at('13:00'), z: 'no' } }, at('14:00')), {
+    fired: { y: at('13:00') },
+    snoozed: {},
+  });
+  assert.equal(cleanSettings({}).taskReminderMin, null);
+  assert.equal(cleanSettings({ taskReminderMin: 0 }).taskReminderMin, 0);
+  assert.equal(cleanSettings({ taskReminderMin: 7 }).taskReminderMin, null);
+});

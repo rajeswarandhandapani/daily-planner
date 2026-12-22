@@ -5,6 +5,7 @@ import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { LocalNotifications, type Weekday } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 import { StatusBar, Style } from '@capacitor/status-bar';
+import { TASK_REMINDER_SNOOZE_MIN, taskReminderNotificationId } from '../domain/task-reminders';
 import type { ReminderConfig } from '../kit/ics';
 import { downloadFile } from '../kit/storage-utils';
 import { ThemeService } from '../kit/theme.service';
@@ -13,6 +14,7 @@ const DARK_THEMES = new Set(['dim', 'dark', 'sunset']);
 const DAILY_REMINDER_BASE_ID = 1000;
 const TEST_REMINDER_ID = 1099;
 const FOCUS_TIMER_ID = 2001;
+const TASK_REMINDER_ACTIONS = 'task-reminder';
 
 type NativePermission = 'granted' | 'denied' | 'prompt';
 
@@ -202,6 +204,61 @@ export class NativeIosService {
     if (!this.isNative()) return;
     try {
       await LocalNotifications.cancel({ notifications: [{ id: FOCUS_TIMER_ID }] });
+    } catch {}
+  }
+
+  /** Makes the pending task reminders match `reminders`. Returns false if nothing was scheduled. */
+  async syncTaskReminders(
+    reminders: ReadonlyArray<{ key: string; title: string; body: string; at: number }>,
+  ): Promise<boolean> {
+    if (!this.isNative()) return false;
+    try {
+      if ((await this.checkNotificationPermission()) !== 'granted') return false;
+      const notifications = reminders.map(r => ({
+        id: taskReminderNotificationId(r.key),
+        title: r.title,
+        body: r.body,
+        actionTypeId: TASK_REMINDER_ACTIONS,
+        extra: { taskReminderKey: r.key },
+        schedule: { at: new Date(r.at), allowWhileIdle: true },
+      }));
+      // Schedule first (same IDs are replaced) so being suspended midway never loses reminders.
+      if (notifications.length > 0) await LocalNotifications.schedule({ notifications });
+      const keep = new Set(notifications.map(n => n.id));
+      const pending = await LocalNotifications.getPending();
+      const stale = pending.notifications.filter(
+        n => typeof n.extra?.taskReminderKey === 'string' && !keep.has(n.id),
+      );
+      if (stale.length > 0) {
+        await LocalNotifications.cancel({ notifications: stale.map(n => ({ id: n.id })) });
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async listenForTaskReminderActions(
+    handler: (action: string, key: string) => void,
+  ): Promise<void> {
+    if (!this.isNative()) return;
+    try {
+      // Both actions open the app: iOS may suspend it before a background snooze is saved.
+      await LocalNotifications.registerActionTypes({
+        types: [
+          {
+            id: TASK_REMINDER_ACTIONS,
+            actions: [
+              { id: 'focus', title: 'Start focus', foreground: true },
+              { id: 'snooze', title: `Snooze ${TASK_REMINDER_SNOOZE_MIN} min`, foreground: true },
+            ],
+          },
+        ],
+      });
+      await LocalNotifications.addListener('localNotificationActionPerformed', event => {
+        const key: unknown = event.notification.extra?.taskReminderKey;
+        if (typeof key === 'string') handler(event.actionId, key);
+      });
     } catch {}
   }
 

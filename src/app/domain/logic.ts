@@ -46,6 +46,7 @@ import {
   RECURRENCE_OPTIONS,
   type Recurrence,
   STUCK_ROLLOVER_THRESHOLD,
+  TASK_REMINDER_PRESETS,
   type Subtask,
   type TaskItem,
   type TaskTemplate,
@@ -2292,6 +2293,9 @@ export function cleanSettings(raw: unknown): PlannerSettings {
     days: rDays,
   };
 
+  const taskReminderMin =
+    TASK_REMINDER_PRESETS.find(min => min === src['taskReminderMin']) ?? null;
+
   const templates: TaskTemplate[] = [];
   const seenTplIds = new Set<string>();
   if (Array.isArray(src['templates'])) {
@@ -2334,6 +2338,7 @@ export function cleanSettings(raw: unknown): PlannerSettings {
     habits,
     ...(templates.length > 0 ? { templates } : {}),
     reminder,
+    taskReminderMin,
   };
 }
 
