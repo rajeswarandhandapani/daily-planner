@@ -99,6 +99,9 @@ import { PlannerStateService } from '../../services/planner-state.service';
             <b>Work / Personal lens:</b> Hide unrelated categories on Today and Week so you only see the mode you’re in.
           </li>
           <li>
+            <b>Start reminders:</b> Give a task a start time and turn on reminders in Settings to get a nudge with <b>Start focus</b> and <b>Snooze</b>. In a browser, keep the planner open.
+          </li>
+          <li>
             <b>Waiting on:</b> Mark blocked tasks with who or what you’re waiting on. They tuck away neatly and won’t pile up as rollovers.
           </li>
           <li>

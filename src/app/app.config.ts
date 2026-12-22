@@ -14,6 +14,7 @@ import { NativeIosService } from './services/native-ios.service';
 import { PlannerStateService } from './services/planner-state.service';
 import { PlannerSyncService } from './services/planner-sync.service';
 import { ReminderService } from './services/reminder.service';
+import { TaskReminderService } from './services/task-reminder.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -33,10 +34,12 @@ export const appConfig: ApplicationConfig = {
       const state = inject(PlannerStateService);
       const sync = inject(PlannerSyncService);
       const reminder = inject(ReminderService);
+      const taskReminder = inject(TaskReminderService);
       nativeIos.start();
       await sync.start();
       await state.init();
       reminder.start();
+      await taskReminder.start();
     }),
   ],
 };

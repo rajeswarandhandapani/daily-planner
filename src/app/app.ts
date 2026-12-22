@@ -5,6 +5,7 @@ import { FocusBarComponent } from './components/focus-bar.component';
 import { FocusCompleteModalComponent } from './components/focus-complete-modal.component';
 import { FocusStartModalComponent } from './components/focus-start-modal.component';
 import { GoalBuilderModalComponent } from './components/goal-builder-modal.component';
+import { TaskReminderBannerComponent } from './components/task-reminder-banner.component';
 import { AppShellComponent, type KitNavItem } from './kit/app-shell.component';
 import { CloudSyncService } from './kit/cloud-sync.service';
 import { PlannerStateService } from './services/planner-state.service';
@@ -21,6 +22,7 @@ import { PlannerStateService } from './services/planner-state.service';
     FocusCompleteModalComponent,
     CommandPaletteComponent,
     GoalBuilderModalComponent,
+    TaskReminderBannerComponent,
   ],
   template: `
     <kit-app-shell
@@ -32,6 +34,7 @@ import { PlannerStateService } from './services/planner-state.service';
       <router-outlet />
     </kit-app-shell>
     @if (sync.signedIn()) {
+      <dp-task-reminder-banner />
       <dp-focus-bar />
       <dp-focus-start-modal />
       <dp-focus-complete-modal />

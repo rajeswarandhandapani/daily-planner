@@ -24,6 +24,7 @@ import {
   DAILY_FOCUS_TARGET_PRESETS,
   FOCUS_PRESETS,
   HABIT_WEEKLY_TARGETS,
+  TASK_REMINDER_PRESETS,
   type HabitDef,
   type Recurrence,
 } from '../../domain/models';
@@ -31,6 +32,7 @@ import { NativeIosService } from '../../services/native-ios.service';
 import { PlannerStateService } from '../../services/planner-state.service';
 import { PlannerStoreService } from '../../services/planner-store.service';
 import { ReminderService } from '../../services/reminder.service';
+import { TaskReminderService } from '../../services/task-reminder.service';
 
 const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 const LONG_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'long' });
@@ -281,6 +283,41 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Reminders &amp; calendar</h2>
+
+        <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <span class="text-sm opacity-80">Remind me when a scheduled task starts</span>
+          <select
+            class="select select-bordered w-full sm:w-56 min-h-11"
+            aria-label="Task start reminders"
+            (change)="onTaskReminderChange($event)"
+          >
+            <option value="" [selected]="state.settings().taskReminderMin === null">Off</option>
+            @for (min of taskReminderPresets; track min) {
+              <option [value]="min" [selected]="state.settings().taskReminderMin === min">
+                {{ min === 0 ? 'At start time' : min + ' min before' }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (state.settings().taskReminderMin !== null) {
+          <div class="flex flex-wrap items-center gap-2 text-xs opacity-75" data-testid="task-reminder-hint">
+            @if (taskReminder.notificationStatus() === 'prompt') {
+              <span>Notifications aren’t allowed on this device yet.</span>
+              <button type="button" class="btn btn-outline btn-xs" (click)="taskReminder.requestPermission()">
+                Allow notifications
+              </button>
+            } @else if (taskReminder.notificationStatus() === 'denied') {
+              <span>
+                Notifications are blocked on this device. Allow them in
+                {{ nativeIos.isNative() ? 'iOS Settings → Daily Planner' : 'your browser’s site settings' }}.
+              </span>
+            }
+            @if (!nativeIos.isNative()) {
+              <span>In a browser, reminders only appear while the planner is open.</span>
+            }
+          </div>
+        }
+
         <p class="text-xs opacity-75 m-0">Today’s summary: {{ todaySummary() }}</p>
 
         <label class="flex items-center gap-2.5 min-h-11 cursor-pointer">
@@ -384,7 +421,8 @@ export class DataPageComponent {
   readonly themeSvc = inject(ThemeService);
   private readonly store = inject(PlannerStoreService);
   private readonly reminder = inject(ReminderService);
-  private readonly nativeIos = inject(NativeIosService);
+  readonly taskReminder = inject(TaskReminderService);
+  readonly nativeIos = inject(NativeIosService);
   private readonly confirmDlg = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
@@ -394,6 +432,7 @@ export class DataPageComponent {
   readonly breakPresets = BREAK_PRESETS;
   readonly dailyFocusTargetPresets = DAILY_FOCUS_TARGET_PRESETS;
   readonly habitTargets = HABIT_WEEKLY_TARGETS;
+  readonly taskReminderPresets = TASK_REMINDER_PRESETS;
   readonly categories = CATEGORIES;
   readonly newHabit = signal('');
   readonly newHabitTarget = signal(7);
@@ -506,6 +545,14 @@ export class DataPageComponent {
       this.newHabit.set('');
       this.newHabitTarget.set(7);
     }
+  }
+
+  async onTaskReminderChange(event: Event): Promise<void> {
+    const value = this.asValue(event);
+    const taskReminderMin = value === '' ? null : Number(value);
+    // Ask before saving: browsers only allow the prompt directly after the user's tap.
+    if (taskReminderMin !== null) await this.taskReminder.requestPermission();
+    await this.state.updateSettings(prev => ({ ...prev, taskReminderMin }));
   }
 
   async onReminderToggle(event: Event): Promise<void> {
