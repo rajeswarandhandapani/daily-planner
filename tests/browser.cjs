@@ -265,7 +265,10 @@ async function noOverflow(page, label) {
   // Pull "Fix kitchen hinge" (1-tap) -> enters Daily plan AND remains in Unfinished Bucket ("In plan")
   await page.getByRole('button', { name: 'Pull Fix kitchen hinge into plan' }).click();
   await page.locator('[data-category="household"]').getByText('Fix kitchen hinge').waitFor();
-  await page.locator('[data-category="household"] [data-testid="from-bucket-badge"]').waitFor();
+  const hingeCard = page.locator('[data-category="household"] dp-task-card');
+  await hingeCard.locator('[data-testid="card-more-btn"]').click();
+  await hingeCard.locator('[data-testid="from-bucket-badge"]').waitFor();
+  await hingeCard.locator('[data-testid="card-more-btn"]').click();
 
   // Expand bucket and multi-select BOTH Family tasks -> "+ Pull selected (2)"
   const bucketToggle = page.locator('[data-testid="bucket-panel"] button[aria-expanded]');
@@ -301,9 +304,14 @@ async function noOverflow(page, label) {
   await page
     .locator('[data-category="household"] dp-task-card button.tick')
     .click();
-  await page.locator('[data-category="household"] article.is-done').waitFor();
-  const strikeCss = await page
-    .locator('[data-category="household"] .task-title')
+  // Finished tasks fold into "1 done"; expanding shows them struck through
+  const doneSection = page.locator('[data-testid="done-section"]');
+  await doneSection.locator('[data-testid="done-section-toggle"]', { hasText: '1 done' }).waitFor();
+  assert.equal(await page.locator('dp-task-card article.is-done').count(), 0, 'finished tasks start folded');
+  await doneSection.locator('[data-testid="done-section-toggle"]').click();
+  await doneSection.locator('article.is-done').waitFor();
+  const strikeCss = await doneSection
+    .locator('.task-title')
     .evaluate(el => getComputedStyle(el).textDecorationLine);
   assert.match(strikeCss, /line-through/, 'completed task title is visibly struck out');
   // Parent still exists in bucket, shows "Done today ✓", and must NOT show an option to pull again into Today
@@ -336,9 +344,9 @@ async function noOverflow(page, label) {
   await addDialog.locator('[data-testid="modal-complete-btn"]').click();
   await addDialog.waitFor({ state: 'hidden' });
   await page.locator('[data-bucket-category="household"]').waitFor({ state: 'hidden' });
-  await page.locator('[data-category="household"] article.is-done').waitFor();
-  assert.equal(await page.locator('[data-category="household"] dp-task-card').count(), 1, 'no duplicate cards on Today');
-  await page.locator('[data-category="household"] [data-testid="completed-badge"]', { hasText: 'Done Nov 25' }).waitFor();
+  await doneSection.locator('article.is-done').waitFor();
+  assert.equal(await page.locator('dp-task-card', { hasText: 'Fix kitchen hinge' }).count(), 1, 'no duplicate cards on Today');
+  assert.equal(await doneSection.locator('[data-testid="completed-badge"]').count(), 0, 'no redundant date on tasks finished on their own day');
 
   // Editing, marking complete (with Undo), and deleting an unpulled bucket task via clicking its title
   await openAddPopup();
@@ -359,7 +367,7 @@ async function noOverflow(page, label) {
   await addDialog.waitFor();
   await addDialog.locator('[data-testid="modal-complete-btn"]').click();
   await addDialog.waitFor({ state: 'hidden' });
-  await page.locator('[data-category="household"] dp-task-card', { hasText: 'Clean pantry shelf' }).waitFor();
+  await doneSection.locator('dp-task-card', { hasText: 'Clean pantry shelf' }).waitFor();
   await page.locator('#toast', { hasText: 'saved on Nov 25' }).waitFor();
   await page.locator('#toast button', { hasText: 'Undo' }).click();
   await page.locator('[data-bucket-category="household"]').getByText('Clean pantry shelf').waitFor();
@@ -447,6 +455,7 @@ async function noOverflow(page, label) {
   assert.equal(await page.locator('[data-category="family"] [data-testid="pomodoro-pill"]').count(), 0, '7m focus does not earn P1');
 
   // Return standalone task "Fix garage door" to bucket & verify it leaves Tomorrow
+  await page.getByRole('button', { name: 'More actions for Fix garage door' }).click();
   await page.getByRole('button', { name: 'Return Fix garage door to bucket' }).click();
   await page.locator('dp-task-card', { hasText: 'Fix garage door' }).waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Next day' }).click();
@@ -455,8 +464,7 @@ async function noOverflow(page, label) {
   await page.getByRole('button', { name: 'Back to today →' }).click();
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
 
-  // 4. Unified Daily plan: no Timeline toggle, and timed tasks sort chronologically in Scheduled
-  assert.equal(await page.getByRole('button', { name: 'Timeline' }).count(), 0, 'Timeline toggle removed');
+  // 4. Unified Daily plan: timed tasks sort chronologically in Scheduled
   assert.equal(await page.getByRole('button', { name: 'By Category' }).count(), 0, 'By Category toggle removed');
   const scheduled = page.locator('[data-testid="scheduled-section"]');
   await scheduled.waitFor();
@@ -683,6 +691,7 @@ async function noOverflow(page, label) {
   await page.locator('dp-task-card', { hasText: 'Book family flight' }).waitFor({ state: 'visible' });
 
   // Single Daily Spotlight (Main event) + Waiting On state & Unblock
+  await designCard.locator('[data-testid="card-more-btn"]').click();
   await designCard.locator('[data-testid="spotlight-btn"]').click();
   await page.locator('[data-testid="spotlight-section"]').getByText('Design sync').waitFor();
   assert.equal(await page.locator('dp-task-card', { hasText: 'Design sync' }).count(), 1, 'Spotlight moves card without duplicating');
@@ -713,6 +722,12 @@ async function noOverflow(page, label) {
   await kickoffDialog.locator('[data-testid="kickoff-plan-rail"]').waitFor({ state: 'visible' });
   await noOverflow(page, 'Morning kickoff plan pane (390px)');
   await kickoffDialog.locator('[data-testid="kickoff-mobile-tab-buckets"]').click();
+  // Filters stay folded on phones; "Next" leads to the last step, which has "Start my day"
+  assert.equal(await kickoffDialog.locator('[data-testid="kickoff-lens-all"]').isVisible(), false);
+  await kickoffDialog.locator('[data-testid="kickoff-filters-toggle"]').click();
+  await kickoffDialog.locator('[data-testid="kickoff-lens-all"]').waitFor({ state: 'visible' });
+  await noOverflow(page, 'Morning kickoff filters (390px)');
+  await kickoffDialog.locator('[data-testid="kickoff-next-btn"]').click();
   await kickoffDialog.getByRole('button', { name: 'Start my day' }).click();
   await kickoffDialog.waitFor({ state: 'hidden' });
 
@@ -736,6 +751,7 @@ async function noOverflow(page, label) {
   assert.ok(kickoffDeskBox && kickoffDeskBox.width >= 1278 && kickoffDeskBox.height >= 798, 'Morning kickoff fills 1280x800 viewport');
   await noOverflow(page, 'Morning kickoff (1280px)');
   assert.ok((await kickoffDialog.locator('[data-testid="kickoff-cat-card"]').count()) >= 2, 'Multiple category bucket cards visible');
+  assert.equal(await kickoffDialog.locator('[data-testid="kickoff-leftovers-pane"]').isVisible(), false, 'phone-only step stays hidden on desktop');
 
   // Lens filtering inside kickoff modal
   await kickoffDialog.locator('[data-testid="kickoff-lens-work"]').click();
@@ -882,6 +898,7 @@ async function noOverflow(page, label) {
   // 8. Plan -> Week view: Unfinished bucket tray, add goal, move task with arrow button, check overflow
   await nav(page, 'Plan');
   await page.locator('[data-testid="week-goals"]').waitFor();
+  await page.locator('[data-testid="week-bucket-toggle"]').click(); // folded by default on phones
   await page.locator('[data-testid="week-undated"]').getByText('Fix garage door').waitFor();
   await page.getByRole('textbox', { name: 'New weekly goal' }).fill('Finish Q4 launch');
   await page.locator('[data-testid="week-goals"] button[type="submit"]').click();
@@ -968,6 +985,7 @@ async function noOverflow(page, label) {
   // Week view in current month must also exclude next-month recurring bucket tasks
   await nav(page, 'Plan');
   await page.locator('[data-testid="plan-tab-week"]').click();
+  await page.locator('[data-testid="week-bucket-toggle"]').click();
   assert.equal(
     await page.locator('[data-testid="week-undated"]', { hasText: 'Dec - Pay HOA' }).count(),
     0,
@@ -1089,6 +1107,8 @@ async function noOverflow(page, label) {
   // 10. Review view: SVG chart, categories, reflection persistence
   await nav(page, 'Review');
   await page.getByRole('heading', { name: 'Weekly Review' }).waitFor();
+  await page.locator('[data-testid="review-takeaway"]').waitFor();
+  await page.locator('[data-testid="review-details-toggle"]').click();
   await page.locator('.bar-focus').first().waitFor();
   await page.locator('[data-testid="peak-hours-card"]').waitFor();
   await page.locator('[data-testid="peak-hours-badge"]', { hasText: 'Peak:' }).waitFor();

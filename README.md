@@ -1,6 +1,6 @@
 # Daily Planner (Angular + Tailwind CSS + DaisyUI)
 
-A private daily, weekly and monthly planner with Top 3 priorities, time blocks, a Pomodoro focus timer, daily habits, one-tap overdue rollover, a guided weekly review and SVG insights. It runs entirely in the browser with no server or account, works offline via `@angular/service-worker`, and keeps all plans locally on the device in IndexedDB.
+A private daily, weekly and monthly planner with Top 3 priorities, time blocks, a Pomodoro focus timer, daily habits, one-tap overdue rollover, a guided weekly review and SVG insights. Plans are stored on the device in IndexedDB, work offline via `@angular/service-worker`, and sync to your account when you sign in.
 
 ## Live App & Deployment
 

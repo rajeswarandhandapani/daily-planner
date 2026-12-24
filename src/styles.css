@@ -57,23 +57,17 @@ body:has(dp-month-page) .app-header-inner {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    "eyebrow action"
-    "date date"
+    "date action"
     "strip strip";
   align-items: center;
   gap: 8px 10px;
-}
-
-.today-header-eyebrow {
-  grid-area: eyebrow;
-  min-width: 0;
 }
 
 .today-header-date {
   grid-area: date;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 2px;
   min-width: 0;
 }
@@ -85,13 +79,15 @@ body:has(dp-month-page) .app-header-inner {
 .today-header-action {
   grid-area: action;
   justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 @media (min-width: 768px) {
   .today-header {
     grid-template-columns: minmax(0, 1fr) minmax(260px, 320px) auto;
     grid-template-areas:
-      "eyebrow strip action"
       "date strip action";
     gap: 2px 14px;
   }
@@ -136,13 +132,17 @@ body:has(dp-month-page) .app-header-inner {
 }
 
 .plan-view-toggle {
-  display: none;
+  display: inline-flex;
+}
+
+/* The sticky-note board only differs from the list on wide screens. */
+@media (max-width: 959px) {
+  .plan-view-toggle .plan-view-board {
+    display: none;
+  }
 }
 
 @media (min-width: 960px) {
-  .plan-view-toggle {
-    display: inline-flex;
-  }
 
   .bucket-scroll-area {
     max-height: 46vh;
@@ -286,7 +286,6 @@ dp-habit-strip {
 }
 
 .task-card.is-waiting {
-  opacity: 0.85;
   border-style: dashed;
 }
 
@@ -309,18 +308,23 @@ dp-habit-strip {
   transition: width 0.25s linear;
 }
 
-.task-card[data-cat],
+/* Neutral cards with a category edge, so strong colour is left for what is happening now. */
 .cat-tint[data-cat] {
-  background: color-mix(in oklab, var(--cat-color) 15%, var(--color-base-100));
-  border: 1px solid color-mix(in oklab, var(--cat-color) 36%, var(--color-base-300));
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
 }
 
-.task-card[data-cat] {
+.task-card[data-cat],
+.cat-tint[data-cat] {
   border-left: 4px solid var(--cat-color);
 }
 
+.task-card.is-now {
+  background: color-mix(in oklab, var(--color-primary) 14%, var(--color-base-100));
+}
+
 .task-card.is-done {
-  opacity: 0.72;
+  background: transparent;
 }
 
 .task-card.is-done .task-title,
@@ -328,7 +332,7 @@ dp-habit-strip {
   text-decoration: line-through;
   text-decoration-thickness: 2px;
   text-decoration-color: currentColor;
-  opacity: 0.72;
+  color: color-mix(in oklab, var(--color-base-content) 80%, transparent);
 }
 
 .task-card.is-conflict {
@@ -608,7 +612,8 @@ dp-habit-strip {
 }
 
 .month-cell.outside {
-  opacity: 0.45;
+  color: color-mix(in oklab, var(--color-base-content) 78%, transparent);
+  border-color: transparent;
   background: var(--color-base-200);
 }
 
@@ -893,6 +898,76 @@ body:has(#focus:not([hidden])) .app-main {
   flex: none;
 }
 
+/* Title and close share a row; filters sit below so they can never overlap it. */
+.kickoff-head-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.kickoff-toggles {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (min-width: 1024px) {
+  .kickoff-head-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .kickoff-toggles {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .kickoff-close {
+    grid-column: 3;
+  }
+}
+
+.kickoff-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.kickoff-filter-row > * {
+  flex: none;
+}
+
+.kickoff-leftovers:not(.kickoff-pane-hidden) {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kickoff-leftover {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-primary);
+  border-radius: 0.625rem;
+  background: var(--color-base-100);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 1023px) {
+  .kickoff-pick-only.is-off-step,
+  .kickoff-desktop-cue,
+  .kickoff-start-wide {
+    display: none;
+  }
+}
+
 .kickoff-workspace {
   flex: 1;
   min-height: 0;
@@ -916,7 +991,10 @@ body:has(#focus:not([hidden])) .app-main {
 }
 
 @media (min-width: 1024px) {
-  .kickoff-mobile-tabs {
+  .kickoff-mobile-tabs,
+  .kickoff-leftovers,
+  .kickoff-pick-hint,
+  .kickoff-next {
     display: none;
   }
 
@@ -1015,4 +1093,627 @@ body:has(#focus:not([hidden])) .app-main {
   background: var(--color-primary);
   border-color: var(--color-primary);
   color: var(--color-primary-content);
+}
+
+/* ---------- Readable text ---------- */
+
+/* Secondary text. Uses colour rather than opacity so nested elements do not fade twice. */
+.muted {
+  color: color-mix(in oklab, currentColor 82%, transparent);
+}
+
+/* Theme accents are too pale to be text on light themes, so mix them toward the text colour. */
+.text-success { color: color-mix(in oklab, var(--color-success) 35%, var(--color-base-content)); }
+.text-warning { color: color-mix(in oklab, var(--color-warning) 35%, var(--color-base-content)); }
+.text-error { color: color-mix(in oklab, var(--color-error) 60%, var(--color-base-content)); }
+.text-primary { color: color-mix(in oklab, var(--color-primary) 60%, var(--color-base-content)); }
+
+.badge-xs {
+  height: 1.25rem;
+  font-size: 0.6875rem;
+}
+
+.badge-outline {
+  color: var(--color-base-content);
+  background: color-mix(in oklab, var(--badge-color, var(--color-base-content)) 14%, var(--color-base-100));
+  border-color: color-mix(in oklab, var(--badge-color, var(--color-base-content)) 60%, transparent);
+}
+
+.btn-outline:not(:hover, :active, [aria-pressed="true"]) {
+  color: var(--color-base-content);
+  border-color: color-mix(in oklab, var(--btn-color, var(--color-base-content)) 55%, transparent);
+}
+
+.btn-outline.btn-error:not(:hover, :active),
+.btn-ghost.text-error {
+  color: color-mix(in oklab, var(--color-error) 60%, var(--color-base-content));
+}
+
+.deep-work-meter.is-met {
+  color: var(--color-base-content);
+}
+
+.cell {
+  color: var(--color-base-content);
+}
+
+.task-card-time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-base-content);
+}
+
+.axis {
+  fill: color-mix(in oklab, var(--color-base-content) 85%, transparent);
+}
+
+@media (max-width: 640px) {
+  /* The chart is drawn at 560 units wide and shrinks to fit a phone. */
+  .chart-plot .axis {
+    font-size: 17px;
+  }
+}
+
+/* ---------- Task card extras ---------- */
+
+.task-card {
+  touch-action: pan-y;
+  transition: transform 0.18s ease;
+}
+
+.task-card.is-swiping {
+  transition: none;
+  user-select: none;
+}
+
+dp-task-card {
+  position: relative;
+}
+
+.swipe-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  border-radius: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  background: var(--color-base-300);
+  color: var(--color-base-content);
+}
+
+.swipe-hint.is-left {
+  justify-content: flex-end;
+}
+
+.swipe-hint.is-armed {
+  background: var(--color-success);
+  color: var(--color-success-content);
+}
+
+.swipe-hint.is-left.is-armed {
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+}
+
+.task-card-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-base-300);
+}
+
+/* ---------- Habits ---------- */
+
+.habit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.habit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.habit-chips > * {
+  flex: none;
+}
+
+/* ---------- Day timeline ---------- */
+
+.timeline-grid {
+  position: relative;
+  margin: 8px 0;
+}
+
+.timeline-hour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--color-base-300);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-hour span {
+  position: absolute;
+  top: -8px;
+  padding-right: 6px;
+  background: var(--color-base-100);
+}
+
+.timeline-block {
+  position: absolute;
+  display: flex;
+  overflow: hidden;
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  border-left: 4px solid var(--cat-color, var(--color-base-content));
+  border-radius: 0.5rem;
+}
+
+.timeline-block.is-now {
+  background: color-mix(in oklab, var(--color-primary) 22%, var(--color-base-100));
+  border-color: var(--color-primary);
+}
+
+.timeline-block.is-done .timeline-block-title {
+  text-decoration: line-through;
+}
+
+.timeline-block.is-dragging {
+  z-index: 3;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+}
+
+.timeline-grip {
+  flex: none;
+  width: 24px;
+  cursor: grab;
+  touch-action: none;
+  background: radial-gradient(circle, color-mix(in oklab, var(--color-base-content) 55%, transparent) 1.2px, transparent 1.6px)
+    center / 6px 6px;
+  background-clip: content-box;
+  padding: 4px 6px;
+}
+
+.timeline-block-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 3px 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.timeline-block.is-short .timeline-block-main {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.timeline-block-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.timeline-block-time {
+  flex: none;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-resize {
+  position: absolute;
+  left: 24px;
+  right: 0;
+  bottom: 0;
+  height: 8px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.timeline-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  border-top: 2px solid var(--color-error);
+  pointer-events: none;
+}
+
+.timeline-now span {
+  position: absolute;
+  top: -9px;
+  left: 0;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--color-error);
+  color: var(--color-error-content);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-tray-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-base-300);
+  border-left: 4px solid var(--cat-color, var(--color-base-content));
+  border-radius: 0.5rem;
+}
+
+.timeline-tray-title {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ---------- Week ---------- */
+
+.week-bucket-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 6px;
+}
+
+.week-bucket-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 10px;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 920px) {
+  .week-drag-hint {
+    display: none;
+  }
+
+  /* Empty days take one line. Past days fold to their score; tap the date to open the day. */
+  .week-col.is-empty,
+  .week-col.is-past {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 4px;
+  }
+
+  .week-col.is-empty .week-progress,
+  .week-col.is-empty .week-tasks,
+  .week-col.is-past .week-progress,
+  .week-col.is-past .week-tasks,
+  .week-col.is-past > .btn {
+    display: none;
+  }
+
+  .week-col.is-empty > .btn {
+    margin: 0;
+  }
+
+  .week-col.is-past > :first-child {
+    flex: 1;
+  }
+}
+
+/* ---------- Phones: bottom tabs, floating add button, finger-sized controls ---------- */
+
+@media (max-width: 639px) {
+  :root {
+    --dp-tabbar: 58px;
+  }
+
+  header .app-nav {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 1;
+    width: 100%;
+    gap: 0;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    background: var(--color-base-100);
+    border-top: 1px solid var(--color-base-300);
+  }
+
+  header .app-nav button {
+    flex: 1;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 2px;
+    height: 50px;
+    padding: 0;
+    font-size: 0.6875rem;
+  }
+
+  header .app-nav button::before {
+    content: "";
+    width: 22px;
+    height: 22px;
+    background: currentColor;
+    mask: var(--tab-icon) center / contain no-repeat;
+  }
+
+  header .app-nav button.btn-active {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    color: color-mix(in oklab, var(--color-primary) 70%, var(--color-base-content));
+  }
+
+  .app-nav button:nth-child(1) {
+    --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M8 12.5l2.7 2.7L16 9.5'/%3E%3C/svg%3E");
+  }
+  .app-nav button:nth-child(2) {
+    --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='2'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4'/%3E%3C/svg%3E");
+  }
+  .app-nav button:nth-child(3) {
+    --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 20v-7M12 20V5M19 20v-10'/%3E%3C/svg%3E");
+  }
+  .app-nav button:nth-child(4) {
+    --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h1M11 17h9'/%3E%3Ccircle cx='16' cy='7' r='2.5'/%3E%3Ccircle cx='8' cy='17' r='2.5'/%3E%3C/svg%3E");
+  }
+
+  /* Sign out lives in Settings on phones. */
+  [data-testid="nav-logout-btn"] {
+    display: none;
+  }
+
+  .app-main {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  dp-today-page {
+    gap: 10px;
+  }
+
+  .add-fab {
+    position: fixed;
+    right: 16px;
+    bottom: calc(var(--dp-tabbar) + 14px + env(safe-area-inset-bottom));
+    z-index: 19;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    border-radius: 999px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  }
+
+  .add-fab > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .focus-bar,
+  .timer-bar {
+    bottom: calc(var(--dp-tabbar) + 8px + env(safe-area-inset-bottom));
+  }
+
+  body:has(#focus:not([hidden])) .add-fab {
+    bottom: calc(var(--dp-tabbar) + 136px + env(safe-area-inset-bottom));
+  }
+
+  body:has(#focus:not([hidden])) .app-main {
+    padding-bottom: 210px;
+  }
+
+  /* Stacked above the add button, and above the timer while it runs. */
+  #toast {
+    bottom: calc(var(--dp-tabbar) + 80px + env(safe-area-inset-bottom));
+  }
+
+  body:has(#focus:not([hidden])) #toast {
+    bottom: calc(var(--dp-tabbar) + 202px + env(safe-area-inset-bottom));
+  }
+
+  /* An open dialog has its Save / Next buttons near the bottom, so messages show at the top. */
+  body:has([role="dialog"]) kit-toast #toast {
+    top: calc(8px + env(safe-area-inset-top));
+    bottom: auto;
+  }
+
+  .habit-heading,
+  .habit-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  [data-testid="habits-card"] > .card-body {
+    padding: 2px 8px;
+  }
+
+  .habit-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
+@media (max-width: 639px), (pointer: coarse) {
+  .btn-xs,
+  .btn-sm {
+    min-width: 40px;
+    min-height: 44px;
+  }
+
+  .app-main .input,
+  .app-main .select,
+  .app-main .textarea,
+  .modal .input,
+  .modal .select,
+  .modal .textarea,
+  [role="dialog"] input,
+  .focus-park-input {
+    min-height: 44px;
+    font-size: 16px; /* Below 16px, iPhone Safari zooms in when a field is tapped. */
+  }
+
+  .tick,
+  .plan-list-grid .tick {
+    position: relative;
+    width: 32px;
+    height: 32px;
+  }
+
+  .tick::after,
+  .checkbox::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+
+  .checkbox {
+    position: relative;
+  }
+
+  .task-title {
+    min-height: 32px;
+  }
+
+  .link {
+    padding-block: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+
+  .sticky-board-grid .task-card {
+    transform: none !important;
+  }
+}
+
+/* ---------- Refinements ---------- */
+
+.kickoff-plan-pane > * {
+  flex-shrink: 0;
+}
+
+@media (min-width: 1024px) {
+  .kickoff-modal .kickoff-leftovers,
+  .kickoff-modal .kickoff-filters-toggle {
+    display: none;
+  }
+}
+
+/* A muted label inside muted text should not fade twice. */
+.muted .muted,
+.month-cell.outside .muted,
+.cell .muted {
+  color: inherit;
+}
+
+/* Text on the accent colour sits just under 4.5:1 in the light theme; lift the fill slightly. */
+.btn-primary {
+  --btn-color: color-mix(in oklab, var(--color-primary) 85%, white);
+}
+
+.table thead {
+  color: var(--color-base-content);
+}
+
+@media (max-width: 639px) {
+  .plan-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+
+  /* Lets the view switch sit beside the title and the focus meter take the row below. */
+  .plan-head-tools {
+    display: contents;
+  }
+
+  .plan-head .deep-work-meter {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .timeline-block.is-shared .timeline-block-time {
+    display: none;
+  }
+
+  .app-main [aria-expanded]:not(.btn) {
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 920px) {
+  .week-task {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .week-task > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 639px), (pointer: coarse) {
+  /* A wider tap area that spills into the margin, so the tree keeps its indentation. */
+  .tree-toggle {
+    min-width: 32px;
+    margin: -10px 0 -10px -16px;
+  }
+}
+
+.habit-chips .muted {
+  color: inherit;
+}
+
+@media (max-width: 1023px) {
+  .kickoff-plan-pane:not(.kickoff-pane-hidden) {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+}
+
+/* The shared account card fades its username below readable contrast. */
+kit-cloud-sync-card [class*="opacity-"]:not(button) {
+  opacity: 0.85;
 }

@@ -102,6 +102,10 @@ function readStoredLens(): ContextLens {
   return 'all';
 }
 
+function insertAt<T>(list: readonly T[], index: number, item: T): T[] {
+  return [...list.slice(0, index), item, ...list.slice(index)];
+}
+
 @Injectable({ providedIn: 'root' })
 export class PlannerStateService {
   private readonly store = inject(PlannerStoreService);
@@ -1155,10 +1159,22 @@ export class PlannerStateService {
   }
 
   async deleteHabit(habitId: string): Promise<void> {
+    const index = this.settings().habits.findIndex(h => h.id === habitId);
+    if (index < 0) return;
+    const removed = this.settings().habits[index];
     await this.updateSettings(prev => ({
       ...prev,
       habits: prev.habits.filter(h => h.id !== habitId),
     }));
+    this.toast.show(`Deleted habit “${removed.name}”.`, {
+      label: 'Undo',
+      run: () =>
+        void this.updateSettings(prev =>
+          prev.habits.some(h => h.id === habitId)
+            ? prev
+            : { ...prev, habits: insertAt(prev.habits, index, removed) },
+        ),
+    });
   }
 
   // --- Checklist Templates ---
@@ -1209,12 +1225,24 @@ export class PlannerStateService {
   }
 
   async deleteTemplate(templateId: string): Promise<void> {
+    const index = (this.settings().templates ?? []).findIndex(t => t.id === templateId);
+    if (index < 0) return;
+    const removed = (this.settings().templates ?? [])[index];
     await this.updateSettings(prev => {
       const next = (prev.templates ?? []).filter(t => t.id !== templateId);
       const updated = { ...prev };
       if (next.length > 0) updated.templates = next;
       else delete updated.templates;
       return updated;
+    });
+    this.toast.show(`Deleted template “${removed.title}”.`, {
+      label: 'Undo',
+      run: () =>
+        void this.updateSettings(prev => {
+          const list = prev.templates ?? [];
+          if (list.some(t => t.id === templateId)) return prev;
+          return { ...prev, templates: insertAt(list, index, removed) };
+        }),
     });
   }
 
@@ -1329,8 +1357,20 @@ export class PlannerStateService {
 
   async deleteGoal(planId: string, goalId: string): Promise<void> {
     const plan = this.getOrCreatePlan(planId);
+    const index = plan.goals.findIndex(g => g.id === goalId);
+    if (index < 0) return;
+    const removed = plan.goals[index];
     plan.goals = plan.goals.filter(g => g.id !== goalId);
     await this.savePlan(plan);
+    this.toast.show(`Deleted goal “${removed.title}”.`, {
+      label: 'Undo',
+      run: () => {
+        const current = this.getOrCreatePlan(planId);
+        if (current.goals.some(g => g.id === goalId)) return;
+        current.goals = insertAt(current.goals, index, removed);
+        void this.savePlan(current);
+      },
+    });
   }
 
   async saveReflection(planId: string, reflection: WeeklyReflection): Promise<void> {

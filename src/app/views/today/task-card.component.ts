@@ -9,8 +9,12 @@ import {
   viewChild,
 } from '@angular/core';
 import { shortDate } from '../../kit/dates';
+import { ToastService } from '../../kit/toast.service';
+import { toMinutes, toTime } from '../../domain/timeline';
 import {
   addDays,
+  durationChoices,
+  formatDuration,
   isStuckTask,
   isWaitingTask,
   isoDateOfTimestamp,
@@ -29,11 +33,19 @@ import {
 import { FocusTimerService } from '../../services/focus-timer.service';
 import { PlannerStateService } from '../../services/planner-state.service';
 
+const SWIPE_COMMIT_PX = 90;
+const SWIPE_MAX_PX = 130;
+
 @Component({
   selector: 'dp-task-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (swipeX() !== 0) {
+      <div class="swipe-hint" [class.is-armed]="swipeArmed()" [class.is-left]="swipeX() < 0" aria-hidden="true">
+        {{ swipeX() > 0 ? (task().done ? 'Reopen' : 'Done') : 'Tomorrow' }}
+      </div>
+    }
     <article
       class="task-card"
       [class.is-done]="task().done"
@@ -43,6 +55,13 @@ import { PlannerStateService } from '../../services/planner-state.service';
       [class.is-waiting]="isWaiting()"
       [class.is-editing]="editing()"
       [class.is-focusing]="isFocusing()"
+      [class.is-now]="now() && !task().done"
+      [class.is-swiping]="swipeX() !== 0"
+      [style.transform]="swipeX() ? 'translateX(' + swipeX() + 'px)' : null"
+      (pointerdown)="onSwipeStart($event)"
+      (pointermove)="onSwipeMove($event)"
+      (pointerup)="onSwipeEnd()"
+      (pointercancel)="cancelSwipe()"
       [attr.data-task]="task().id"
       [attr.data-cat]="task().category"
     >
@@ -83,7 +102,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                   >
                     Unblock
                   </button>
-                } @else if (task().date !== null) {
+                } @else if (task().spotlight) {
                   <button
                     type="button"
                     class="btn btn-ghost btn-xs px-1"
@@ -95,21 +114,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
                     (click)="state.setSpotlight(task().id)"
                   >
                     {{ task().spotlight ? '★' : '☆' }}
-                  </button>
-                }
-                @if (task().date !== null && !task().sourceTaskId) {
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs px-1.5 gap-1"
-                    [attr.aria-label]="'Return ' + task().title + ' to bucket'"
-                    title="Return to Bucket"
-                    (click)="state.returnToBucket(task().id)"
-                  >
-                    <svg class="w-3 h-3 fill-none stroke-current" viewBox="0 0 16 16" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M5 4L2 7l3 3" />
-                      <path d="M2 7h8a4 4 0 0 1 0 8H7" />
-                    </svg>
-                    Bucket
                   </button>
                 }
                 @if (isFocusing()) {
@@ -143,6 +147,18 @@ import { PlannerStateService } from '../../services/planner-state.service';
                     Focus
                   </button>
                 }
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs px-1.5"
+                  data-testid="card-more-btn"
+                  [attr.aria-expanded]="'' + moreOpen()"
+                  [attr.aria-label]="'More actions for ' + task().title"
+                  (click)="moreOpen.set(!moreOpen())"
+                >
+                  <svg class="w-4 h-4 fill-current" viewBox="0 0 16 16" aria-hidden="true">
+                    <circle cx="3" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" /><circle cx="13" cy="8" r="1.4" />
+                  </svg>
+                </button>
               }
             </div>
           </div>
@@ -156,14 +172,16 @@ import { PlannerStateService } from '../../services/planner-state.service';
             </p>
           }
 
-          <div class="task-card-meta flex flex-wrap items-center gap-1.5 mt-1 text-xs opacity-80">
+          <div class="task-card-meta flex flex-wrap items-center gap-1.5 mt-1 text-xs muted">
             @if (task().startTime; as st) {
               <span
-                class="badge badge-info badge-outline badge-xs font-mono font-semibold"
+                class="task-card-time"
                 data-testid="time-badge"
               >
-                {{ st }}
+                {{ st }}–{{ endTime() }}
               </span>
+            } @else if (task().durationMin !== 30) {
+              <span data-testid="duration-label">{{ formatDur(task().durationMin) }}</span>
             }
 
             @if (showCategory() && categoryMeta(); as cat) {
@@ -175,10 +193,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
 
             @if (task().priority === 'high') {
               <span class="badge badge-error badge-outline badge-xs">High</span>
-            }
-
-            @if (task().sourceTaskId) {
-              <span class="badge badge-ghost badge-xs" data-testid="from-bucket-badge">From bucket</span>
             }
 
             @if (linkedGoalTitle(); as gTitle) {
@@ -201,7 +215,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
               <span class="badge badge-ghost badge-xs">{{ formatShort(task().date!) }}</span>
             }
 
-            @if (task().done && completedDate(); as doneDate) {
+            @if (completedOnOtherDay(); as doneDate) {
               <span class="badge badge-success badge-outline badge-xs" data-testid="completed-badge">
                 Done {{ formatShort(doneDate) }}
               </span>
@@ -270,26 +284,64 @@ import { PlannerStateService } from '../../services/planner-state.service';
             }
 
             @if (task().subtasks.length > 0) {
-              <span class="opacity-75">
+              <span class="muted">
                 {{ doneSubtasks() }}/{{ task().subtasks.length }} steps
               </span>
             }
           </div>
 
           @if (!editing() && task().notes.trim()) {
-            <p class="task-card-notes hidden m-0 text-xs opacity-75 break-words">
+            <p class="task-card-notes hidden m-0 text-xs muted break-words">
               {{ task().notes }}
             </p>
           }
         </div>
       </div>
 
+      @if (moreOpen() && !task().done && !editing()) {
+        <div class="task-card-more" data-testid="card-more-panel">
+          @if (!isWaiting() && !task().spotlight && task().date !== null) {
+            <button
+              type="button"
+              class="btn btn-outline btn-xs"
+              data-testid="spotlight-btn"
+              [attr.aria-label]="'Set as main event: ' + task().title"
+              (click)="state.setSpotlight(task().id)"
+            >
+              ☆ Main event
+            </button>
+          }
+          <button
+            type="button"
+            class="btn btn-outline btn-xs"
+            [attr.aria-label]="'Move ' + task().title + ' to tomorrow'"
+            (click)="moveTo(tomorrowIso())"
+          >
+            Tomorrow
+          </button>
+          @if (task().date !== null && !task().sourceTaskId) {
+            <button
+              type="button"
+              class="btn btn-outline btn-xs"
+              [attr.aria-label]="'Return ' + task().title + ' to bucket'"
+              (click)="state.returnToBucket(task().id)"
+            >
+              Return to Bucket
+            </button>
+          }
+          <button type="button" class="btn btn-outline btn-xs" (click)="toggleEdit()">Edit</button>
+          @if (task().sourceTaskId) {
+            <span class="text-xs muted" data-testid="from-bucket-badge">Pulled from your Bucket, which keeps the original.</span>
+          }
+        </div>
+      }
+
       @if (isStuck() && unstickOpen()) {
         <div
           class="border-t border-warning/40 pt-2 flex flex-col gap-2"
           data-testid="unstick-panel"
         >
-          <p class="text-xs opacity-80 m-0">
+          <p class="text-xs muted m-0">
             Rolled over {{ task().rolloverCount }} times. Pick a small first step or clear it off today:
           </p>
           <form class="flex gap-1.5" (submit)="addFirstStep($event)">
@@ -336,7 +388,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
         <div class="border-t border-base-300 pt-2.5 flex flex-col gap-2.5" data-testid="task-editor">
           <div class="flex flex-col gap-2">
             <label class="flex flex-col gap-1">
-              <span class="text-xs opacity-70">Title</span>
+              <span class="text-xs muted">Title</span>
               <input
                 type="text"
                 class="input input-bordered input-sm w-full"
@@ -348,7 +400,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
 
             <div class="flex flex-wrap gap-2">
               <label class="flex flex-col gap-1">
-                <span class="text-xs opacity-70">Date</span>
+                <span class="text-xs muted">Date</span>
                 <div class="flex items-center gap-1">
                   <input
                     type="date"
@@ -371,7 +423,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
               </label>
 
               <label class="flex flex-col gap-1">
-                <span class="text-xs opacity-70">Start time</span>
+                <span class="text-xs muted">Start time</span>
                 <input
                   type="time"
                   class="input input-bordered input-sm w-auto"
@@ -382,7 +434,20 @@ import { PlannerStateService } from '../../services/planner-state.service';
               </label>
 
               <label class="flex flex-col gap-1">
-                <span class="text-xs opacity-70">Category</span>
+                <span class="text-xs muted">Takes</span>
+                <select
+                  class="select select-bordered select-sm w-auto"
+                  aria-label="Edit duration"
+                  (change)="editDuration.set(+asValue($event))"
+                >
+                  @for (d of durationOptions(); track d.min) {
+                    <option [value]="d.min" [selected]="d.min === editDuration()">{{ d.label }}</option>
+                  }
+                </select>
+              </label>
+
+              <label class="flex flex-col gap-1">
+                <span class="text-xs muted">Category</span>
                 <select
                   class="select select-bordered select-sm w-auto"
                   aria-label="Edit category"
@@ -396,7 +461,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
               </label>
 
               <label class="flex flex-col gap-1">
-                <span class="text-xs opacity-70">Priority</span>
+                <span class="text-xs muted">Priority</span>
                 <select
                   class="select select-bordered select-sm w-auto"
                   aria-label="Edit priority"
@@ -410,7 +475,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
 
               @if (!task().sourceTaskId) {
                 <label class="flex flex-col gap-1">
-                  <span class="text-xs opacity-70">Repeat</span>
+                  <span class="text-xs muted">Repeat</span>
                   <select
                     class="select select-bordered select-sm w-auto"
                     aria-label="Edit recurrence"
@@ -427,7 +492,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
             </div>
 
             <label class="flex flex-col gap-1">
-              <span class="text-xs opacity-70">Waiting on (optional)</span>
+              <span class="text-xs muted">Waiting on (optional)</span>
               <input
                 type="text"
                 class="input input-bordered input-sm w-full"
@@ -439,7 +504,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
             </label>
 
             <label class="flex flex-col gap-1">
-              <span class="text-xs opacity-70">Notes</span>
+              <span class="text-xs muted">Notes</span>
               <textarea
                 rows="2"
                 class="textarea textarea-bordered textarea-sm w-full"
@@ -460,7 +525,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
           </div>
 
           <div class="border-t border-base-300 pt-2 flex flex-col gap-1.5">
-            <span class="text-xs font-semibold opacity-75">Subtasks</span>
+            <span class="text-xs font-semibold muted">Subtasks</span>
             @for (sub of task().subtasks; track sub.id) {
               <div class="flex items-center gap-2 text-sm">
                 <input
@@ -470,12 +535,12 @@ import { PlannerStateService } from '../../services/planner-state.service';
                   [attr.aria-label]="'Toggle subtask ' + sub.title"
                   (change)="state.toggleSubtask(task().id, sub.id)"
                 />
-                <span class="flex-1 break-words" [class.line-through]="sub.done" [class.opacity-60]="sub.done">
+                <span class="flex-1 break-words" [class.line-through]="sub.done" [class.muted]="sub.done">
                   {{ sub.title }}
                 </span>
                 <button
                   type="button"
-                  class="btn btn-ghost btn-xs opacity-65"
+                  class="btn btn-ghost btn-xs muted"
                   [attr.aria-label]="'Remove subtask ' + sub.title"
                   (click)="state.deleteSubtask(task().id, sub.id)"
                 >
@@ -501,7 +566,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
 
           <div class="border-t border-base-300 pt-2 flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="text-xs opacity-70">Move:</span>
+              <span class="text-xs muted">Move:</span>
               @if (task().date !== state.today()) {
                 <button type="button" class="btn btn-outline btn-xs" (click)="moveTo(state.today())">
                   Today
@@ -552,9 +617,12 @@ export class TaskCardComponent {
   readonly task = input.required<TaskItem>();
   readonly conflict = input(false);
   readonly showCategory = input(false);
+  /** True while the clock is inside this task's time block. */
+  readonly now = input(false);
 
   readonly state = inject(PlannerStateService);
   readonly focusTimer = inject(FocusTimerService);
+  private readonly toast = inject(ToastService);
 
   readonly categories = CATEGORIES;
   readonly recurrenceOptions = RECURRENCE_OPTIONS;
@@ -562,6 +630,12 @@ export class TaskCardComponent {
   readonly recurrenceLabel = computed(() => recurrenceShortLabel(this.task().recurrence));
 
   readonly editing = signal(false);
+  readonly moreOpen = signal(false);
+
+  // Touch swipe: right completes, left moves to tomorrow. Both are also buttons on the card.
+  readonly swipeX = signal(0);
+  readonly swipeArmed = computed(() => Math.abs(this.swipeX()) >= SWIPE_COMMIT_PX);
+  private swipeOrigin: { x: number; y: number } | null = null;
   readonly unstickOpen = signal(false);
   readonly firstStepDraft = signal('');
   private readonly firstStepInputRef = viewChild<ElementRef<HTMLInputElement>>('firstStepInput');
@@ -569,6 +643,8 @@ export class TaskCardComponent {
   readonly editTitle = signal('');
   readonly editDate = signal('');
   readonly editTime = signal('');
+  readonly editDuration = signal(30);
+  readonly durationOptions = computed(() => durationChoices(this.editDuration()));
   readonly editCategory = signal<CategoryId>('work');
   readonly editPriority = signal<Priority>('normal');
   readonly editRecurrence = signal<Recurrence>('none');
@@ -589,12 +665,70 @@ export class TaskCardComponent {
     () => this.focusTimer.running() && this.focusTimer.activeTaskId() === this.task().id,
   );
   readonly completedDate = computed(() => isoDateOfTimestamp(this.task().completedAt));
+  /** Only worth showing when a task was finished on a different day than planned. */
+  readonly completedOnOtherDay = computed(() => {
+    const done = this.task().done ? this.completedDate() : null;
+    return done && done !== this.task().date ? done : null;
+  });
+  readonly endTime = computed(() => {
+    const t = this.task();
+    return t.startTime ? toTime(toMinutes(t.startTime) + t.durationMin) : '';
+  });
   readonly linkedGoalTitle = computed(() => {
     const gid = this.task().goalId;
     return gid ? (this.state.goalTitleById()[gid] ?? null) : null;
   });
   readonly tomorrowIso = computed(() => addDays(this.state.today(), 1));
   readonly nextMonIso = computed(() => nextMonday(addDays(this.state.today(), 1)));
+
+  formatDur(min: number): string {
+    return formatDuration(min);
+  }
+
+  onSwipeStart(event: PointerEvent): void {
+    const target = event.target as HTMLElement;
+    if (event.pointerType !== 'touch' || this.editing() || target.closest('input, select, textarea')) return;
+    this.swipeOrigin = { x: event.clientX, y: event.clientY };
+  }
+
+  onSwipeMove(event: PointerEvent): void {
+    if (!this.swipeOrigin) return;
+    const dx = event.clientX - this.swipeOrigin.x;
+    const dy = event.clientY - this.swipeOrigin.y;
+    if (this.swipeX() === 0) {
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    }
+    // Finished tasks only swipe right (to reopen); they have nothing to postpone.
+    const min = this.task().done ? 0 : -SWIPE_MAX_PX;
+    this.swipeX.set(Math.max(min, Math.min(SWIPE_MAX_PX, dx)));
+  }
+
+  onSwipeEnd(): void {
+    const dx = this.swipeX();
+    const armed = this.swipeArmed();
+    this.cancelSwipe();
+    if (!armed) return;
+    if (dx < 0) {
+      void this.state.moveTask(this.task().id, this.tomorrowIso());
+      return;
+    }
+    const { id, title, done } = this.task();
+    const earlier = this.toast.action();
+    void this.state.toggleDone(id).then(() => {
+      // Recurring and Bucket tasks already show their own message.
+      if (this.toast.visible() && this.toast.action() !== earlier) return;
+      this.toast.show(done ? `Reopened “${title}”.` : `Finished “${title}”.`, {
+        label: 'Undo',
+        run: () => void this.state.toggleDone(id),
+      });
+    });
+  }
+
+  cancelSwipe(): void {
+    this.swipeOrigin = null;
+    this.swipeX.set(0);
+  }
 
   formatShort(iso: string): string {
     return shortDate(iso);
@@ -611,6 +745,7 @@ export class TaskCardComponent {
       this.editTitle.set(t.title);
       this.editDate.set(t.date ?? '');
       this.editTime.set(t.startTime ?? '');
+      this.editDuration.set(t.durationMin);
       this.editCategory.set(t.category);
       this.editPriority.set(t.priority);
       this.editRecurrence.set(t.recurrence ?? 'none');
@@ -657,6 +792,7 @@ export class TaskCardComponent {
       title: this.editTitle(),
       date: resolvedDate,
       startTime: resolvedDate ? rawTime : null,
+      durationMin: this.editDuration(),
       category: this.editCategory(),
       priority: this.editPriority(),
       waitingOn: this.editWaitingOn().trim() || null,

@@ -15,15 +15,16 @@ import { PlannerStateService } from '../../services/planner-state.service';
   template: `
     <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="habits-card">
       <div class="card-body p-2.5 px-3 gap-2">
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 class="text-xs font-bold uppercase tracking-wide opacity-70 m-0 whitespace-nowrap">Daily habits</h2>
+        <div class="habit-row">
+          <h2 class="habit-heading text-xs font-bold m-0 whitespace-nowrap">Daily habits</h2>
 
           @if (state.activeHabits().length === 0 && !adding()) {
-            <span class="text-xs opacity-70">Track daily routines alongside your tasks.</span>
+            <span class="habit-hint text-xs muted">Track daily routines alongside your tasks.</span>
             <button type="button" class="btn btn-outline btn-xs ml-auto" (click)="adding.set(true)">
               Add a habit
             </button>
           } @else {
+            <div class="habit-chips">
             @for (h of state.activeHabits(); track h.id) {
               <button
                 type="button"
@@ -35,21 +36,22 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 <span>{{ isChecked(h.id) ? '✓' : '○' }}</span>
                 <span>{{ h.name }}</span>
                 @if (targetOf(h) < 7) {
-                  <span class="opacity-80" [attr.data-week-progress]="h.id">
+                  <span class="muted" [attr.data-week-progress]="h.id">
                     {{ weekDoneOf(h) }}/{{ targetOf(h) }} wk
                   </span>
                   @if (weeklyStreakOf(h) > 0) {
-                    <span class="opacity-80" [attr.data-streak]="h.id">
+                    <span class="muted" [attr.data-streak]="h.id">
                       🔥 {{ weeklyStreakOf(h) }}w
                     </span>
                   }
                 } @else if (streakOf(h.id) > 0) {
-                  <span class="opacity-80" [attr.data-streak]="h.id">
+                  <span class="muted" [attr.data-streak]="h.id">
                     🔥 {{ streakOf(h.id) }}
                   </span>
                 }
               </button>
             }
+            </div>
 
             <button
               type="button"

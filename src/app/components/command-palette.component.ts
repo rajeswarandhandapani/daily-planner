@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { FocusTrapDirective } from './focus-trap.directive';
 import { Router } from '@angular/router';
 import {
   type SearchHit,
@@ -59,10 +60,12 @@ type PaletteRow =
   selector: 'dp-command-palette',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FocusTrapDirective],
   template: `
     @if (state.commandPaletteOpen()) {
       <div
         class="fixed inset-0 bg-black/45 flex items-start justify-center pt-10 sm:pt-20 px-3 command-palette-modal"
+        dpFocusTrap
         role="dialog"
         aria-modal="true"
         aria-label="Search and commands"
@@ -74,7 +77,7 @@ type PaletteRow =
           (click)="$event.stopPropagation()"
         >
           <div class="flex items-center gap-2 px-3 py-2.5 border-b border-base-300">
-            <span class="text-base opacity-60 flex-none" aria-hidden="true">⌕</span>
+            <span class="text-base muted flex-none" aria-hidden="true">⌕</span>
             <input
               #searchInput
               type="text"
@@ -102,7 +105,7 @@ type PaletteRow =
             data-testid="command-palette-results"
           >
             @if (rows().length === 0) {
-              <div class="px-4 py-6 text-center text-sm opacity-65">
+              <div class="px-4 py-6 text-center text-sm muted">
                 No matching tasks, notes, or commands.
               </div>
             } @else {
@@ -119,7 +122,7 @@ type PaletteRow =
                       <span class="badge badge-ghost badge-xs flex-none">Cmd</span>
                       <div class="min-w-0 flex-1">
                         <div class="text-sm font-medium truncate">{{ row.title }}</div>
-                        <div class="text-xs opacity-65 truncate">{{ row.subtitle }}</div>
+                        <div class="text-xs muted truncate">{{ row.subtitle }}</div>
                       </div>
                     </div>
                     @if (row.badge) {
@@ -148,11 +151,11 @@ type PaletteRow =
                         <div
                           class="text-sm font-medium truncate"
                           [class.line-through]="row.hit.done"
-                          [class.opacity-65]="row.hit.done"
+                          [class.muted]="row.hit.done"
                         >
                           {{ row.hit.title }}
                         </div>
-                        <div class="text-xs opacity-65 truncate">{{ row.hit.subtitle }}</div>
+                        <div class="text-xs muted truncate">{{ row.hit.subtitle }}</div>
                       </div>
                     </div>
                     @if (row.task && !row.task.done) {
@@ -189,7 +192,7 @@ type PaletteRow =
                       <span class="badge badge-primary badge-outline badge-xs flex-none">+ Bucket</span>
                       <div class="min-w-0 flex-1">
                         <div class="text-sm font-medium truncate">{{ row.title }}</div>
-                        <div class="text-xs opacity-65 truncate">{{ row.subtitle }}</div>
+                        <div class="text-xs muted truncate">{{ row.subtitle }}</div>
                       </div>
                     </div>
                   </div>
@@ -198,7 +201,7 @@ type PaletteRow =
             }
           </div>
 
-          <div class="hidden sm:flex items-center justify-between px-3.5 py-2 border-t border-base-300 bg-base-200/50 text-[11px] opacity-65">
+          <div class="hidden sm:flex items-center justify-between px-3.5 py-2 border-t border-base-300 bg-base-200/50 text-[11px] muted">
             <span>↑↓ navigate · ↵ select · Esc close</span>
             <span>{{ rows().length }} {{ rows().length === 1 ? 'result' : 'results' }}</span>
           </div>

@@ -81,7 +81,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
       </button>
       <div class="text-center min-w-0">
         <h1 class="text-xl font-bold tracking-tight m-0">Weekly Review</h1>
-        <p class="text-xs opacity-70 m-0">{{ weekRangeLabel() }}</p>
+        <p class="text-xs muted m-0">{{ weekRangeLabel() }}</p>
       </div>
       <button
         type="button"
@@ -93,24 +93,33 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
       </button>
     </div>
 
+    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-takeaway">
+      <div class="card-body p-4 gap-1">
+        <h2 class="text-base font-bold m-0">{{ takeaway().headline }}</h2>
+        @if (takeaway().detail) {
+          <p class="text-sm m-0">{{ takeaway().detail }}</p>
+        }
+      </div>
+    </section>
+
     <!-- KPI Grid -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
       <div class="card bg-base-100 border border-base-300 shadow-xs">
         <div class="card-body p-3 gap-0.5">
-          <span class="text-xs opacity-70">Streak</span>
+          <span class="text-xs muted">Streak</span>
           <b class="text-lg" data-testid="kpi-streak">{{ streak() }}d</b>
         </div>
       </div>
       <div class="card bg-base-100 border border-base-300 shadow-xs">
         <div class="card-body p-3 gap-0.5">
-          <span class="text-xs opacity-70">Completion</span>
+          <span class="text-xs muted">Completion</span>
           <b class="text-lg" data-testid="kpi-completion">{{ review().completionPct }}%</b>
           @if (trend().prevWeeksWithTasks > 0) {
             <span
               class="text-[11px] leading-tight"
               [class.text-success]="trend().deltaCompletionPct > 0"
               [class.text-error]="trend().deltaCompletionPct < 0"
-              [class.opacity-65]="trend().deltaCompletionPct === 0"
+              [class.muted]="trend().deltaCompletionPct === 0"
               data-testid="kpi-completion-delta"
             >
               {{ formatSignedPct(trend().deltaCompletionPct) }} vs 4w avg
@@ -120,14 +129,14 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
       </div>
       <div class="card bg-base-100 border border-base-300 shadow-xs">
         <div class="card-body p-3 gap-0.5">
-          <span class="text-xs opacity-70">Focused</span>
+          <span class="text-xs muted">Focused</span>
           <b class="text-lg" data-testid="kpi-focused">{{ formatDur(review().focusedMin) }}</b>
           @if (trend().prevWeeksWithFocus > 0) {
             <span
               class="text-[11px] leading-tight"
               [class.text-success]="trend().deltaMin > 0"
               [class.text-error]="trend().deltaMin < 0"
-              [class.opacity-65]="trend().deltaMin === 0"
+              [class.muted]="trend().deltaMin === 0"
               data-testid="kpi-focused-delta"
             >
               {{ formatSignedDuration(trend().deltaMin) }} vs 4w avg
@@ -137,18 +146,188 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
       </div>
       <div class="card bg-base-100 border border-base-300 shadow-xs">
         <div class="card-body p-3 gap-0.5">
-          <span class="text-xs opacity-70">Habits</span>
+          <span class="text-xs muted">Habits</span>
           <b class="text-lg" data-testid="kpi-habits">{{ review().habitPct }}%</b>
         </div>
       </div>
     </div>
 
+    <!-- Weekly Reflection -->
+    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="weekly-reflection">
+      <div class="card-body p-4 gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-bold m-0">Weekly reflection</h2>
+          <span class="text-xs muted" data-testid="reflection-status">{{ reflStatus() }}</span>
+        </div>
+
+        <label class="flex flex-col gap-1">
+          <span class="text-xs muted">What went well?</span>
+          <textarea
+            rows="2"
+            class="textarea textarea-bordered w-full"
+            placeholder="Highlights or wins from this week…"
+            aria-label="What went well"
+            [value]="wins()"
+            (input)="onReflInput('wins', $event)"
+            (blur)="flushRefl()"
+          ></textarea>
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span class="text-xs muted">What slipped and why?</span>
+          <textarea
+            rows="2"
+            class="textarea textarea-bordered w-full"
+            placeholder="Blockers or over-committed areas…"
+            aria-label="What slipped and why"
+            [value]="slipped()"
+            (input)="onReflInput('slipped', $event)"
+            (blur)="flushRefl()"
+          ></textarea>
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span class="text-xs muted">Top focus for next week</span>
+          <textarea
+            rows="2"
+            class="textarea textarea-bordered w-full"
+            placeholder="One clear priority for next week…"
+            aria-label="Top focus for next week"
+            [value]="nextFocus()"
+            (input)="onReflInput('nextFocus', $event)"
+            (blur)="flushRefl()"
+          ></textarea>
+        </label>
+      </div>
+    </section>
+    @if (review().stuck.length > 0) {
+      <section class="card bg-base-100 border border-warning/50 shadow-xs" data-testid="review-stuck-tasks">
+        <div class="card-body p-4 gap-2.5">
+          <div class="flex flex-col gap-0.5">
+            <h2 class="text-base font-bold m-0">
+              Chronic rollovers ({{ review().stuck.length }})
+            </h2>
+            <p class="text-xs muted m-0">
+              Rolled over 3+ times — break into a smaller step, park in Bucket, or drop.
+            </p>
+          </div>
+          <div class="flex flex-col gap-1.5 text-sm">
+            @for (t of review().stuck; track t.id) {
+              <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-base-300 first-of-type:border-t-0">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span class="truncate font-medium">{{ t.title }}</span>
+                  <span class="badge badge-warning badge-xs flex-none">↻ {{ t.rolloverCount }}</span>
+                </div>
+                <div class="flex items-center gap-1 flex-none">
+                  @if (!t.sourceTaskId) {
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-xs"
+                      (click)="state.returnToBucket(t.id)"
+                    >
+                      → Bucket
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs text-error"
+                    (click)="state.deleteTask(t.id)"
+                  >
+                    Drop
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+    }
+
+    @if (review().unfinished.length > 0) {
+      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-unfinished">
+        <div class="card-body p-4 gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-base font-bold m-0">
+              Unfinished this week ({{ review().unfinished.length }})
+            </h2>
+            <button
+              type="button"
+              class="btn btn-outline btn-xs min-h-8"
+              (click)="moveUnfinishedNextMonday()"
+            >
+              Move to next Monday
+            </button>
+          </div>
+          <div class="flex flex-col gap-1.5 text-sm">
+            @for (t of review().unfinished; track t.id) {
+              <div class="flex items-center justify-between gap-2 py-1 border-t border-base-300 first-of-type:border-t-0">
+                <span class="truncate">{{ t.title }}</span>
+                <span class="text-xs muted flex-none">{{ t.date ? formatShort(t.date) : 'Anytime' }}</span>
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+    }
+
+    @if (staleBucket().length > 0) {
+      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-stale-bucket">
+        <div class="card-body p-4 gap-2.5">
+          <div class="flex flex-col gap-0.5">
+            <h2 class="text-base font-bold m-0">
+              Stale Bucket radar ({{ staleBucket().length }})
+            </h2>
+            <p class="text-xs muted m-0">
+              Untouched for 14+ days — pull onto today or clear them out.
+            </p>
+          </div>
+          <div class="flex flex-col gap-1.5 text-sm">
+            @for (item of staleBucket().slice(0, 6); track item.task.id) {
+              <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-base-300 first-of-type:border-t-0">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span class="truncate font-medium">{{ item.task.title }}</span>
+                  <span class="badge badge-ghost badge-xs flex-none">{{ item.daysIdle }}d idle</span>
+                </div>
+                <div class="flex items-center gap-1 flex-none">
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-xs"
+                    (click)="state.pullToDate(item.task.id, state.today())"
+                  >
+                    Pull to today
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs text-error"
+                    (click)="state.deleteTask(item.task.id)"
+                  >
+                    Drop
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+    }
+
+    <button
+      type="button"
+      class="btn btn-outline btn-sm self-center"
+      data-testid="review-details-toggle"
+      [attr.aria-expanded]="'' + detailsOpen()"
+      (click)="detailsOpen.set(!detailsOpen())"
+    >
+      {{ detailsOpen() ? 'Hide details' : 'Show charts and focus log' }}
+    </button>
+
+    @if (detailsOpen()) {
     <!-- 14-Day SVG Focus Chart -->
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold m-0">14-day focus</h2>
-          <div class="flex flex-wrap items-center gap-3 text-xs opacity-75">
+          <div class="flex flex-wrap items-center gap-3 text-xs muted">
             <span class="inline-flex items-center gap-1">
               <i class="cat-dot" style="background: var(--dp-focus)"></i> Focused
             </span>
@@ -209,9 +388,9 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                 <div class="flex items-center justify-between gap-2 text-xs">
                   <span class="font-medium">
                     {{ b.label }}
-                    <span class="opacity-60 font-normal">({{ b.window }})</span>
+                    <span class="muted font-normal">({{ b.window }})</span>
                   </span>
-                  <span class="opacity-75 whitespace-nowrap">
+                  <span class="muted whitespace-nowrap">
                     {{ formatDur(b.minutes) }} · {{ b.pct }}%
                   </span>
                 </div>
@@ -241,7 +420,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                   <i class="cat-dot" [style.background]="'var(' + cat.colorVar + ')'"></i>
                   {{ cat.label }}
                 </span>
-                <span class="opacity-75">
+                <span class="muted">
                   {{ cat.doneTasks }}/{{ cat.totalTasks }} done ({{ cat.completionPct }}%)
                   @if (cat.focusedMin > 0) {
                     · {{ formatDur(cat.focusedMin) }} focused
@@ -257,174 +436,6 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
               </div>
             </div>
           }
-        </div>
-      </section>
-    }
-
-    <!-- Unfinished tasks rollover -->
-    @if (weekFocusLog().length > 0) {
-      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-focus-log">
-        <div class="card-body p-4 gap-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-base font-bold m-0">
-              Focus log ({{ weekFocusLog().length }})
-            </h2>
-            <button
-              type="button"
-              class="btn btn-outline btn-xs min-h-8"
-              data-testid="copy-weekly-summary-btn"
-              (click)="copyWeeklySummary()"
-            >
-              Copy weekly summary
-            </button>
-          </div>
-          <div class="flex flex-col gap-1.5 text-xs">
-            @for (entry of visibleFocusLog(); track entry.id) {
-              <div class="flex items-start justify-between gap-2 py-1 border-t border-base-300 first-of-type:border-t-0">
-                <div class="flex items-start gap-2 min-w-0 flex-1">
-                  <span class="font-mono opacity-60 flex-none pt-0.5">
-                    {{ formatShort(entry.date) }}@if (entry.timeLabel) { · {{ entry.timeLabel }}}
-                  </span>
-                  @if (entry.colorVar) {
-                    <i class="cat-dot mt-1" [style.background]="'var(' + entry.colorVar + ')'"></i>
-                  }
-                  <div class="min-w-0 flex-1">
-                    <div class="font-medium break-words">
-                      {{ entry.focusGoal || entry.taskTitle }}
-                    </div>
-                    @if (entry.focusGoal && entry.focusGoal !== entry.taskTitle) {
-                      <div class="opacity-65 break-words">{{ entry.taskTitle }}</div>
-                    }
-                  </div>
-                </div>
-                <span class="badge badge-ghost badge-xs font-mono flex-none">
-                  {{ formatDur(entry.minutes) }}
-                </span>
-              </div>
-            }
-          </div>
-          @if (weekFocusLog().length > 8) {
-            <div>
-              <button
-                type="button"
-                class="btn btn-ghost btn-xs"
-                (click)="showAllFocusLog.set(!showAllFocusLog())"
-              >
-                {{ showAllFocusLog() ? 'Show fewer' : 'Show all (' + weekFocusLog().length + ')' }}
-              </button>
-            </div>
-          }
-        </div>
-      </section>
-    }
-
-    @if (review().stuck.length > 0) {
-      <section class="card bg-base-100 border border-warning/50 shadow-xs" data-testid="review-stuck-tasks">
-        <div class="card-body p-4 gap-2.5">
-          <div class="flex flex-col gap-0.5">
-            <h2 class="text-base font-bold m-0">
-              Chronic rollovers ({{ review().stuck.length }})
-            </h2>
-            <p class="text-xs opacity-70 m-0">
-              Rolled over 3+ times — break into a smaller step, park in Bucket, or drop.
-            </p>
-          </div>
-          <div class="flex flex-col gap-1.5 text-sm">
-            @for (t of review().stuck; track t.id) {
-              <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-base-300 first-of-type:border-t-0">
-                <div class="flex items-center gap-2 min-w-0 flex-1">
-                  <span class="truncate font-medium">{{ t.title }}</span>
-                  <span class="badge badge-warning badge-xs flex-none">↻ {{ t.rolloverCount }}</span>
-                </div>
-                <div class="flex items-center gap-1 flex-none">
-                  @if (!t.sourceTaskId) {
-                    <button
-                      type="button"
-                      class="btn btn-outline btn-xs"
-                      (click)="state.returnToBucket(t.id)"
-                    >
-                      → Bucket
-                    </button>
-                  }
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs text-error"
-                    (click)="state.deleteTask(t.id)"
-                  >
-                    Drop
-                  </button>
-                </div>
-              </div>
-            }
-          </div>
-        </div>
-      </section>
-    }
-
-    @if (review().unfinished.length > 0) {
-      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-unfinished">
-        <div class="card-body p-4 gap-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-base font-bold m-0">
-              Unfinished this week ({{ review().unfinished.length }})
-            </h2>
-            <button
-              type="button"
-              class="btn btn-outline btn-xs min-h-8"
-              (click)="moveUnfinishedNextMonday()"
-            >
-              Move to next Monday
-            </button>
-          </div>
-          <div class="flex flex-col gap-1.5 text-sm">
-            @for (t of review().unfinished; track t.id) {
-              <div class="flex items-center justify-between gap-2 py-1 border-t border-base-300 first-of-type:border-t-0">
-                <span class="truncate">{{ t.title }}</span>
-                <span class="text-xs opacity-65 flex-none">{{ t.date ? formatShort(t.date) : 'Anytime' }}</span>
-              </div>
-            }
-          </div>
-        </div>
-      </section>
-    }
-
-    @if (staleBucket().length > 0) {
-      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-stale-bucket">
-        <div class="card-body p-4 gap-2.5">
-          <div class="flex flex-col gap-0.5">
-            <h2 class="text-base font-bold m-0">
-              Stale Bucket radar ({{ staleBucket().length }})
-            </h2>
-            <p class="text-xs opacity-70 m-0">
-              Untouched for 14+ days — pull onto today or clear them out.
-            </p>
-          </div>
-          <div class="flex flex-col gap-1.5 text-sm">
-            @for (item of staleBucket().slice(0, 6); track item.task.id) {
-              <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-base-300 first-of-type:border-t-0">
-                <div class="flex items-center gap-2 min-w-0 flex-1">
-                  <span class="truncate font-medium">{{ item.task.title }}</span>
-                  <span class="badge badge-ghost badge-xs flex-none">{{ item.daysIdle }}d idle</span>
-                </div>
-                <div class="flex items-center gap-1 flex-none">
-                  <button
-                    type="button"
-                    class="btn btn-outline btn-xs"
-                    (click)="state.pullToDate(item.task.id, state.today())"
-                  >
-                    Pull to today
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs text-error"
-                    (click)="state.deleteTask(item.task.id)"
-                  >
-                    Drop
-                  </button>
-                </div>
-              </div>
-            }
-          </div>
         </div>
       </section>
     }
@@ -464,54 +475,64 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
       </section>
     }
 
-    <!-- Weekly Reflection -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="weekly-reflection">
-      <div class="card-body p-4 gap-3">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-base font-bold m-0">Weekly reflection</h2>
-          <span class="text-xs opacity-65" data-testid="reflection-status">{{ reflStatus() }}</span>
+    <!-- Focus log -->
+    @if (weekFocusLog().length > 0) {
+      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-focus-log">
+        <div class="card-body p-4 gap-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-base font-bold m-0">
+              Focus log ({{ weekFocusLog().length }})
+            </h2>
+            <button
+              type="button"
+              class="btn btn-outline btn-xs min-h-8"
+              data-testid="copy-weekly-summary-btn"
+              (click)="copyWeeklySummary()"
+            >
+              Copy weekly summary
+            </button>
+          </div>
+          <div class="flex flex-col gap-1.5 text-xs">
+            @for (entry of visibleFocusLog(); track entry.id) {
+              <div class="flex items-start justify-between gap-2 py-1 border-t border-base-300 first-of-type:border-t-0">
+                <div class="flex items-start gap-2 min-w-0 flex-1">
+                  <span class="font-mono muted flex-none pt-0.5">
+                    {{ formatShort(entry.date) }}@if (entry.timeLabel) { · {{ entry.timeLabel }}}
+                  </span>
+                  @if (entry.colorVar) {
+                    <i class="cat-dot mt-1" [style.background]="'var(' + entry.colorVar + ')'"></i>
+                  }
+                  <div class="min-w-0 flex-1">
+                    <div class="font-medium break-words">
+                      {{ entry.focusGoal || entry.taskTitle }}
+                    </div>
+                    @if (entry.focusGoal && entry.focusGoal !== entry.taskTitle) {
+                      <div class="muted break-words">{{ entry.taskTitle }}</div>
+                    }
+                  </div>
+                </div>
+                <span class="badge badge-ghost badge-xs font-mono flex-none">
+                  {{ formatDur(entry.minutes) }}
+                </span>
+              </div>
+            }
+          </div>
+          @if (weekFocusLog().length > 8) {
+            <div>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs"
+                (click)="showAllFocusLog.set(!showAllFocusLog())"
+              >
+                {{ showAllFocusLog() ? 'Show fewer' : 'Show all (' + weekFocusLog().length + ')' }}
+              </button>
+            </div>
+          }
         </div>
+      </section>
+    }
 
-        <label class="flex flex-col gap-1">
-          <span class="text-xs opacity-75">What went well?</span>
-          <textarea
-            rows="2"
-            class="textarea textarea-bordered w-full"
-            placeholder="Highlights or wins from this week…"
-            aria-label="What went well"
-            [value]="wins()"
-            (input)="onReflInput('wins', $event)"
-            (blur)="flushRefl()"
-          ></textarea>
-        </label>
-
-        <label class="flex flex-col gap-1">
-          <span class="text-xs opacity-75">What slipped and why?</span>
-          <textarea
-            rows="2"
-            class="textarea textarea-bordered w-full"
-            placeholder="Blockers or over-committed areas…"
-            aria-label="What slipped and why"
-            [value]="slipped()"
-            (input)="onReflInput('slipped', $event)"
-            (blur)="flushRefl()"
-          ></textarea>
-        </label>
-
-        <label class="flex flex-col gap-1">
-          <span class="text-xs opacity-75">Top focus for next week</span>
-          <textarea
-            rows="2"
-            class="textarea textarea-bordered w-full"
-            placeholder="One clear priority for next week…"
-            aria-label="Top focus for next week"
-            [value]="nextFocus()"
-            (input)="onReflInput('nextFocus', $event)"
-            (blur)="flushRefl()"
-          ></textarea>
-        </label>
-      </div>
-    </section>
+    }
     } @else {
       <!-- Year in Review & New Year Reset -->
       <div class="flex flex-col gap-3.5" data-testid="year-review-panel">
@@ -527,7 +548,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
           <div class="text-center min-w-0">
             <h1 class="text-xl font-bold tracking-tight m-0">{{ reviewYear() }} Year in Review</h1>
             @if (yearData().bestMonth; as bm) {
-              <p class="text-xs opacity-70 m-0">
+              <p class="text-xs muted m-0">
                 Best month: {{ formatMonthLabel(bm.ym) }} ({{ formatDur(bm.focusedMin) }} focused)
               </p>
             }
@@ -557,25 +578,25 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <div class="card bg-base-100 border border-base-300 shadow-xs">
             <div class="card-body p-3 gap-0.5">
-              <span class="text-xs opacity-70">Focused</span>
+              <span class="text-xs muted">Focused</span>
               <b class="text-lg" data-testid="year-kpi-focused">{{ formatDur(yearData().totalFocusedMin) }}</b>
             </div>
           </div>
           <div class="card bg-base-100 border border-base-300 shadow-xs">
             <div class="card-body p-3 gap-0.5">
-              <span class="text-xs opacity-70">Focus sessions</span>
+              <span class="text-xs muted">Focus sessions</span>
               <b class="text-lg" data-testid="year-kpi-sessions">{{ yearData().focusSessions }}</b>
             </div>
           </div>
           <div class="card bg-base-100 border border-base-300 shadow-xs">
             <div class="card-body p-3 gap-0.5">
-              <span class="text-xs opacity-70">Tasks done</span>
+              <span class="text-xs muted">Tasks done</span>
               <b class="text-lg" data-testid="year-kpi-done">{{ yearData().completedTasks }}</b>
             </div>
           </div>
           <div class="card bg-base-100 border border-base-300 shadow-xs">
             <div class="card-body p-3 gap-0.5">
-              <span class="text-xs opacity-70">Active days</span>
+              <span class="text-xs muted">Active days</span>
               <b class="text-lg" data-testid="year-kpi-days">{{ yearData().activeDays }}d</b>
             </div>
           </div>
@@ -593,7 +614,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                       <i class="cat-dot" [style.background]="'var(' + cat.colorVar + ')'"></i>
                       {{ cat.label }}
                     </span>
-                    <span class="opacity-75">
+                    <span class="muted">
                       {{ cat.doneTasks }} done
                       @if (cat.focusedMin > 0) {
                         · {{ formatDur(cat.focusedMin) }} focused
@@ -621,7 +642,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
               @for (h of yearData().topHabits; track h.id) {
                 <div class="flex items-center justify-between gap-2 text-sm py-1 border-t border-base-300 first-of-type:border-t-0">
                   <span class="font-medium truncate">{{ h.name }}</span>
-                  <span class="text-xs opacity-75 whitespace-nowrap">
+                  <span class="text-xs muted whitespace-nowrap">
                     {{ h.daysDone }} days · 🔥 {{ h.longestStreak }}d best
                   </span>
                 </div>
@@ -648,7 +669,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
               }
             </div>
             @if (triageItems().length === 0) {
-              <p class="text-sm opacity-75 m-0">
+              <p class="text-sm muted m-0">
                 Bucket is clean and ready for {{ nextYear() }}.
               </p>
             } @else {
@@ -706,12 +727,12 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                     [checked]="g.done"
                     (change)="state.toggleGoal(nextYearPlanId(), g.id)"
                   />
-                  <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                  <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.muted]="g.done">
                     {{ g.title }}
                   </span>
                   <button
                     type="button"
-                    class="btn btn-ghost btn-xs opacity-65"
+                    class="btn btn-ghost btn-xs muted"
                     (click)="state.deleteGoal(nextYearPlanId(), g.id)"
                   >
                     ×
@@ -741,12 +762,12 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
                     [checked]="g.done"
                     (change)="state.toggleGoal(nextQ1PlanId(), g.id)"
                   />
-                  <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                  <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.muted]="g.done">
                     {{ g.title }}
                   </span>
                   <button
                     type="button"
-                    class="btn btn-ghost btn-xs opacity-65"
+                    class="btn btn-ghost btn-xs muted"
                     (click)="state.deleteGoal(nextQ1PlanId(), g.id)"
                   >
                     ×
@@ -788,6 +809,27 @@ export class ReviewPageComponent {
   readonly state = inject(PlannerStateService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
+
+  readonly detailsOpen = signal(false);
+  /** One sentence worth remembering, plus the most useful thing to act on. */
+  readonly takeaway = computed(() => {
+    const r = this.review();
+    const total = r.categories.reduce((n, c) => n + c.totalTasks, 0);
+    const done = r.categories.reduce((n, c) => n + c.doneTasks, 0);
+    if (total === 0) {
+      return { headline: 'Nothing was planned this week.', detail: 'Add a few tasks and this page will show how it went.' };
+    }
+    const focus = r.focusedMin > 0 ? ` and focused for ${formatDuration(r.focusedMin)}` : '';
+    const headline = `You finished ${done} of ${total} ${total === 1 ? 'task' : 'tasks'}${focus}.`;
+    const stuck = r.stuck[0];
+    const peak = this.topPeakBucket();
+    const detail = stuck
+      ? `“${stuck.title}” has rolled over ${stuck.rolloverCount} times. Decide what to do with it below.`
+      : peak
+        ? `You focus most in the ${peak.label.toLowerCase()}. Protect that time next week.`
+        : '';
+    return { headline, detail };
+  });
 
   readonly chartW = 560;
   readonly chartH = 190;

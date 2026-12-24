@@ -48,7 +48,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
       <div class="text-center min-w-0">
         <h1 class="text-xl font-bold tracking-tight m-0">{{ weekHeading() }}</h1>
         @if (state.weekMonday() !== currentMonday()) {
-          <button type="button" class="link text-xs opacity-80" (click)="jumpThisWeek()">
+          <button type="button" class="link text-xs muted" (click)="jumpThisWeek()">
             This week →
           </button>
         }
@@ -104,7 +104,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
       <div class="card-body p-4 gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold m-0">Weekly goals</h2>
-          <span class="text-xs opacity-75">
+          <span class="text-xs muted">
             {{ weekTotals().done }}/{{ weekTotals().total }} tasks
           </span>
         </div>
@@ -119,7 +119,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
                 [attr.aria-label]="'Toggle weekly goal ' + g.title"
                 (change)="state.toggleGoal(planId(), g.id)"
               />
-              <span class="flex-1 min-w-0 break-words leading-snug" [class.line-through]="g.done" [class.opacity-60]="g.done">
+              <span class="flex-1 min-w-0 break-words leading-snug" [class.line-through]="g.done" [class.muted]="g.done">
                 {{ g.title }}
               </span>
             </div>
@@ -156,7 +156,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
               }
               <button
                 type="button"
-                class="btn btn-ghost btn-xs opacity-65"
+                class="btn btn-ghost btn-xs muted"
                 [attr.aria-label]="'Delete weekly goal ' + g.title"
                 (click)="state.deleteGoal(planId(), g.id)"
               >
@@ -199,28 +199,56 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
       <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="week-undated">
         <div class="card-body p-3 gap-2">
           <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-bold m-0">Bucket ({{ undatedList().length }})</h2>
-            <span class="text-xs opacity-65">Drag onto a day or pick a date to pull into plan</span>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            @for (t of undatedList(); track t.id) {
-              <div
-                class="px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-2 cat-tint"
-                [attr.data-cat]="t.category"
-                draggable="true"
-                (dragstart)="onDragStart($event, t)"
-                (dragend)="onDragEnd()"
-              >
-                <span class="font-medium">{{ t.title }}</span>
-                <input
-                  type="date"
-                  class="input input-bordered input-xs w-auto h-6 min-h-6"
-                  [attr.aria-label]="'Schedule ' + t.title"
-                  (change)="onScheduleUndated(t, $event)"
-                />
-              </div>
+            <button
+              type="button"
+              class="flex items-center gap-2 bg-transparent border-0 p-0 cursor-pointer text-sm font-bold"
+              data-testid="week-bucket-toggle"
+              [attr.aria-expanded]="'' + bucketOpen()"
+              (click)="bucketOpen.set(!bucketOpen())"
+            >
+              {{ bucketOpen() ? '▾' : '▸' }} Bucket ({{ undatedList().length }})
+            </button>
+            @if (bucketOpen()) {
+              <span class="week-drag-hint text-xs muted">Drag onto a day, or choose Schedule</span>
             }
           </div>
+          @if (bucketOpen()) {
+            <div class="week-bucket-list">
+              @for (t of undatedList(); track t.id) {
+                <div
+                  class="week-bucket-item cat-tint"
+                  [attr.data-cat]="t.category"
+                  draggable="true"
+                  (dragstart)="onDragStart($event, t)"
+                  (dragend)="onDragEnd()"
+                >
+                  <span class="font-medium flex-1 min-w-0 break-words">{{ t.title }}</span>
+                  @if (schedulingId() !== t.id) {
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-xs flex-none"
+                      [attr.aria-label]="'Schedule ' + t.title"
+                      (click)="schedulingId.set(t.id)"
+                    >
+                      Schedule
+                    </button>
+                  } @else {
+                    <div class="flex flex-wrap items-center gap-1.5" data-testid="week-schedule-options">
+                      <button type="button" class="btn btn-primary btn-xs" (click)="scheduleOn(t, state.today())">Today</button>
+                      <button type="button" class="btn btn-outline btn-xs" (click)="scheduleOn(t, tomorrow())">Tomorrow</button>
+                      <input
+                        type="date"
+                        class="input input-bordered input-xs w-auto"
+                        [attr.aria-label]="'Pick a date for ' + t.title"
+                        (change)="scheduleOn(t, asValue($event))"
+                      />
+                      <button type="button" class="btn btn-ghost btn-xs" (click)="schedulingId.set(null)">Cancel</button>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
         </div>
       </section>
     }
@@ -231,6 +259,8 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
         <section
           class="week-col"
           [class.is-today]="col.iso === state.today()"
+          [class.is-past]="isCurrentWeek() && col.iso < state.today()"
+          [class.is-empty]="col.tasks.length === 0 && addingDay() !== col.iso"
           [class.drag-over]="dragTarget() === col.iso"
           [attr.data-week-day]="col.iso"
           (dragover)="onDragOver($event, col.iso)"
@@ -246,23 +276,23 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
               {{ col.label }}
             </button>
             @if (col.load.totalCount > 0) {
-              <span class="text-xs flex-none opacity-70">
+              <span class="text-xs flex-none muted">
                 {{ col.load.doneCount }}/{{ col.load.totalCount }}
               </span>
             }
           </div>
 
           <progress
-            class="progress progress-primary w-full h-1.5"
+            class="week-progress progress progress-primary w-full h-1.5"
             [value]="col.load.doneCount"
             [max]="col.load.totalCount || 1"
           ></progress>
 
-          <div class="flex flex-col gap-1.5 flex-1">
+          <div class="week-tasks flex flex-col gap-1.5 flex-1">
             @for (t of col.tasks; track t.id) {
               <div
-                class="p-2 rounded-lg text-xs flex flex-col gap-1 cat-tint"
-                [class.opacity-60]="t.done"
+                class="week-task p-2 rounded-lg text-xs flex flex-col gap-1 cat-tint"
+                [class.muted]="t.done"
                 [attr.data-week-task]="t.id"
                 [attr.data-cat]="t.category"
                 draggable="true"
@@ -282,7 +312,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
                   </span>
                 </div>
 
-                <div class="flex items-center justify-between gap-1 opacity-75 text-[11px]">
+                <div class="flex items-center justify-between gap-1 muted text-[11px]">
                   <span class="whitespace-nowrap">
                     @if (t.startTime) {
                       {{ t.startTime }}
@@ -328,7 +358,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
           } @else {
             <button
               type="button"
-              class="btn btn-ghost btn-xs justify-start opacity-65 hover:opacity-100 mt-auto"
+              class="btn btn-ghost btn-xs justify-start muted hover:opacity-100 mt-auto"
               [attr.aria-label]="'Add task on ' + col.label"
               (click)="startAddingDay(col.iso)"
             >
@@ -346,6 +376,14 @@ export class WeekPageComponent {
   private readonly dayAddInputRef = viewChild<ElementRef<HTMLInputElement>>('dayAddInput');
 
   readonly goalDraft = signal('');
+  readonly schedulingId = signal<string | null>(null);
+  /** Phones start with the Bucket folded so the days are on the first screen. */
+  readonly bucketOpen = signal(
+    typeof matchMedia === 'undefined' || !matchMedia('(max-width: 920px)').matches,
+  );
+  /** Past days only fold while looking at this week; an older week shows its tasks. */
+  readonly isCurrentWeek = computed(() => this.columns().some(c => c.iso === this.state.today()));
+  readonly tomorrow = computed(() => addDays(this.state.today(), 1));
   readonly weekParentId = signal('');
   readonly dayDrafts = signal<Record<string, string>>({});
   readonly addingDay = signal<string | null>(null);
@@ -497,9 +535,10 @@ export class WeekPageComponent {
     }
   }
 
-  onScheduleUndated(task: TaskItem, event: Event): void {
-    const val = (event.target as HTMLInputElement).value;
-    if (val) void this.state.pullToDate(task.id, val);
+  scheduleOn(task: TaskItem, iso: string): void {
+    if (!iso) return;
+    this.schedulingId.set(null);
+    void this.state.pullToDate(task.id, iso);
   }
 
   shiftTaskDay(task: TaskItem, delta: number): void {

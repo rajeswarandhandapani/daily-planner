@@ -12,7 +12,7 @@ import { TaskReminderService } from '../services/task-reminder.service';
         <div class="task-reminder" data-testid="task-reminder">
           <div class="min-w-0">
             <div class="font-semibold text-sm truncate">{{ r.title }}</div>
-            <div class="text-xs opacity-75">{{ reminders.currentText() }}</div>
+            <div class="text-xs muted">{{ reminders.currentText() }}</div>
           </div>
           <div class="flex flex-wrap gap-2">
             <button type="button" class="btn btn-primary btn-sm" (click)="reminders.startFocus(r.key)">

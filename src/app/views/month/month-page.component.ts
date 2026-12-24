@@ -36,7 +36,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
       <div class="text-center min-w-0">
         <h1 class="text-xl font-bold tracking-tight m-0">{{ monthHeading() }}</h1>
         @if (state.month() !== currentMonth()) {
-          <button type="button" class="link text-xs opacity-80" (click)="jumpCurrentMonth()">
+          <button type="button" class="link text-xs muted" (click)="jumpCurrentMonth()">
             This month →
           </button>
         }
@@ -50,6 +50,221 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
         →
       </button>
     </div>
+
+    <!-- Calendar Grid -->
+    <section class="flex flex-col gap-1.5">
+      <div class="month-grid text-center text-xs font-semibold muted">
+        @for (w of weekdays; track w) {
+          <div>{{ w }}</div>
+        }
+      </div>
+
+      <div class="month-grid">
+        @for (c of cells(); track c.iso) {
+          <button
+            type="button"
+            class="month-cell"
+            [class.outside]="!c.inMonth"
+            [class.is-today]="c.iso === state.today()"
+            [class.selected]="c.iso === selectedIso()"
+            [class.drag-over]="dragTarget() === c.iso"
+            [attr.data-month-day]="c.iso"
+            [attr.aria-label]="c.ariaLabel"
+            (click)="selectDay(c.iso)"
+            (dragover)="onDragOver($event, c.iso)"
+            (dragleave)="onDragLeave($event, c.iso)"
+            (drop)="onDrop($event, c.iso)"
+          >
+            <div class="flex items-center justify-between w-full gap-1">
+              <span class="text-xs font-bold">{{ c.dayNum }}</span>
+              <div class="flex items-center gap-0.5 text-[11px]">
+                @if (c.hasHabits) {
+                  <span class="text-success">●</span>
+                }
+              </div>
+            </div>
+
+            @if (c.tasks.length > 0) {
+              <div class="text-[11px] muted sm:hidden">
+                {{ c.doneCount }}/{{ c.tasks.length }}
+              </div>
+              <div class="month-pills flex flex-col gap-0.5 w-full">
+                @for (t of c.tasks.slice(0, 2); track t.id) {
+                  <span class="month-pill" [class.line-through]="t.done" [class.is-done-text]="t.done" [attr.data-cat]="t.category">
+                    {{ t.title }}
+                  </span>
+                }
+                @if (c.tasks.length > 2) {
+                  <span class="text-[11px] muted">+{{ c.tasks.length - 2 }} more</span>
+                }
+              </div>
+            }
+          </button>
+        }
+      </div>
+    </section>
+
+    <!-- Selected Day Inspector -->
+    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="month-inspector">
+      <div class="card-body p-4 gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-bold m-0">{{ selectedHeading() }}</h2>
+          <button
+            type="button"
+            class="btn btn-primary btn-xs min-h-8"
+            (click)="openDayInToday()"
+          >
+            Open day →
+          </button>
+        </div>
+
+        @if (selectedTasks().length === 0) {
+          <p class="text-sm muted m-0">No tasks on this date.</p>
+        } @else {
+          <div class="flex flex-col gap-2">
+            @for (t of selectedTasks(); track t.id) {
+              <div
+                class="flex flex-col gap-2 p-2.5 rounded-lg cat-tint"
+                [attr.data-cat]="t.category"
+                draggable="true"
+                (dragstart)="onDragStart($event, t)"
+                (dragend)="onDragEnd()"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <input
+                      type="checkbox"
+                      class="checkbox checkbox-sm checkbox-success"
+                      [checked]="t.done"
+                      [attr.aria-label]="'Complete ' + t.title"
+                      (change)="state.toggleDone(t.id)"
+                    />
+                    <span class="text-sm break-words flex-1" [class.line-through]="t.done" [class.is-done-text]="t.done">
+                      {{ t.title }}
+                    </span>
+                  </div>
+
+                  <div class="flex items-center gap-1.5 flex-none">
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-xs"
+                      [attr.aria-label]="'Move ' + t.title"
+                      (click)="toggleMoving(t.id)"
+                    >
+                      Move
+                    </button>
+                  </div>
+                </div>
+
+                @if (movingTaskId() === t.id) {
+                  <div class="flex items-center justify-end gap-2 pt-1 border-t border-base-300">
+                    <span class="text-xs muted">Pick date:</span>
+                    <input
+                      type="date"
+                      class="input input-bordered input-xs w-auto"
+                      [attr.aria-label]="'Move ' + t.title + ' to date'"
+                      [value]="t.date ?? ''"
+                      (change)="onMoveTaskDate(t, $event)"
+                    />
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        <form class="flex gap-2" (submit)="addTaskToSelected($event)">
+          <input
+            type="text"
+            class="input input-bordered input-sm flex-1 min-h-10"
+            placeholder="Add task on this date…"
+            aria-label="Add task on selected date"
+            [value]="taskDraft()"
+            (input)="taskDraft.set(asValue($event))"
+          />
+          <button type="submit" class="btn btn-outline btn-sm min-h-10">Add</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Monthly Goals -->
+    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="month-goals">
+      <div class="card-body p-4 gap-3">
+        <h2 class="text-base font-bold m-0">Monthly goals</h2>
+        @for (g of goals(); track g.id) {
+          <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 text-sm">
+            <div class="flex items-start sm:items-center gap-2 flex-1 min-w-0 sm:min-w-[180px]">
+              <input
+                type="checkbox"
+                class="checkbox checkbox-sm checkbox-primary flex-none mt-0.5 sm:mt-0"
+                [checked]="g.done"
+                [attr.aria-label]="'Toggle monthly goal ' + g.title"
+                (change)="state.toggleGoal(planId(), g.id)"
+              />
+              <span class="flex-1 min-w-0 break-words leading-snug" [class.line-through]="g.done" [class.muted]="g.done">
+                {{ g.title }}
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 pl-7 sm:pl-0 sm:ml-auto flex-none">
+              @if (g.parentGoalId && state.goalTitleById()[g.parentGoalId]) {
+                <span class="badge badge-ghost badge-xs max-w-[170px] truncate" [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]">
+                  ↳ {{ state.goalTitleById()[g.parentGoalId] }}
+                </span>
+              }
+              @if (goalProgressLabel(g.id); as prog) {
+                <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                  {{ prog }}
+                </span>
+              }
+              @if (!g.done) {
+                <button
+                  type="button"
+                  class="btn btn-outline btn-xs"
+                  data-testid="goal-to-bucket-btn"
+                  [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
+                  (click)="sendGoalToBucket(g)"
+                >
+                  → Bucket
+                </button>
+              }
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs muted"
+                [attr.aria-label]="'Delete monthly goal ' + g.title"
+                (click)="state.deleteGoal(planId(), g.id)"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        }
+        <form class="flex flex-wrap gap-2" (submit)="addGoal($event)">
+          <input
+            type="text"
+            class="input input-bordered input-sm flex-1 min-w-[140px] min-h-10"
+            placeholder="Add a monthly milestone…"
+            aria-label="New monthly goal"
+            [value]="goalDraft()"
+            (input)="goalDraft.set(asValue($event))"
+          />
+          @if (monthParentOptions().length > 0) {
+            <select
+              class="select select-bordered select-sm min-h-10 max-w-[200px]"
+              aria-label="Parent goal for new monthly goal"
+              data-testid="month-parent-select"
+              [value]="monthParentId()"
+              (change)="monthParentId.set(asValue($event))"
+            >
+              <option value="">No parent</option>
+              @for (opt of monthParentOptions(); track opt.id) {
+                <option [value]="opt.id">{{ opt.label }}</option>
+              }
+            </select>
+          }
+          <button type="submit" class="btn btn-outline btn-sm min-h-10">Add</button>
+        </form>
+      </div>
+    </section>
 
     <!-- Annual & Quarterly Compass -->
     <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="year-quarter-compass">
@@ -91,7 +306,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                       [attr.aria-label]="'Toggle annual goal ' + g.title"
                       (change)="state.toggleGoal(yPlanId(), g.id)"
                     />
-                    <span class="flex-1 min-w-0 break-words leading-snug" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                    <span class="flex-1 min-w-0 break-words leading-snug" [class.line-through]="g.done" [class.muted]="g.done">
                       {{ g.title }}
                     </span>
                   </div>
@@ -114,7 +329,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                     }
                     <button
                       type="button"
-                      class="btn btn-ghost btn-xs opacity-65"
+                      class="btn btn-ghost btn-xs muted"
                       [attr.aria-label]="'Delete annual goal ' + g.title"
                       (click)="state.deleteGoal(yPlanId(), g.id)"
                     >
@@ -149,7 +364,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                       [attr.aria-label]="'Toggle quarterly goal ' + g.title"
                       (change)="state.toggleGoal(qPlanId(), g.id)"
                     />
-                    <span class="flex-1 min-w-0 break-words leading-snug" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                    <span class="flex-1 min-w-0 break-words leading-snug" [class.line-through]="g.done" [class.muted]="g.done">
                       {{ g.title }}
                     </span>
                   </div>
@@ -177,7 +392,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                     }
                     <button
                       type="button"
-                      class="btn btn-ghost btn-xs opacity-65"
+                      class="btn btn-ghost btn-xs muted"
                       [attr.aria-label]="'Delete quarterly goal ' + g.title"
                       (click)="state.deleteGoal(qPlanId(), g.id)"
                     >
@@ -214,221 +429,6 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
             </div>
           </div>
         }
-      </div>
-    </section>
-
-    <!-- Monthly Goals -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="month-goals">
-      <div class="card-body p-4 gap-3">
-        <h2 class="text-base font-bold m-0">Monthly goals</h2>
-        @for (g of goals(); track g.id) {
-          <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 text-sm">
-            <div class="flex items-start sm:items-center gap-2 flex-1 min-w-0 sm:min-w-[180px]">
-              <input
-                type="checkbox"
-                class="checkbox checkbox-sm checkbox-primary flex-none mt-0.5 sm:mt-0"
-                [checked]="g.done"
-                [attr.aria-label]="'Toggle monthly goal ' + g.title"
-                (change)="state.toggleGoal(planId(), g.id)"
-              />
-              <span class="flex-1 min-w-0 break-words leading-snug" [class.line-through]="g.done" [class.opacity-60]="g.done">
-                {{ g.title }}
-              </span>
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5 pl-7 sm:pl-0 sm:ml-auto flex-none">
-              @if (g.parentGoalId && state.goalTitleById()[g.parentGoalId]) {
-                <span class="badge badge-ghost badge-xs max-w-[170px] truncate" [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]">
-                  ↳ {{ state.goalTitleById()[g.parentGoalId] }}
-                </span>
-              }
-              @if (goalProgressLabel(g.id); as prog) {
-                <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
-                  {{ prog }}
-                </span>
-              }
-              @if (!g.done) {
-                <button
-                  type="button"
-                  class="btn btn-outline btn-xs"
-                  data-testid="goal-to-bucket-btn"
-                  [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
-                  (click)="sendGoalToBucket(g)"
-                >
-                  → Bucket
-                </button>
-              }
-              <button
-                type="button"
-                class="btn btn-ghost btn-xs opacity-65"
-                [attr.aria-label]="'Delete monthly goal ' + g.title"
-                (click)="state.deleteGoal(planId(), g.id)"
-              >
-                ×
-              </button>
-            </div>
-          </div>
-        }
-        <form class="flex flex-wrap gap-2" (submit)="addGoal($event)">
-          <input
-            type="text"
-            class="input input-bordered input-sm flex-1 min-w-[140px] min-h-10"
-            placeholder="Add a monthly milestone…"
-            aria-label="New monthly goal"
-            [value]="goalDraft()"
-            (input)="goalDraft.set(asValue($event))"
-          />
-          @if (monthParentOptions().length > 0) {
-            <select
-              class="select select-bordered select-sm min-h-10 max-w-[200px]"
-              aria-label="Parent goal for new monthly goal"
-              data-testid="month-parent-select"
-              [value]="monthParentId()"
-              (change)="monthParentId.set(asValue($event))"
-            >
-              <option value="">No parent</option>
-              @for (opt of monthParentOptions(); track opt.id) {
-                <option [value]="opt.id">{{ opt.label }}</option>
-              }
-            </select>
-          }
-          <button type="submit" class="btn btn-outline btn-sm min-h-10">Add</button>
-        </form>
-      </div>
-    </section>
-
-    <!-- Calendar Grid -->
-    <section class="flex flex-col gap-1.5">
-      <div class="month-grid text-center text-xs font-semibold opacity-65">
-        @for (w of weekdays; track w) {
-          <div>{{ w }}</div>
-        }
-      </div>
-
-      <div class="month-grid">
-        @for (c of cells(); track c.iso) {
-          <button
-            type="button"
-            class="month-cell"
-            [class.outside]="!c.inMonth"
-            [class.is-today]="c.iso === state.today()"
-            [class.selected]="c.iso === selectedIso()"
-            [class.drag-over]="dragTarget() === c.iso"
-            [attr.data-month-day]="c.iso"
-            [attr.aria-label]="c.ariaLabel"
-            (click)="selectDay(c.iso)"
-            (dragover)="onDragOver($event, c.iso)"
-            (dragleave)="onDragLeave($event, c.iso)"
-            (drop)="onDrop($event, c.iso)"
-          >
-            <div class="flex items-center justify-between w-full gap-1">
-              <span class="text-xs font-bold">{{ c.dayNum }}</span>
-              <div class="flex items-center gap-0.5 text-[10px]">
-                @if (c.hasHabits) {
-                  <span class="text-success">●</span>
-                }
-              </div>
-            </div>
-
-            @if (c.tasks.length > 0) {
-              <div class="text-[10px] opacity-70 sm:hidden">
-                {{ c.doneCount }}/{{ c.tasks.length }}
-              </div>
-              <div class="month-pills flex flex-col gap-0.5 w-full">
-                @for (t of c.tasks.slice(0, 2); track t.id) {
-                  <span class="month-pill" [class.line-through]="t.done" [class.is-done-text]="t.done" [attr.data-cat]="t.category">
-                    {{ t.title }}
-                  </span>
-                }
-                @if (c.tasks.length > 2) {
-                  <span class="text-[10px] opacity-65">+{{ c.tasks.length - 2 }} more</span>
-                }
-              </div>
-            }
-          </button>
-        }
-      </div>
-    </section>
-
-    <!-- Selected Day Inspector -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="month-inspector">
-      <div class="card-body p-4 gap-3">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-base font-bold m-0">{{ selectedHeading() }}</h2>
-          <button
-            type="button"
-            class="btn btn-primary btn-xs min-h-8"
-            (click)="openDayInToday()"
-          >
-            Open day →
-          </button>
-        </div>
-
-        @if (selectedTasks().length === 0) {
-          <p class="text-sm opacity-70 m-0">No tasks on this date.</p>
-        } @else {
-          <div class="flex flex-col gap-2">
-            @for (t of selectedTasks(); track t.id) {
-              <div
-                class="flex flex-col gap-2 p-2.5 rounded-lg cat-tint"
-                [attr.data-cat]="t.category"
-                draggable="true"
-                (dragstart)="onDragStart($event, t)"
-                (dragend)="onDragEnd()"
-              >
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2 min-w-0 flex-1">
-                    <input
-                      type="checkbox"
-                      class="checkbox checkbox-sm checkbox-success"
-                      [checked]="t.done"
-                      [attr.aria-label]="'Complete ' + t.title"
-                      (change)="state.toggleDone(t.id)"
-                    />
-                    <span class="text-sm break-words flex-1" [class.line-through]="t.done" [class.is-done-text]="t.done">
-                      {{ t.title }}
-                    </span>
-                  </div>
-
-                  <div class="flex items-center gap-1.5 flex-none">
-                    <button
-                      type="button"
-                      class="btn btn-outline btn-xs"
-                      [attr.aria-label]="'Move ' + t.title"
-                      (click)="toggleMoving(t.id)"
-                    >
-                      Move
-                    </button>
-                  </div>
-                </div>
-
-                @if (movingTaskId() === t.id) {
-                  <div class="flex items-center justify-end gap-2 pt-1 border-t border-base-300">
-                    <span class="text-xs opacity-70">Pick date:</span>
-                    <input
-                      type="date"
-                      class="input input-bordered input-xs w-auto"
-                      [attr.aria-label]="'Move ' + t.title + ' to date'"
-                      [value]="t.date ?? ''"
-                      (change)="onMoveTaskDate(t, $event)"
-                    />
-                  </div>
-                }
-              </div>
-            }
-          </div>
-        }
-
-        <form class="flex gap-2" (submit)="addTaskToSelected($event)">
-          <input
-            type="text"
-            class="input input-bordered input-sm flex-1 min-h-10"
-            placeholder="Add task on this date…"
-            aria-label="Add task on selected date"
-            [value]="taskDraft()"
-            (input)="taskDraft.set(asValue($event))"
-          />
-          <button type="submit" class="btn btn-outline btn-sm min-h-10">Add</button>
-        </form>
       </div>
     </section>
   `,

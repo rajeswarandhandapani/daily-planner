@@ -37,6 +37,7 @@ import {
   MAX_TEMPLATES,
   MAX_TITLE_LEN,
   MAX_TOP3,
+  DURATION_PRESETS,
   MIN_DURATION_MIN,
   MIN_POMODORO_MINUTES,
   type PeriodPlan,
@@ -2672,4 +2673,10 @@ export function parseBackup(text: string): BackupData {
     plans,
     settings,
   };
+}
+
+/** Duration choices for a picker, always including the task's current (possibly custom) length. */
+export function durationChoices(current: number): { min: number; label: string }[] {
+  const all = new Set<number>([...DURATION_PRESETS, current]);
+  return [...all].sort((a, b) => a - b).map(min => ({ min, label: formatDuration(min) }));
 }

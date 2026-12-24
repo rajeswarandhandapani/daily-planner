@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { FocusTrapDirective } from '../../components/focus-trap.directive';
 import { shortDate } from '../../kit/dates';
 import {
   CATEGORIES,
@@ -20,6 +21,7 @@ import {
 } from '../../domain/models';
 import {
   applyMonthPrefix,
+  durationChoices,
   effectiveBucketMonth,
   formatMonthKey,
   formatPlanPeriodLabel,
@@ -32,17 +34,20 @@ import {
   weekPlanId,
   yearPlanId,
 } from '../../domain/logic';
+import { type QuickParse, describeQuickParse, parseQuickTask } from '../../domain/quick-parse';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 @Component({
   selector: 'dp-quick-add',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FocusTrapDirective],
   template: `
     <!-- Add / Edit Task Popup Modal -->
     @if (open()) {
       <div
         class="modal modal-open add-task-modal"
+        dpFocusTrap
         role="dialog"
         aria-modal="true"
         aria-labelledby="task-modal-heading"
@@ -66,7 +71,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
           <form class="flex flex-col gap-3.5 pt-3.5" (submit)="submit($event, true)">
             @if (!editingTask() && state.templates().length > 0) {
               <div class="flex flex-col gap-1.5" data-testid="quick-add-templates">
-                <span class="text-xs font-medium opacity-75">Use template</span>
+                <span class="text-xs font-medium muted">Use template</span>
                 <div class="flex flex-wrap gap-1.5">
                   @for (tpl of state.templates(); track tpl.id) {
                     <button
@@ -83,7 +88,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
             }
 
             <label class="flex flex-col gap-1">
-              <span class="text-xs font-medium opacity-75">Title</span>
+              <span class="text-xs font-medium muted">Title</span>
               <input
                 #titleInput
                 type="text"
@@ -91,15 +96,23 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 placeholder="What needs to get done?"
                 [attr.aria-label]="editingTask() ? 'Edit task title' : 'New task title'"
                 [value]="title()"
-                (input)="title.set(asValue($event))"
+                (input)="onTitleInput($event)"
               />
             </label>
+            @if (titleParse(); as p) {
+              <p class="m-0 -mt-2 text-xs flex flex-wrap items-center gap-x-2" data-testid="dialog-parse-preview">
+                <span>Adds “{{ p.title }}” with {{ describe(p) }}.</span>
+                <button type="button" class="link" (click)="keepAsTyped.set(true)">Keep as typed</button>
+              </p>
+            } @else if (!editingTask() && !title()) {
+              <p class="m-0 -mt-2 text-xs muted">Tip: end with “Fri 3pm 30m #health” to fill in the details.</p>
+            }
 
             <!-- Schedule -->
             <div class="flex flex-col gap-1.5">
               <div class="flex flex-wrap items-end gap-2 text-xs">
                 <label class="flex flex-col gap-1">
-                  <span class="opacity-75">Date</span>
+                  <span class="muted">Date</span>
                   <div class="flex items-center gap-1">
                     <input
                       type="date"
@@ -132,7 +145,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 </button>
 
                 <label class="flex flex-col gap-1">
-                  <span class="opacity-75">Start time</span>
+                  <span class="muted">Start time</span>
                   <input
                     type="time"
                     class="input input-bordered input-sm min-h-9 w-auto"
@@ -141,14 +154,28 @@ import { PlannerStateService } from '../../services/planner-state.service';
                     (input)="onTimeInput($event)"
                   />
                 </label>
+
+                <label class="flex flex-col gap-1">
+                  <span class="muted">Takes</span>
+                  <select
+                    class="select select-bordered select-sm min-h-9 w-auto"
+                    aria-label="Task duration"
+                    data-testid="duration-select"
+                    (change)="durationMin.set(+asValue($event))"
+                  >
+                    @for (d of durationOptions(); track d.min) {
+                      <option [value]="d.min" [selected]="d.min === durationMin()">{{ d.label }}</option>
+                    }
+                  </select>
+                </label>
               </div>
-              <span class="text-xs opacity-65">{{ destinationHint() }}</span>
+              <span class="text-xs muted">{{ destinationHint() }}</span>
             </div>
 
             <!-- Category, Priority & Recurrence -->
             <div class="flex flex-wrap items-end gap-2 text-xs">
               <label class="flex flex-col gap-1">
-                <span class="opacity-75">Category</span>
+                <span class="muted">Category</span>
                 <select
                   class="select select-bordered select-sm min-h-9 w-auto"
                   aria-label="Task category"
@@ -173,7 +200,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
 
               @if (!editingTask()?.sourceTaskId) {
                 <label class="flex flex-col gap-1">
-                  <span class="opacity-75">Repeat</span>
+                  <span class="muted">Repeat</span>
                   <select
                     class="select select-bordered select-sm min-h-9 w-auto"
                     aria-label="Task recurrence"
@@ -190,7 +217,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
 
               @if (availableGoals().length > 0) {
                 <label class="flex flex-col gap-1 min-w-0">
-                  <span class="opacity-75">Goal</span>
+                  <span class="muted">Goal</span>
                   <select
                     class="select select-bordered select-sm min-h-9 max-w-[200px]"
                     aria-label="Linked goal"
@@ -211,7 +238,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 @if (!taskDate() && !startTime()) {
                   <div class="flex flex-wrap items-end gap-2 text-xs">
                     <label class="flex flex-col gap-1">
-                      <span class="opacity-75">Bucket month</span>
+                      <span class="muted">Bucket month</span>
                       <input
                         type="month"
                         class="input input-bordered input-sm min-h-9 w-auto"
@@ -243,7 +270,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                     </button>
                   </div>
                 }
-                <span class="text-xs opacity-75" data-testid="monthly-preview">
+                <span class="text-xs muted" data-testid="monthly-preview">
                   {{ monthlyPreview() }}
                 </span>
               </div>
@@ -252,7 +279,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
             <!-- Subtasks (when editing an existing task) -->
             @if (editingTask(); as t) {
               <div class="flex flex-col gap-1.5 pt-2 border-t border-base-300">
-                <span class="text-xs font-medium opacity-75">Subtasks</span>
+                <span class="text-xs font-medium muted">Subtasks</span>
                 @for (sub of t.subtasks; track sub.id) {
                   <div class="flex items-center gap-2 text-sm">
                     <input
@@ -262,12 +289,12 @@ import { PlannerStateService } from '../../services/planner-state.service';
                       [attr.aria-label]="'Toggle subtask ' + sub.title"
                       (change)="state.toggleSubtask(t.id, sub.id)"
                     />
-                    <span class="flex-1 break-words" [class.line-through]="sub.done" [class.opacity-60]="sub.done">
+                    <span class="flex-1 break-words" [class.line-through]="sub.done" [class.muted]="sub.done">
                       {{ sub.title }}
                     </span>
                     <button
                       type="button"
-                      class="btn btn-ghost btn-xs opacity-65"
+                      class="btn btn-ghost btn-xs muted"
                       [attr.aria-label]="'Remove subtask ' + sub.title"
                       (click)="state.deleteSubtask(t.id, sub.id)"
                     >
@@ -294,7 +321,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
 
             <!-- Notes -->
             <label class="flex flex-col gap-1">
-              <span class="text-xs font-medium opacity-75">Notes (optional)</span>
+              <span class="text-xs font-medium muted">Notes (optional)</span>
               <textarea
                 rows="2"
                 class="textarea textarea-bordered textarea-sm w-full"
@@ -385,6 +412,8 @@ export class QuickAddComponent {
   readonly title = signal('');
   readonly taskDate = signal('');
   readonly startTime = signal('');
+  readonly durationMin = signal(30);
+  readonly durationOptions = computed(() => durationChoices(this.durationMin()));
   readonly category = signal<CategoryId>('work');
   readonly priority = signal<Priority>('normal');
   readonly recurrence = signal<Recurrence>('none');
@@ -392,6 +421,10 @@ export class QuickAddComponent {
   readonly goalId = signal('');
   readonly notes = signal('');
   readonly newSubtask = signal('');
+  readonly keepAsTyped = signal(false);
+  readonly titleParse = computed(() =>
+    this.editingTaskId() || this.keepAsTyped() ? null : parseQuickTask(this.title(), this.state.today()),
+  );
 
   readonly currentMonthKey = computed(() => monthKey(this.state.today()));
   readonly nextMonthKey = computed(() => shiftMonth(this.currentMonthKey(), 1));
@@ -491,6 +524,7 @@ export class QuickAddComponent {
     this.title.set(task.title);
     this.taskDate.set(task.date ?? '');
     this.startTime.set(task.startTime ?? '');
+    this.durationMin.set(task.durationMin);
     this.category.set(task.category);
     this.priority.set(task.priority);
     this.recurrence.set(task.recurrence ?? 'none');
@@ -507,6 +541,27 @@ export class QuickAddComponent {
   closeModal(): void {
     this.open.set(false);
     this.editingTaskId.set(null);
+  }
+
+  describe(p: QuickParse): string {
+    return describeQuickParse(p);
+  }
+
+  onTitleInput(event: Event): void {
+    this.title.set(this.asValue(event));
+    if (!this.title().trim()) this.keepAsTyped.set(false);
+  }
+
+  /** Moves typed shortcuts out of the title and into the form fields. */
+  private applyTitleShortcuts(): void {
+    const p = this.titleParse();
+    if (!p) return;
+    this.title.set(p.title);
+    if (p.date) this.taskDate.set(p.date);
+    if (p.startTime) this.startTime.set(p.startTime);
+    if (p.durationMin) this.durationMin.set(p.durationMin);
+    if (p.category) this.category.set(p.category);
+    if (p.high) this.priority.set('high');
   }
 
   asValue(event: Event): string {
@@ -587,6 +642,7 @@ export class QuickAddComponent {
 
   async submit(event: Event, closeAfter: boolean): Promise<void> {
     event.preventDefault();
+    this.applyTitleShortcuts();
     const rawTime = this.startTime() || null;
     const explicitDate = this.taskDate() || null;
     // A timed task requires a date to appear on the schedule.
@@ -600,6 +656,7 @@ export class QuickAddComponent {
         title: this.title(),
         date: resolvedDate,
         startTime: resolvedDate ? rawTime : null,
+        durationMin: this.durationMin(),
         priority: this.priority(),
         category: this.category(),
         notes: this.notes(),
@@ -617,6 +674,7 @@ export class QuickAddComponent {
       title: this.title(),
       date: resolvedDate,
       startTime: rawTime,
+      durationMin: this.durationMin(),
       priority: this.priority(),
       category: this.category(),
       notes: this.notes(),
@@ -637,8 +695,10 @@ export class QuickAddComponent {
 
   private resetFields(): void {
     this.title.set('');
+    this.keepAsTyped.set(false);
     this.taskDate.set('');
     this.startTime.set('');
+    this.durationMin.set(30);
     this.priority.set('normal');
     this.recurrence.set('none');
     this.bucketMonth.set(monthKey(this.selectedDate()));

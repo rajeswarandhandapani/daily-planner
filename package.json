@@ -14,7 +14,7 @@
     "ios:open": "npx cap open ios",
     "watch": "ng build --watch --configuration development",
     "test": "node --import ./tests/ts-resolve.mjs --test tests/*.test.mjs",
-    "test:browser": "node tests/browser.cjs",
+    "test:browser": "node tests/browser.cjs && node tests/browser-ui.cjs",
     "icons": "node scripts/make-icons.cjs"
   },
   "dependencies": {
