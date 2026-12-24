@@ -29,6 +29,7 @@ import {
   formatYearReviewMarkdown,
   goalProgressMap,
   groupTasksByCategory,
+  groupTasksByGoal,
   habitHasHistory,
   habitStreak,
   habitTargetPerWeek,
@@ -1585,4 +1586,56 @@ test('task start reminders: planning, delivery memory, snooze, and iOS schedulin
   assert.equal(cleanSettings({}).taskReminderMin, null);
   assert.equal(cleanSettings({ taskReminderMin: 0 }).taskReminderMin, 0);
   assert.equal(cleanSettings({ taskReminderMin: 7 }).taskReminderMin, null);
+});
+
+test('groupTasksByGoal orders by scope, sorts priorities, and puts unlinked/orphan last', () => {
+  const mk = (id, overrides = {}) => ({
+    id,
+    title: id,
+    date: null,
+    startTime: null,
+    durationMin: 30,
+    priority: 'normal',
+    top3: false,
+    category: 'work',
+    subtasks: [],
+    notes: '',
+    done: false,
+    completedAt: null,
+    rolloverCount: 0,
+    order: 0,
+    createdAt: '2026-11-01T09:00:00Z',
+    ...overrides,
+  });
+
+  const plans = {
+    'Y:2026': { id: 'Y:2026', goals: [{ id: 'g-y', title: 'Annual Health', done: false }] },
+    'Q:2026-Q4': { id: 'Q:2026-Q4', goals: [{ id: 'g-q', title: 'Launch v2', done: false }] },
+    'M:2026-11': { id: 'M:2026-11', goals: [{ id: 'g-m', title: 'Ship API', done: false }] },
+    'W:2026-11-23': { id: 'W:2026-11-23', goals: [{ id: 'g-w', title: 'Finish docs', done: false }] },
+  };
+
+  const tasks = [
+    mk('unlinked-low', { order: 2 }),
+    mk('orphan', { goalId: 'g-missing', priority: 'high', order: 1 }),
+    mk('w-task', { goalId: 'g-w' }),
+    mk('m-norm', { goalId: 'g-m', priority: 'normal', order: 1 }),
+    mk('m-high', { goalId: 'g-m', priority: 'high', order: 2 }),
+    mk('q-task', { goalId: 'g-q' }),
+    mk('y-task', { goalId: 'g-y' }),
+  ];
+
+  const groups = groupTasksByGoal(tasks, plans);
+  assert.deepEqual(
+    groups.map(g => ({ goalId: g.goalId, title: g.title, periodLabel: g.periodLabel })),
+    [
+      { goalId: 'g-y', title: 'Annual Health', periodLabel: '2026' },
+      { goalId: 'g-q', title: 'Launch v2', periodLabel: 'Q4 2026' },
+      { goalId: 'g-m', title: 'Ship API', periodLabel: 'Nov 2026' },
+      { goalId: 'g-w', title: 'Finish docs', periodLabel: 'Wk Nov 23' },
+      { goalId: null, title: 'Unlinked', periodLabel: null },
+    ],
+  );
+  assert.deepEqual(groups[2].tasks.map(t => t.id), ['m-high', 'm-norm']);
+  assert.deepEqual(groups[4].tasks.map(t => t.id), ['orphan', 'unlinked-low']);
 });

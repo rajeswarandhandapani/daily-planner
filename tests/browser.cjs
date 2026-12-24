@@ -703,10 +703,78 @@ async function noOverflow(page, label) {
 
   // Morning Kickoff & Evening Shutdown ("First thing tomorrow" handoff)
   await page.locator('[data-testid="open-kickoff-btn"]').click();
-  await page.locator('[data-testid="morning-kickoff-dialog"]').waitFor({ state: 'visible' });
+  const kickoffDialog = page.locator('[data-testid="morning-kickoff-dialog"]');
+  await kickoffDialog.waitFor({ state: 'visible' });
+  const kickoffMobileBox = await kickoffDialog.locator('.kickoff-modal-box').boundingBox();
+  assert.ok(kickoffMobileBox && kickoffMobileBox.width >= 388 && kickoffMobileBox.height >= 842, 'Morning kickoff fills 390px viewport');
   await noOverflow(page, 'Morning kickoff (390px)');
-  await page.locator('[data-testid="morning-kickoff-dialog"]').getByRole('button', { name: 'Start my day' }).click();
-  await page.locator('[data-testid="morning-kickoff-dialog"]').waitFor({ state: 'hidden' });
+  // Switch between Buckets and Plan panes on mobile
+  await kickoffDialog.locator('[data-testid="kickoff-mobile-tab-plan"]').click();
+  await kickoffDialog.locator('[data-testid="kickoff-plan-rail"]').waitFor({ state: 'visible' });
+  await noOverflow(page, 'Morning kickoff plan pane (390px)');
+  await kickoffDialog.locator('[data-testid="kickoff-mobile-tab-buckets"]').click();
+  await kickoffDialog.getByRole('button', { name: 'Start my day' }).click();
+  await kickoffDialog.waitFor({ state: 'hidden' });
+
+  // Desktop full-screen Morning Kickoff workspace: category cards, lens, group by goal, search, pull & remove
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Ensure we have both a Work and Personal bucket task to verify holistic view & lens filtering
+  await openAddPopup();
+  await titleInput.fill('Kickoff personal errand');
+  await addDialog.getByLabel('Category').selectOption('errands');
+  await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
+  await openAddPopup();
+  await titleInput.fill('Kickoff work item');
+  await addDialog.getByLabel('Category').selectOption('work');
+  await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
+
+  await page.locator('[data-testid="open-kickoff-btn"]').click();
+  await kickoffDialog.waitFor({ state: 'visible' });
+  const kickoffDeskBox = await kickoffDialog.locator('.kickoff-modal-box').boundingBox();
+  assert.ok(kickoffDeskBox && kickoffDeskBox.width >= 1278 && kickoffDeskBox.height >= 798, 'Morning kickoff fills 1280x800 viewport');
+  await noOverflow(page, 'Morning kickoff (1280px)');
+  assert.ok((await kickoffDialog.locator('[data-testid="kickoff-cat-card"]').count()) >= 2, 'Multiple category bucket cards visible');
+
+  // Lens filtering inside kickoff modal
+  await kickoffDialog.locator('[data-testid="kickoff-lens-work"]').click();
+  await kickoffDialog.locator('[data-testid="kickoff-bucket-item"]', { hasText: 'Kickoff work item' }).waitFor({ state: 'visible' });
+  await kickoffDialog.locator('[data-testid="kickoff-bucket-item"]', { hasText: 'Kickoff personal errand' }).waitFor({ state: 'hidden' });
+  await kickoffDialog.locator('[data-testid="kickoff-lens-personal"]').click();
+  await kickoffDialog.locator('[data-testid="kickoff-bucket-item"]', { hasText: 'Kickoff personal errand' }).waitFor({ state: 'visible' });
+  await kickoffDialog.locator('[data-testid="kickoff-lens-all"]').click();
+
+  // Grouping toggle: By Goal -> By Category
+  await kickoffDialog.locator('[data-testid="kickoff-group-goal"]').click();
+  await kickoffDialog.locator('[data-testid="kickoff-goal-card"]').first().waitFor({ state: 'visible' });
+  await kickoffDialog.locator('[data-testid="kickoff-group-category"]').click();
+  await kickoffDialog.locator('[data-testid="kickoff-cat-card"]').first().waitFor({ state: 'visible' });
+
+  // Search filter
+  await kickoffDialog.locator('[data-testid="kickoff-bucket-filter"]').fill('Kickoff work item');
+  await kickoffDialog.locator('[data-testid="kickoff-bucket-item"]', { hasText: 'Kickoff work item' }).waitFor({ state: 'visible' });
+  await kickoffDialog.locator('[data-testid="kickoff-bucket-item"]', { hasText: 'Kickoff personal errand' }).waitFor({ state: 'hidden' });
+  await kickoffDialog.locator('[data-testid="kickoff-bucket-filter"]').fill('');
+
+  // Pull from bucket inside kickoff, verify In plan + right rail + Main event star, then remove
+  const kickoffWorkCard = kickoffDialog.locator('[data-testid="kickoff-bucket-item"]', { hasText: 'Kickoff work item' });
+  await kickoffWorkCard.locator('[data-testid="kickoff-pull-btn"]').click();
+  await kickoffWorkCard.locator('[data-testid="kickoff-in-plan-badge"]').waitFor({ state: 'visible' });
+  const kickoffPlannedItem = kickoffDialog.locator('[data-testid="kickoff-planned-item"]', { hasText: 'Kickoff work item' });
+  await kickoffPlannedItem.waitFor({ state: 'visible' });
+  await kickoffPlannedItem.getByRole('button', { name: 'Set Main event Kickoff work item' }).click();
+  await kickoffDialog.locator('[data-testid="kickoff-planned-list"]').getByText('Main event set').waitFor({ state: 'visible' });
+  await kickoffWorkCard.locator('[data-testid="kickoff-remove-pulled-btn"]').click();
+  await kickoffPlannedItem.waitFor({ state: 'hidden' });
+  await kickoffWorkCard.locator('[data-testid="kickoff-pull-btn"]').waitFor({ state: 'visible' });
+
+  // Close & clean up test bucket items, then restore 390px viewport
+  await kickoffWorkCard.getByRole('button', { name: 'Drop Kickoff work item' }).click();
+  await kickoffDialog.locator('[data-testid="kickoff-bucket-item"]', { hasText: 'Kickoff personal errand' }).getByRole('button', { name: 'Drop Kickoff personal errand' }).click();
+  await kickoffDialog.getByRole('button', { name: 'Start my day' }).click();
+  await kickoffDialog.waitFor({ state: 'hidden' });
+  await page.setViewportSize({ width: 390, height: 844 });
 
   await page.locator('[data-testid="open-shutdown-btn"]').click();
   await page.locator('[data-testid="evening-shutdown-dialog"]').waitFor({ state: 'visible' });

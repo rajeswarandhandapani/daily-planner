@@ -826,6 +826,80 @@ export function groupTasksByCategory(tasks: readonly TaskItem[]): CategoryGroup[
   return groups;
 }
 
+export interface GoalBucketGroup {
+  goalId: string | null;
+  title: string;
+  periodLabel: string | null;
+  scopeRank: number;
+  tasks: TaskItem[];
+}
+
+/**
+ * Groups tasks by their linked goal (Year -> Quarter -> Month -> Week), placing
+ * unlinked or orphaned tasks last under `Unlinked`. Tasks inside each group are
+ * sorted by priority.
+ */
+export function groupTasksByGoal(
+  tasks: readonly TaskItem[],
+  plans: Record<string, PeriodPlan>,
+): GoalBucketGroup[] {
+  const goalMeta = new Map<
+    string,
+    { title: string; planId: string; scopeRank: number; periodLabel: string }
+  >();
+  for (const plan of Object.values(plans)) {
+    const scopeRank = GOAL_SCOPE_RANK[goalScopeOfPlanId(plan.id)];
+    const periodLabel = formatPlanPeriodLabel(plan.id);
+    for (const g of plan.goals ?? []) {
+      if (!goalMeta.has(g.id)) {
+        goalMeta.set(g.id, { title: g.title, planId: plan.id, scopeRank, periodLabel });
+      }
+    }
+  }
+
+  const byKey = new Map<string, TaskItem[]>();
+  for (const t of tasks) {
+    const key = t.goalId && goalMeta.has(t.goalId) ? t.goalId : '__unlinked__';
+    const list = byKey.get(key) ?? [];
+    list.push(t);
+    byKey.set(key, list);
+  }
+
+  const groups: Array<GoalBucketGroup & { sortPlanId: string }> = [];
+  for (const [key, raw] of byKey.entries()) {
+    const sorted = sortTasksByPriority(raw);
+    if (key === '__unlinked__') {
+      groups.push({
+        goalId: null,
+        title: 'Unlinked',
+        periodLabel: null,
+        scopeRank: 99,
+        sortPlanId: '',
+        tasks: sorted,
+      });
+    } else {
+      const meta = goalMeta.get(key)!;
+      groups.push({
+        goalId: key,
+        title: meta.title,
+        periodLabel: meta.periodLabel,
+        scopeRank: meta.scopeRank,
+        sortPlanId: meta.planId,
+        tasks: sorted,
+      });
+    }
+  }
+
+  groups.sort(
+    (a, b) =>
+      a.scopeRank - b.scopeRank ||
+      a.sortPlanId.localeCompare(b.sortPlanId) ||
+      a.title.localeCompare(b.title),
+  );
+
+  return groups.map(({ sortPlanId: _ignored, ...rest }) => rest);
+}
+
 /**
  * Returns tasks scheduled for `selectedIso`.
  * Undated tasks live in the Unfinished Bucket until pulled into a daily plan.
