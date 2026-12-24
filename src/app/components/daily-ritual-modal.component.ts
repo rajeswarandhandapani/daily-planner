@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { FocusTrapDirective } from './focus-trap.directive';
 import { dayLetter, longDate, shortDate } from '../kit/dates';
 import {
   type UpcomingBucketItem,
@@ -7,6 +8,7 @@ import {
   bucketTasks,
   dayLoad,
   dayPomodoroCount,
+  durationChoices,
   filterTasksByLens,
   formatDuration,
   groupTasksByCategory,
@@ -35,7 +37,7 @@ import { PlannerStateService } from '../services/planner-state.service';
   selector: 'dp-daily-ritual-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, FocusTrapDirective],
   host: {
     '(document:keydown.escape)': 'close()',
   },
@@ -44,6 +46,7 @@ import { PlannerStateService } from '../services/planner-state.service';
       @if (activeMode === 'morning') {
         <div
           class="modal modal-open add-task-modal kickoff-modal"
+          dpFocusTrap
           role="dialog"
           aria-modal="true"
           data-testid="morning-kickoff-dialog"
@@ -52,8 +55,8 @@ import { PlannerStateService } from '../services/planner-state.service';
           <div class="modal-box kickoff-modal-box bg-base-100 text-base-content">
             <!-- Top Header -->
             <header class="kickoff-header px-3 sm:px-5 pb-3 border-b border-base-300 bg-base-100 flex flex-col gap-2.5">
-              <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                <div class="flex items-center gap-2 min-w-0 flex-1">
+              <div class="kickoff-head-row">
+                <div class="kickoff-title">
                   <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <h2 id="ritual-heading" class="text-base sm:text-lg font-bold m-0 leading-tight">
@@ -63,11 +66,23 @@ import { PlannerStateService } from '../services/planner-state.service';
                         {{ totalBaseBucketCount() }} in buckets
                       </span>
                     </div>
-                    <p class="text-xs opacity-70 m-0 truncate">{{ targetDayHeading() }}</p>
+                    <p class="text-xs muted m-0 truncate">{{ targetDayHeading() }}</p>
                   </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 flex-none max-w-full">
+                <button
+                  type="button"
+                  class="kickoff-close btn btn-ghost btn-xs btn-circle text-base flex-none"
+                  aria-label="Close ritual dialog"
+                  (click)="close()"
+                >
+                  ×
+                </button>
+
+                <div
+                  class="kickoff-toggles kickoff-pick-only"
+                  [class.is-off-step]="mobilePane() !== 'buckets' || !filtersOpen()"
+                >
                   <!-- Lens toggle -->
                   <div
                     class="inline-flex p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5"
@@ -138,23 +153,17 @@ import { PlannerStateService } from '../services/planner-state.service';
                       By Goal
                     </button>
                   </div>
-
-                  <!-- Close -->
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs btn-circle text-base flex-none"
-                    aria-label="Close ritual dialog"
-                    (click)="close()"
-                  >
-                    ×
-                  </button>
                 </div>
               </div>
 
               <!-- Search + Quick filters + Compass strip -->
-              <div class="flex flex-col gap-2 min-w-0">
+              <div
+                class="kickoff-pick-only flex flex-col gap-2 min-w-0"
+                [class.is-off-step]="mobilePane() !== 'buckets'"
+              >
                 <div class="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
-                  <div class="relative flex-none w-full sm:w-64">
+                  <div class="flex items-center gap-2 flex-none w-full sm:w-auto">
+                  <div class="relative flex-1 sm:flex-none sm:w-64">
                     <input
                       type="text"
                       class="input input-bordered input-xs w-full min-h-8 pr-6"
@@ -175,8 +184,18 @@ import { PlannerStateService } from '../services/planner-state.service';
                       </button>
                     }
                   </div>
+                  <button
+                    type="button"
+                    class="kickoff-filters-toggle btn btn-outline btn-sm flex-none"
+                    data-testid="kickoff-filters-toggle"
+                    [attr.aria-expanded]="'' + filtersOpen()"
+                    (click)="filtersOpen.set(!filtersOpen())"
+                  >
+                    {{ filtersOpen() ? 'Hide filters' : 'Filters' }}
+                  </button>
+                  </div>
 
-                  <div class="flex flex-wrap items-center gap-1 min-w-0">
+                  <div class="kickoff-filter-row kickoff-pick-only" [class.is-off-step]="!filtersOpen()">
                     <button
                       type="button"
                       class="btn btn-xs rounded-full"
@@ -249,7 +268,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                 </div>
 
                 @if (yesterdayCue()) {
-                  <div class="px-2.5 py-1.5 rounded-lg bg-base-200 border border-primary/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="kickoff-desktop-cue px-2.5 py-1.5 rounded-lg bg-base-200 border border-primary/40 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div class="min-w-0 flex-1 break-words">
                       <span class="font-semibold text-primary">First thing today:</span>
                       {{ yesterdayCue() }}
@@ -266,7 +285,7 @@ import { PlannerStateService } from '../services/planner-state.service';
 
                 @if (weeklyGoals().length > 0) {
                   <div class="flex flex-wrap items-center gap-1.5 min-w-0" data-testid="kickoff-weekly-goals">
-                    <span class="text-[11px] font-semibold uppercase tracking-wide opacity-65 mr-0.5">
+                    <span class="text-[11px] font-semibold muted mr-0.5">
                       Week goals:
                     </span>
                     @for (g of weeklyGoals(); track g.id) {
@@ -282,7 +301,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                           {{ g.done ? '✓' : '○' }} {{ g.title }}
                         </span>
                         @if (goalProgressText(g.id); as gp) {
-                          <span class="opacity-70 text-[10px] flex-none">{{ gp }}</span>
+                          <span class="muted text-[11px] flex-none">{{ gp }}</span>
                         }
                       </button>
                     }
@@ -304,8 +323,20 @@ import { PlannerStateService } from '../services/planner-state.service';
             <div
               class="kickoff-mobile-tabs p-1.5 gap-1.5 border-b border-base-300 bg-base-200/70"
               role="tablist"
-              aria-label="Kickoff panes"
+              aria-label="Kickoff steps"
             >
+              <button
+                type="button"
+                role="tab"
+                class="btn btn-xs flex-1 border-0"
+                [class.btn-primary]="mobilePane() === 'leftovers'"
+                [class.btn-ghost]="mobilePane() !== 'leftovers'"
+                [attr.aria-selected]="'' + (mobilePane() === 'leftovers')"
+                data-testid="kickoff-mobile-tab-leftovers"
+                (click)="mobilePane.set('leftovers')"
+              >
+                1. Leftovers ({{ leftoverCount() }})
+              </button>
               <button
                 type="button"
                 role="tab"
@@ -316,7 +347,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                 data-testid="kickoff-mobile-tab-buckets"
                 (click)="mobilePane.set('buckets')"
               >
-                Buckets ({{ filteredBucketTasks().length }})
+                2. Pick
               </button>
               <button
                 type="button"
@@ -328,28 +359,59 @@ import { PlannerStateService } from '../services/planner-state.service';
                 data-testid="kickoff-mobile-tab-plan"
                 (click)="mobilePane.set('plan')"
               >
-                {{ targetDayLabel() }} plan ({{ unfinishedActive().length }})
+                3. Check ({{ unfinishedActive().length }})
               </button>
             </div>
 
             <!-- Main Full-Screen Split Workspace -->
             <div class="kickoff-workspace bg-base-200/40">
+              <!-- Phone step 1: what is left from before -->
+              <section
+                class="kickoff-leftovers p-3"
+                [class.kickoff-pane-hidden]="mobilePane() !== 'leftovers'"
+                data-testid="kickoff-leftovers-pane"
+                aria-label="Leftovers"
+              >
+                @if (leftoverCount() === 0) {
+                  <p class="m-0 py-6 text-center text-sm">Nothing left over. Go straight to picking today’s tasks.</p>
+                } @else {
+                  <p class="m-0 text-sm">Keep what still matters. Send the rest back or drop it.</p>
+                  @if (yesterdayCue(); as cue) {
+                    <div class="kickoff-leftover">
+                      <span class="min-w-0 break-words"><b>First thing today:</b> {{ cue }}</span>
+                      @if (cueAdded()) {
+                        <span class="text-xs muted">Added</span>
+                      } @else {
+                        <button type="button" class="btn btn-primary btn-xs" (click)="addYesterdayCueTask()">
+                          Add to {{ targetDayLabel() }}
+                        </button>
+                      }
+                    </div>
+                  }
+                  <ng-container [ngTemplateOutlet]="carriedTpl" />
+                }
+              </section>
+
               <!-- Left Main Pane: Holistic Bucket Board -->
               <main
                 class="kickoff-board-pane p-3 sm:p-4 lg:p-5"
                 [class.kickoff-pane-hidden]="mobilePane() !== 'buckets'"
                 data-testid="kickoff-bucket-board"
               >
+                <p class="kickoff-pick-hint m-0 mb-3 text-sm">
+                  Add about three things that matter most.
+                  <b>{{ unfinishedActive().length }} planned so far.</b>
+                </p>
                 @if (filteredBucketTasks().length === 0) {
                   <div class="card bg-base-100 border border-base-300 p-6 sm:p-8 text-center flex flex-col items-center gap-2 max-w-md mx-auto my-6">
                     @if (totalBaseBucketCount() === 0) {
                       <p class="text-sm font-semibold m-0">Your buckets are clear!</p>
-                      <p class="text-xs opacity-70 m-0">
+                      <p class="text-xs muted m-0">
                         Use the quick-add box in the {{ targetDayLabel() }} plan pane to add tasks directly.
                       </p>
                     } @else {
                       <p class="text-sm font-semibold m-0">No matching bucket tasks</p>
-                      <p class="text-xs opacity-70 m-0">
+                      <p class="text-xs muted m-0">
                         Try clearing your search, lens, or quick filter.
                       </p>
                       <button
@@ -370,11 +432,11 @@ import { PlannerStateService } from '../services/planner-state.service';
                         data-testid="kickoff-cat-card"
                       >
                         <div class="kickoff-cat-head px-3 py-2 border-b border-base-300/70 flex items-center justify-between gap-2">
-                          <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0 min-w-0">
+                          <h3 class="text-xs font-bold flex items-center gap-1.5 m-0 min-w-0">
                             <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
                             <span class="truncate">{{ group.category.label }}</span>
                           </h3>
-                          <span class="text-[11px] font-medium opacity-75 whitespace-nowrap flex-none">
+                          <span class="text-[11px] font-medium muted whitespace-nowrap flex-none">
                             @if (pulledCountIn(group.tasks) > 0) {
                               {{ pulledCountIn(group.tasks) }} pulled / {{ group.tasks.length }}
                             } @else {
@@ -411,7 +473,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                               {{ group.title }}
                             </h3>
                           </div>
-                          <span class="text-[11px] font-medium opacity-75 whitespace-nowrap flex-none pt-0.5">
+                          <span class="text-[11px] font-medium muted whitespace-nowrap flex-none pt-0.5">
                             @if (pulledCountIn(group.tasks) > 0) {
                               {{ pulledCountIn(group.tasks) }} pulled / {{ group.tasks.length }}
                             } @else {
@@ -443,13 +505,13 @@ import { PlannerStateService } from '../services/planner-state.service';
                 <!-- 7-day strip -->
                 <div class="flex flex-col gap-1.5">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-bold uppercase tracking-wide opacity-75">
+                    <span class="text-xs font-bold muted">
                       Planning for {{ targetDayLabel() }}
                     </span>
                     @if (activeTargetDate() !== selectedDate()) {
                       <button
                         type="button"
-                        class="link text-xs opacity-80"
+                        class="link text-xs muted"
                         (click)="targetDate.set(selectedDate())"
                       >
                         Reset
@@ -468,9 +530,9 @@ import { PlannerStateService } from '../services/planner-state.service';
                         [attr.data-testid]="'kickoff-day-' + d.iso"
                         (click)="targetDate.set(d.iso)"
                       >
-                        <span class="text-[10px] opacity-75 leading-none">{{ d.letter }}</span>
+                        <span class="text-[11px] muted leading-none">{{ d.letter }}</span>
                         <span class="text-xs font-bold leading-tight">{{ d.dayNum }}</span>
-                        <span class="text-[10px] leading-none opacity-75">
+                        <span class="text-[11px] leading-none muted">
                           {{ d.count > 0 ? d.count : '·' }}
                         </span>
                       </button>
@@ -502,7 +564,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                     max="100"
                     aria-label="Planned day capacity"
                   ></progress>
-                  <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] opacity-80">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] muted">
                     <span>
                       {{ targetDayLoad().totalCount }} {{ targetDayLoad().totalCount === 1 ? 'task' : 'tasks' }}
                       @if (targetDayLoad().overCapacity) {
@@ -525,36 +587,11 @@ import { PlannerStateService } from '../services/planner-state.service';
                 <!-- Carried Over -->
                 @if (carriedOver().length > 0) {
                   <section class="flex flex-col gap-1.5" data-testid="kickoff-carried-over">
-                    <h3 class="text-xs font-bold uppercase tracking-wide text-warning m-0">
+                    <h3 class="text-xs font-bold text-warning m-0">
                       ↻ Carried over ({{ carriedOver().length }})
                     </h3>
                     <div class="flex flex-col gap-1">
-                      @for (t of carriedOver(); track t.id) {
-                        <div class="p-2 rounded-lg border border-warning/40 bg-warning/5 flex items-center justify-between gap-2 text-xs">
-                          <div class="min-w-0 flex-1 flex items-center gap-1.5">
-                            <span class="badge badge-warning badge-xs flex-none">↻{{ t.rolloverCount }}</span>
-                            <span class="break-words leading-snug font-medium min-w-0">{{ t.title }}</span>
-                          </div>
-                          <div class="flex items-center gap-1 flex-none">
-                            @if (!t.sourceTaskId) {
-                              <button
-                                type="button"
-                                class="btn btn-outline btn-xs"
-                                (click)="state.returnToBucket(t.id)"
-                              >
-                                → Bucket
-                              </button>
-                            }
-                            <button
-                              type="button"
-                              class="btn btn-ghost btn-xs text-error"
-                              (click)="state.deleteTask(t.id)"
-                            >
-                              Drop
-                            </button>
-                          </div>
-                        </div>
-                      }
+                      <ng-container [ngTemplateOutlet]="carriedTpl" />
                     </div>
                   </section>
                 }
@@ -562,7 +599,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                 <!-- Planned list for target day -->
                 <section class="flex flex-col gap-2 min-w-0" data-testid="kickoff-planned-list">
                   <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-xs font-bold uppercase tracking-wide opacity-75 m-0">
+                    <h3 class="text-xs font-bold muted m-0">
                       Planned for {{ targetDayLabel() }} ({{ unfinishedActive().length }})
                     </h3>
                     @if (spotlightTask()) {
@@ -571,7 +608,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                   </div>
 
                   @if (unfinishedActive().length === 0) {
-                    <p class="text-xs opacity-65 m-0 py-2">
+                    <p class="text-xs muted m-0 py-2">
                       Nothing planned yet. Pull items from any bucket on the left or add one below.
                     </p>
                   } @else {
@@ -586,7 +623,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                             type="button"
                             class="btn btn-ghost btn-xs px-1 min-h-0 h-5 flex-none"
                             [class.text-warning]="t.spotlight"
-                            [class.opacity-50]="!t.spotlight"
+                            [class.muted]="!t.spotlight"
                             [attr.aria-label]="'Set Main event ' + t.title"
                             [attr.aria-pressed]="'' + Boolean(t.spotlight)"
                             [title]="t.spotlight ? 'Unset Main event' : 'Set as Main event'"
@@ -605,11 +642,20 @@ import { PlannerStateService } from '../services/planner-state.service';
                                 {{ t.title }}
                               </span>
                             </div>
-                            <div class="flex flex-wrap items-center gap-1.5 text-[11px] opacity-65 pl-3.5">
+                            <div class="flex flex-wrap items-center gap-1.5 text-[11px] muted pl-3.5">
                               @if (t.startTime) {
                                 <span class="font-mono">{{ t.startTime }}</span>
                               }
-                              <span>{{ formatDur(t.durationMin) }}</span>
+                              <select
+                                class="select select-bordered select-xs w-auto"
+                                data-testid="kickoff-duration"
+                                [attr.aria-label]="'How long ' + t.title + ' takes'"
+                                (change)="setDuration(t, $event)"
+                              >
+                                @for (d of durationChoices(t.durationMin); track d.min) {
+                                  <option [value]="d.min" [selected]="d.min === t.durationMin">{{ d.label }}</option>
+                                }
+                              </select>
                               @if (t.sourceTaskId) {
                                 <span class="badge badge-ghost badge-xs">From bucket</span>
                               }
@@ -619,7 +665,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                           @if (t.sourceTaskId) {
                             <button
                               type="button"
-                              class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 flex-none opacity-70"
+                              class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 flex-none muted"
                               [attr.aria-label]="'Remove ' + t.title + ' from ' + targetDayLabel()"
                               title="Remove from day (stays in bucket)"
                               (click)="state.deleteTask(t.id)"
@@ -629,7 +675,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                           } @else {
                             <button
                               type="button"
-                              class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 flex-none opacity-75 whitespace-nowrap"
+                              class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 flex-none muted whitespace-nowrap"
                               [attr.aria-label]="'Return ' + t.title + ' to Bucket'"
                               title="Move back to bucket"
                               (click)="state.returnToBucket(t.id)"
@@ -643,7 +689,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                   }
 
                   @if (completedOnTargetCount() > 0 || waitingOnTarget().length > 0) {
-                    <div class="flex flex-wrap items-center gap-2 text-[11px] opacity-70 pt-0.5">
+                    <div class="flex flex-wrap items-center gap-2 text-[11px] muted pt-0.5">
                       @if (completedOnTargetCount() > 0) {
                         <span>✓ {{ completedOnTargetCount() }} already done</span>
                       }
@@ -698,9 +744,20 @@ import { PlannerStateService } from '../services/planner-state.service';
                 }
               </div>
 
+              @if (mobilePane() !== 'plan') {
+                <button
+                  type="button"
+                  class="kickoff-next btn btn-primary btn-sm flex-none"
+                  data-testid="kickoff-next-btn"
+                  (click)="mobilePane.set(mobilePane() === 'leftovers' ? 'buckets' : 'plan')"
+                >
+                  Next: {{ mobilePane() === 'leftovers' ? 'pick tasks' : 'check the day' }}
+                </button>
+              }
               <button
                 type="button"
                 class="btn btn-primary btn-sm flex-none"
+                [class.kickoff-start-wide]="mobilePane() !== 'plan'"
                 data-testid="kickoff-start-day-btn"
                 (click)="close()"
               >
@@ -709,6 +766,35 @@ import { PlannerStateService } from '../services/planner-state.service';
             </footer>
           </div>
         </div>
+
+        <ng-template #carriedTpl>
+                      @for (t of carriedOver(); track t.id) {
+                        <div class="p-2 rounded-lg border border-warning/40 bg-warning/5 flex items-center justify-between gap-2 text-xs">
+                          <div class="min-w-0 flex-1 flex items-center gap-1.5">
+                            <span class="badge badge-warning badge-xs flex-none">↻{{ t.rolloverCount }}</span>
+                            <span class="break-words leading-snug font-medium min-w-0">{{ t.title }}</span>
+                          </div>
+                          <div class="flex items-center gap-1 flex-none">
+                            @if (!t.sourceTaskId) {
+                              <button
+                                type="button"
+                                class="btn btn-outline btn-xs"
+                                (click)="state.returnToBucket(t.id)"
+                              >
+                                → Bucket
+                              </button>
+                            }
+                            <button
+                              type="button"
+                              class="btn btn-ghost btn-xs text-error"
+                              (click)="state.deleteTask(t.id)"
+                            >
+                              Drop
+                            </button>
+                          </div>
+                        </div>
+                      }
+        </ng-template>
 
         <!-- Reusable Bucket Task Card Template -->
         <ng-template #bucketItemTpl let-t let-showCategory="showCategory">
@@ -722,12 +808,12 @@ import { PlannerStateService } from '../services/planner-state.service';
               <span class="text-xs sm:text-[13px] font-medium break-words leading-snug min-w-0 flex-1">
                 {{ t.title }}
               </span>
-              <span class="text-[11px] font-mono opacity-65 flex-none pt-0.5">
+              <span class="text-[11px] font-mono muted flex-none pt-0.5">
                 {{ formatDur(t.durationMin) }}
               </span>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1 text-[10px]">
+            <div class="flex flex-wrap items-center gap-1 text-[11px]">
               @if (t.priority === 'high') {
                 <span class="badge badge-error badge-outline badge-xs">High</span>
               }
@@ -793,7 +879,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                 <div class="flex items-center gap-0.5 flex-none">
                   <button
                     type="button"
-                    class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 opacity-70 hover:text-success"
+                    class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 muted hover:text-success"
                     [attr.aria-label]="'Mark ' + t.title + ' done'"
                     title="Complete in bucket"
                     (click)="state.toggleDone(t.id)"
@@ -802,7 +888,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                   </button>
                   <button
                     type="button"
-                    class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 opacity-70 hover:text-error"
+                    class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 muted hover:text-error"
                     [attr.aria-label]="'Drop ' + t.title"
                     title="Delete from bucket"
                     (click)="state.deleteTask(t.id)"
@@ -818,6 +904,7 @@ import { PlannerStateService } from '../services/planner-state.service';
         <!-- Compact Evening Shutdown Dialog (unchanged) -->
         <div
           class="modal modal-open add-task-modal"
+          dpFocusTrap
           role="dialog"
           aria-modal="true"
           data-testid="evening-shutdown-dialog"
@@ -849,7 +936,7 @@ import { PlannerStateService } from '../services/planner-state.service';
 
               @if (state.activeHabits().length > 0) {
                 <section class="flex flex-col gap-1.5">
-                  <h3 class="text-xs font-bold uppercase tracking-wide opacity-75 m-0">
+                  <h3 class="text-xs font-bold muted m-0">
                     Check off today’s habits
                   </h3>
                   <div class="flex flex-wrap gap-1.5">
@@ -870,7 +957,7 @@ import { PlannerStateService } from '../services/planner-state.service';
 
               @if (eveningUnfinishedActive().length > 0) {
                 <section class="flex flex-col gap-1.5">
-                  <h3 class="text-xs font-bold uppercase tracking-wide opacity-75 m-0">
+                  <h3 class="text-xs font-bold muted m-0">
                     Unfinished ({{ eveningUnfinishedActive().length }})
                   </h3>
                   @for (t of eveningUnfinishedActive(); track t.id) {
@@ -900,7 +987,7 @@ import { PlannerStateService } from '../services/planner-state.service';
               }
 
               <label class="flex flex-col gap-1">
-                <span class="text-xs font-medium opacity-75">First thing tomorrow</span>
+                <span class="text-xs font-medium muted">First thing tomorrow</span>
                 <input
                   type="text"
                   class="input input-bordered input-sm w-full min-h-10"
@@ -957,7 +1044,10 @@ export class DailyRitualModalComponent {
   readonly selectedGoalFilter = signal<string | null>(null);
   readonly showUpcoming = signal(false);
   readonly bucketFilter = signal('');
-  readonly mobilePane = signal<'buckets' | 'plan'>('buckets');
+  readonly mobilePane = signal<'leftovers' | 'buckets' | 'plan'>('buckets');
+  /** Phones keep the bucket filters folded; wider screens always show them. */
+  readonly filtersOpen = signal(false);
+  readonly durationChoices = durationChoices;
   readonly quickTaskDraft = signal('');
 
   private readonly categoryMap = new Map(CATEGORIES.map(c => [c.id, c]));
@@ -1030,6 +1120,14 @@ export class DailyRitualModalComponent {
 
   readonly carriedOver = computed(() =>
     this.targetDayTasks().filter(t => !t.done && t.rolloverCount > 0),
+  );
+  /** The cue counts as handled once a task with the same title is on the day. */
+  readonly cueAdded = computed(() => {
+    const cue = this.yesterdayCue();
+    return this.targetDayTasks().some(t => t.title === cue);
+  });
+  readonly leftoverCount = computed(
+    () => this.carriedOver().length + (this.yesterdayCue() && !this.cueAdded() ? 1 : 0),
   );
   readonly unfinishedActive = computed(() =>
     this.targetDayTasks().filter(t => !t.done && !isWaitingTask(t)),
@@ -1168,7 +1266,7 @@ export class DailyRitualModalComponent {
     this.selectedGoalFilter.set(null);
     this.showUpcoming.set(false);
     this.bucketFilter.set('');
-    this.mobilePane.set('buckets');
+    this.mobilePane.set(this.leftoverCount() > 0 ? 'leftovers' : 'buckets');
     this.quickTaskDraft.set('');
     this.mode.set('morning');
   }
@@ -1246,6 +1344,11 @@ export class DailyRitualModalComponent {
 
   asValue(event: Event): string {
     return (event.target as HTMLInputElement).value;
+  }
+
+  setDuration(task: TaskItem, event: Event): void {
+    const durationMin = Number((event.target as HTMLSelectElement).value);
+    void this.state.updateTask(task.id, { durationMin });
   }
 
   isHabitDone(habitId: string): boolean {

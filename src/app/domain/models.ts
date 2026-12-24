@@ -59,7 +59,7 @@ export const MAX_DURATION_MIN = 480;
 export const MIN_POMODORO_MINUTES = 15;
 export const STUCK_ROLLOVER_THRESHOLD = 3;
 
-export const DURATION_PRESETS = [15, 30, 45, 60, 90] as const;
+export const DURATION_PRESETS = [15, 30, 45, 60, 90, 120, 180, 240] as const;
 export const CAPACITY_PRESETS = [240, 300, 360, 420, 480, 600] as const;
 export const FOCUS_PRESETS = [15, 25, 45, 50] as const;
 export const BREAK_PRESETS = [5, 10] as const;

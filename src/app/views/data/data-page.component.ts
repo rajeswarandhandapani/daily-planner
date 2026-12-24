@@ -54,7 +54,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Appearance</h2>
         <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <span class="text-sm opacity-80">Theme</span>
+          <span class="text-sm muted">Theme</span>
           <select
             class="select select-bordered w-full sm:w-56 min-h-11"
             aria-label="Theme"
@@ -75,7 +75,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
         <h2 class="text-base font-bold m-0">Focus timer</h2>
 
         <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <span class="text-sm opacity-80">Focus session length</span>
+          <span class="text-sm muted">Focus session length</span>
           <select
             class="select select-bordered w-full sm:w-56 min-h-11"
             aria-label="Focus session length"
@@ -91,7 +91,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
         </label>
 
         <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <span class="text-sm opacity-80">Short break length</span>
+          <span class="text-sm muted">Short break length</span>
           <select
             class="select select-bordered w-full sm:w-56 min-h-11"
             aria-label="Short break length"
@@ -107,7 +107,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
         </label>
 
         <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <span class="text-sm opacity-80">Daily deep-work target</span>
+          <span class="text-sm muted">Daily deep-work target</span>
           <select
             class="select select-bordered w-full sm:w-56 min-h-11"
             aria-label="Daily deep-work target"
@@ -165,7 +165,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 
         @for (h of state.settings().habits; track h.id) {
           <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-base-300">
-            <span class="text-sm" [class.opacity-50]="h.archived" [class.line-through]="h.archived">
+            <span class="text-sm" [class.muted]="h.archived" [class.line-through]="h.archived">
               {{ h.name }}
             </span>
             <div class="flex items-center gap-2 text-xs">
@@ -186,7 +186,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
               }
               <button
                 type="button"
-                class="link opacity-80"
+                class="link muted"
                 (click)="state.toggleHabitArchived(h.id)"
               >
                 {{ h.archived ? 'Restore' : 'Archive' }}
@@ -285,7 +285,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
         <h2 class="text-base font-bold m-0">Reminders &amp; calendar</h2>
 
         <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <span class="text-sm opacity-80">Remind me when a scheduled task starts</span>
+          <span class="text-sm muted">Remind me when a scheduled task starts</span>
           <select
             class="select select-bordered w-full sm:w-56 min-h-11"
             aria-label="Task start reminders"
@@ -300,7 +300,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
           </select>
         </label>
         @if (state.settings().taskReminderMin !== null) {
-          <div class="flex flex-wrap items-center gap-2 text-xs opacity-75" data-testid="task-reminder-hint">
+          <div class="flex flex-wrap items-center gap-2 text-xs muted" data-testid="task-reminder-hint">
             @if (taskReminder.notificationStatus() === 'prompt') {
               <span>Notifications aren’t allowed on this device yet.</span>
               <button type="button" class="btn btn-outline btn-xs" (click)="taskReminder.requestPermission()">
@@ -318,7 +318,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
           </div>
         }
 
-        <p class="text-xs opacity-75 m-0">Today’s summary: {{ todaySummary() }}</p>
+        <p class="text-xs muted m-0">Today’s summary: {{ todaySummary() }}</p>
 
         <label class="flex items-center gap-2.5 min-h-11 cursor-pointer">
           <input
@@ -332,7 +332,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
         </label>
 
         <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <span class="text-sm opacity-80">Reminder time</span>
+          <span class="text-sm muted">Reminder time</span>
           <input
             type="time"
             class="input input-bordered w-full sm:w-56 min-h-11"
@@ -376,9 +376,9 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
         <h2 class="text-base font-bold m-0">Backup</h2>
         <p class="text-sm m-0">
           {{ state.tasks().length }} {{ state.tasks().length === 1 ? 'task' : 'tasks' }} saved on
-          this device. Nothing leaves your browser, so download a backup occasionally.
+          this device and synced to your account. Download a backup now and then to keep your own copy.
         </p>
-        <p class="text-xs opacity-75 m-0">
+        <p class="text-xs muted m-0">
           @if (state.lastBackup(); as ts) {
             Last backup: {{ formatTimestampDate(ts) }}
           } @else {

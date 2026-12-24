@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { FocusTrapDirective } from './focus-trap.directive';
 import { FocusTimerService } from '../services/focus-timer.service';
 import { PlannerStateService } from '../services/planner-state.service';
 
@@ -6,6 +7,7 @@ import { PlannerStateService } from '../services/planner-state.service';
   selector: 'dp-focus-complete-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FocusTrapDirective],
   host: {
     '(document:keydown.escape)': 'dismiss()',
   },
@@ -17,6 +19,7 @@ import { PlannerStateService } from '../services/planner-state.service';
       >
         <section
           class="card bg-base-100 border border-base-300 shadow-2xl w-full max-w-md"
+          dpFocusTrap
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="pomodoro-complete-title"
@@ -55,12 +58,12 @@ import { PlannerStateService } from '../services/planner-state.service';
                     </span>
                   }
                 </div>
-                <p class="text-xs opacity-70 m-0 break-words">
+                <p class="text-xs muted m-0 break-words">
                   Task: {{ alert.taskTitle }}
                 </p>
               } @else {
                 <div class="flex flex-wrap items-center gap-2">
-                  <p class="text-sm opacity-85 m-0 break-words">
+                  <p class="text-sm muted m-0 break-words">
                     {{ alert.taskTitle }}
                   </p>
                   @if (focusedSubtask()?.done) {

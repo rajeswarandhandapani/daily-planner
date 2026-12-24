@@ -19,7 +19,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
     <div class="flex flex-col gap-3.5" data-testid="goals-tree-panel">
       <div class="text-center flex flex-col gap-0.5">
         <h1 class="text-xl font-bold tracking-tight m-0">Goal Tree</h1>
-        <p class="text-xs opacity-70 m-0">
+        <p class="text-xs muted m-0">
           Pick a theme or goal to see completed vs uncompleted subtrees and tasks.
         </p>
       </div>
@@ -27,7 +27,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
       @if (flatGoals().length === 0) {
         <section class="card bg-base-100 border border-base-300 shadow-xs">
           <div class="card-body p-6 text-center gap-3 items-center">
-            <p class="text-sm opacity-75 m-0">
+            <p class="text-sm muted m-0">
               No goals or themes yet. Add Annual themes, Quarterly outcomes, or Monthly goals in one place.
             </p>
             <button
@@ -57,7 +57,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
           <div class="card-body p-3 sm:p-4 gap-3">
             <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-end sm:justify-between gap-2.5">
               <label class="flex flex-col gap-1 w-full sm:w-auto sm:flex-1 sm:min-w-[200px]">
-                <span class="text-xs opacity-75 font-medium">Goal or theme</span>
+                <span class="text-xs muted font-medium">Goal or theme</span>
                 <select
                   class="select select-bordered select-sm w-full min-h-9"
                   aria-label="Choose a goal or theme"
@@ -115,7 +115,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
             <div class="flex flex-col gap-1.5 pt-2 border-t border-base-300" data-testid="goal-tree-summary">
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span class="font-semibold">{{ treeSummary().completionPct }}% complete</span>
-                <span class="opacity-75">
+                <span class="muted">
                   {{ treeSummary().doneTasks }} done · {{ treeSummary().openTasks }} remaining tasks
                   · {{ treeSummary().doneGoals }}/{{ treeSummary().totalGoals }} goals
                   @if (treeSummary().focusMinutes > 0) {
@@ -137,7 +137,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
         <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="goal-subtree-view">
           <div class="card-body p-3 sm:p-4 gap-3">
             @if (visibleRoots().length === 0) {
-              <p class="text-sm opacity-70 m-0 text-center py-3">
+              <p class="text-sm muted m-0 text-center py-3">
                 No {{ treeFilter() === 'done' ? 'completed' : 'uncompleted' }} items in this subtree.
               </p>
             } @else {
@@ -160,7 +160,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 @if (hasExpandableChildren(node)) {
                   <button
                     type="button"
-                    class="btn btn-ghost btn-xs w-4 h-5 min-h-0 px-0 flex-none"
+                    class="tree-toggle btn btn-ghost btn-xs w-4 h-5 min-h-0 px-0 flex-none"
                     [attr.aria-expanded]="'' + !isCollapsed(node.goal.id)"
                     [attr.aria-label]="(isCollapsed(node.goal.id) ? 'Expand ' : 'Collapse ') + node.goal.title"
                     (click)="toggleCollapse(node.goal.id)"
@@ -187,14 +187,14 @@ import { PlannerStateService } from '../../services/planner-state.service';
                     class="text-sm font-semibold align-middle break-words"
                     data-testid="goal-tree-node-title"
                     [class.line-through]="node.goal.done"
-                    [class.opacity-60]="node.goal.done"
+                    [class.muted]="node.goal.done"
                   >
                     {{ node.goal.title }}
                   </span>
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-1.5 pl-[22px] sm:pl-0 sm:ml-auto flex-none">
-                <span class="text-[11px] opacity-70 whitespace-nowrap">
+                <span class="text-[11px] muted whitespace-nowrap">
                   {{ node.doneTasks }}/{{ node.totalTasks }} tasks@if (node.focusMinutes > 0) { · {{ formatDur(node.focusMinutes) }}}
                 </span>
                 @if (node.scope === 'year' || node.scope === 'quarter') {
@@ -234,7 +234,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                     <span
                       class="flex-1 min-w-0 break-words leading-snug"
                       [class.line-through]="t.done"
-                      [class.opacity-60]="t.done"
+                      [class.muted]="t.done"
                     >
                       {{ t.title }}
                     </span>

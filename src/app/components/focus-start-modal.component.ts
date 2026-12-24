@@ -8,6 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { FocusTrapDirective } from './focus-trap.directive';
 import { FOCUS_PRESETS, MAX_TITLE_LEN } from '../domain/models';
 import { FocusTimerService } from '../services/focus-timer.service';
 import { PlannerStateService } from '../services/planner-state.service';
@@ -16,6 +17,7 @@ import { PlannerStateService } from '../services/planner-state.service';
   selector: 'dp-focus-start-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FocusTrapDirective],
   host: {
     '(document:keydown.escape)': 'cancel()',
   },
@@ -27,6 +29,7 @@ import { PlannerStateService } from '../services/planner-state.service';
       >
         <section
           class="card bg-base-100 border border-base-300 shadow-2xl w-full max-w-md"
+          dpFocusTrap
           role="dialog"
           aria-modal="true"
           aria-labelledby="focus-start-title"
@@ -69,10 +72,10 @@ import { PlannerStateService } from '../services/planner-state.service';
               <h2 id="focus-start-title" class="text-lg font-bold m-0">
                 What are you focusing on?
               </h2>
-              <p class="text-xs opacity-75 m-0">
+              <p class="text-xs muted m-0">
                 Pick one single thing for this session.
               </p>
-              <p class="text-xs opacity-70 m-0 pt-0.5 break-words">
+              <p class="text-xs muted m-0 pt-0.5 break-words">
                 Task: <span class="font-semibold opacity-100">{{ task.title }}</span>
               </p>
             </div>
@@ -91,7 +94,7 @@ import { PlannerStateService } from '../services/planner-state.service';
 
               <div class="flex flex-col gap-1.5">
                 @if (openSubtasks().length > 0) {
-                  <span class="text-[11px] opacity-65">Or pick one step:</span>
+                  <span class="text-[11px] muted">Or pick one step:</span>
                   <div class="flex flex-wrap gap-1.5">
                     @for (sub of openSubtasks(); track sub.id) {
                       <button
@@ -110,7 +113,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                 <div class="flex items-center justify-between gap-2">
                   <button
                     type="button"
-                    class="link text-xs opacity-75 hover:opacity-100"
+                    class="link text-xs muted hover:opacity-100"
                     data-testid="focus-use-task-btn"
                     (click)="pickSuggestion(task.title)"
                   >

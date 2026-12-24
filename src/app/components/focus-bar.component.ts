@@ -83,7 +83,7 @@ import { FocusTimerService } from '../services/focus-timer.service';
         >
           <span>+ Park</span>
           @if (timer.parkedCount() > 0) {
-            <span class="font-mono text-[10px] opacity-85" data-testid="focus-park-count">
+            <span class="font-mono text-[11px] muted" data-testid="focus-park-count">
               ({{ timer.parkedCount() }})
             </span>
           }

@@ -10,7 +10,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
   template: `
     <div class="text-center flex flex-col gap-1">
       <h1 class="text-xl font-bold tracking-tight m-0">How to use Daily Planner</h1>
-      <p class="text-xs sm:text-sm opacity-70 m-0">
+      <p class="text-xs sm:text-sm muted m-0">
         A simple workflow to turn goals into calm, focused days.
       </p>
     </div>
@@ -22,31 +22,31 @@ import { PlannerStateService } from '../../services/planner-state.service';
           <h2 class="text-base font-bold m-0">1. Plan in 4 simple layers</h2>
           <a routerLink="/plan/goals" class="link text-xs font-medium">Open Goals →</a>
         </div>
-        <p class="text-xs opacity-75 m-0">
+        <p class="text-xs muted m-0">
           Don’t break down the whole year at once. Link Annual → Quarterly → Monthly → Weekly goals into a tree, and break down only this quarter.
         </p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
           <div class="p-3 rounded-lg bg-base-200/70 border border-base-300">
             <div class="font-semibold">Annual themes (2–4)</div>
-            <p class="text-xs opacity-75 m-0 mt-0.5">
+            <p class="text-xs muted m-0 mt-0.5">
               Broad directions for the year — set in Month or Year in Review.
             </p>
           </div>
           <div class="p-3 rounded-lg bg-base-200/70 border border-base-300">
             <div class="font-semibold">Quarterly outcomes (2–3)</div>
-            <p class="text-xs opacity-75 m-0 mt-0.5">
+            <p class="text-xs muted m-0 mt-0.5">
               Concrete 90-day milestones you want to finish this quarter.
             </p>
           </div>
           <div class="p-3 rounded-lg bg-base-200/70 border border-base-300">
             <div class="font-semibold">Bucket (small tasks)</div>
-            <p class="text-xs opacity-75 m-0 mt-0.5">
+            <p class="text-xs muted m-0 mt-0.5">
               Click <b>+ Bucket</b> on a goal to turn it into small 1–2 focus-block tasks linked with <b>◎ Goal</b>.
             </p>
           </div>
           <div class="p-3 rounded-lg bg-base-200/70 border border-base-300">
             <div class="font-semibold">Today (Daily plan)</div>
-            <p class="text-xs opacity-75 m-0 mt-0.5">
+            <p class="text-xs muted m-0 mt-0.5">
               Pull only <b>1–3 tasks</b> into Today each morning so you finish what you plan.
             </p>
           </div>
@@ -63,7 +63,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
             <span class="badge badge-primary badge-sm flex-none mt-0.5">1</span>
             <div>
               <div class="font-semibold">Morning — ☀ Kickoff</div>
-              <p class="text-xs opacity-75 m-0">
+              <p class="text-xs muted m-0">
                 Review what carried over, pick 1–3 realistic tasks, and star one <b>★ Main event</b> to anchor the day.
               </p>
             </div>
@@ -72,7 +72,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
             <span class="badge badge-primary badge-sm flex-none mt-0.5">2</span>
             <div>
               <div class="font-semibold">Focus deeply — ▶ Focus</div>
-              <p class="text-xs opacity-75 m-0">
+              <p class="text-xs muted m-0">
                 Choose a session length (15m, 25m, 45m, or 50m). Drop stray thoughts into the <b>Parking Lot</b> so they save into the <i>Parked</i> category without breaking your flow.
               </p>
             </div>
@@ -81,7 +81,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
             <span class="badge badge-primary badge-sm flex-none mt-0.5">3</span>
             <div>
               <div class="font-semibold">Evening — ☾ Wrap up</div>
-              <p class="text-xs opacity-75 m-0">
+              <p class="text-xs muted m-0">
                 Close the loop and jot down <b>First thing tomorrow</b> so the next morning starts with zero friction.
               </p>
             </div>
@@ -158,6 +158,15 @@ import { PlannerStateService } from '../../services/planner-state.service';
           </div>
           <div>
             <kbd class="kbd kbd-xs">N</kbd> — Quick-add a new task on Today.
+          </div>
+          <div>
+            <b>Typed shortcuts:</b> End a new task with a day, time, length or category, like <b>Dentist Fri 3pm 30m #health</b>. Add <b>!</b> for high priority.
+          </div>
+          <div>
+            <b>Timeline:</b> Switch the Daily plan to <b>Timeline</b> to drag tasks to a time, or select one and use the arrow keys.
+          </div>
+          <div>
+            <b>Swipe:</b> On a phone, swipe a task right to finish it or left to move it to tomorrow.
           </div>
           <div>
             <b>Pop-out focus timer:</b> Pin the floating PiP timer on top of other windows while you work.

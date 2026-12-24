@@ -34,20 +34,30 @@ import {
   weekPlanId,
 } from '../../domain/logic';
 import type { GoalItem, Recurrence, TaskItem } from '../../domain/models';
+import { type QuickParse, describeQuickParse, parseQuickTask } from '../../domain/quick-parse';
+import { toMinutes } from '../../domain/timeline';
 import { copyTextToClipboard } from '../../services/clipboard';
 import { PlannerStateService } from '../../services/planner-state.service';
 import { DailyRitualModalComponent } from '../../components/daily-ritual-modal.component';
+import { DayTimelineComponent } from './day-timeline.component';
 import { HabitStripComponent } from './habit-strip.component';
 import { QuickAddComponent } from './quick-add.component';
 import { TaskCardComponent } from './task-card.component';
 
 const PLAN_VIEW_KEY = 'dp_plan_view';
 
-function readStoredPlanView(): 'list' | 'board' {
+type PlanView = 'list' | 'board' | 'timeline';
+
+function minutesNow(): number {
+  const d = new Date();
+  return d.getHours() * 60 + d.getMinutes();
+}
+
+function readStoredPlanView(): PlanView {
   if (typeof localStorage === 'undefined') return 'list';
   try {
     const val = localStorage.getItem(PLAN_VIEW_KEY);
-    if (val === 'board' || val === 'list') return val;
+    if (val === 'board' || val === 'list' || val === 'timeline') return val;
   } catch {}
   return 'list';
 }
@@ -61,13 +71,12 @@ function readStoredPlanView(): 'list' | 'board' {
     QuickAddComponent,
     TaskCardComponent,
     HabitStripComponent,
+    DayTimelineComponent,
     DailyRitualModalComponent,
   ],
   template: `
     <!-- Command Center Header: Date Switcher, 7-Day Strip & Top-Right Add Task Button -->
     <header class="today-header">
-      <span class="today-header-eyebrow text-xs font-medium opacity-70 truncate">{{ eyebrow() }}</span>
-
       <div class="today-header-date">
         <div class="flex items-center gap-2 max-w-full min-w-0">
           <button
@@ -91,7 +100,7 @@ function readStoredPlanView(): 'list' | 'board' {
         @if (state.selectedDate() !== state.today()) {
           <button
             type="button"
-            class="link text-xs opacity-80"
+            class="link text-xs muted"
             (click)="selectDate(state.today())"
           >
             Back to today →
@@ -113,16 +122,30 @@ function readStoredPlanView(): 'list' | 'board' {
             (click)="selectDate(d.iso)"
           >
             <span class="flex flex-col items-center leading-tight">
-              <span class="text-[10px] opacity-75">{{ d.letter }}</span>
+              <span class="text-[11px] muted">{{ d.letter }}</span>
               <span class="text-xs font-bold">{{ d.dayNum }}</span>
             </span>
           </button>
         }
       </div>
 
+      <div class="today-header-action">
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm min-h-9 gap-1.5 px-2.5"
+          data-testid="open-command-palette-btn"
+          aria-label="Search and commands"
+          title="Search and commands (Cmd/Ctrl+K)"
+          (click)="state.openCommandPalette()"
+        >
+          <svg class="w-5 h-5 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
+          </svg>
+          <kbd class="hidden md:inline-flex kbd kbd-xs">⌘K</kbd>
+        </button>
       <button
         type="button"
-        class="btn btn-primary btn-sm min-h-9 px-3.5 gap-1.5 whitespace-nowrap today-header-action"
+        class="btn btn-primary btn-sm min-h-9 px-3.5 gap-1.5 whitespace-nowrap add-fab"
         data-testid="add-task-fab"
         aria-label="Add task"
         title="Add task (N)"
@@ -139,6 +162,7 @@ function readStoredPlanView(): 'list' | 'board' {
         </svg>
         <span>Add task</span>
       </button>
+      </div>
     </header>
 
     <!-- Compact Daily Habits Strip -->
@@ -184,22 +208,11 @@ function readStoredPlanView(): 'list' | 'board' {
 
       <div class="flex flex-wrap items-center gap-1.5">
         @if (hiddenByLensCount() > 0) {
-          <span class="text-xs opacity-70 flex items-center gap-1.5" data-testid="lens-hidden-hint">
+          <span class="text-xs muted flex items-center gap-1.5" data-testid="lens-hidden-hint">
             <span>{{ hiddenByLensCount() }} hidden by {{ state.contextLens() === 'work' ? 'Work' : 'Personal' }} filter</span>
             <button type="button" class="link" (click)="state.setContextLens('all')">Show all</button>
           </span>
         }
-        <button
-          type="button"
-          class="btn btn-outline btn-xs"
-          data-testid="open-command-palette-btn"
-          aria-label="Search and commands"
-          title="Search & commands (Cmd/Ctrl+K)"
-          (click)="state.openCommandPalette()"
-        >
-          ⌕ Search
-          <kbd class="hidden sm:inline kbd kbd-xs ml-0.5">⌘K</kbd>
-        </button>
         <button
           type="button"
           class="btn btn-outline btn-xs"
@@ -262,20 +275,23 @@ function readStoredPlanView(): 'list' | 'board' {
         >
           <div class="card-body p-3 sm:p-4 gap-3">
             <!-- Daily Plan Header -->
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="plan-head flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-col gap-0.5 min-w-0">
                 <h2 class="text-sm sm:text-base font-bold m-0">Daily plan</h2>
                 @if (load().totalCount > 0 || load().focusedMin > 0) {
-                  <span class="text-xs opacity-75" data-testid="today-progress-summary">
+                  <span class="text-xs muted" data-testid="today-progress-summary">
                     {{ load().doneCount }}/{{ load().totalCount }} done
                     @if (load().focusedMin > 0) {
                       · {{ formatDur(load().focusedMin) }} focused
+                    }
+                    @if (load().plannedMin > load().doneMin) {
+                      · <span data-testid="time-left">{{ formatDur(load().plannedMin - load().doneMin) }} left</span>
                     }
                   </span>
                 }
               </div>
 
-              <div class="flex items-center gap-2 flex-wrap">
+              <div class="plan-head-tools flex items-center gap-2 flex-wrap">
                 @if (dailyFocusTarget() > 0) {
                   <div
                     class="deep-work-meter"
@@ -314,7 +330,7 @@ function readStoredPlanView(): 'list' | 'board' {
                   </button>
                   <button
                     type="button"
-                    class="btn btn-xs border-0"
+                    class="btn btn-xs border-0 plan-view-board"
                     [class.btn-primary]="planView() === 'board'"
                     [class.btn-ghost]="planView() !== 'board'"
                     [attr.aria-pressed]="'' + (planView() === 'board')"
@@ -322,6 +338,17 @@ function readStoredPlanView(): 'list' | 'board' {
                     (click)="setPlanView('board')"
                   >
                     Board
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs border-0"
+                    [class.btn-primary]="planView() === 'timeline'"
+                    [class.btn-ghost]="planView() !== 'timeline'"
+                    [attr.aria-pressed]="'' + (planView() === 'timeline')"
+                    data-testid="plan-view-timeline"
+                    (click)="setPlanView('timeline')"
+                  >
+                    Timeline
                   </button>
                 </div>
               </div>
@@ -337,7 +364,7 @@ function readStoredPlanView(): 'list' | 'board' {
             }
 
             @if (filteredTasks().length === 0) {
-              <div class="py-4 text-center text-sm opacity-75">
+              <div class="py-4 text-center text-sm muted">
                 @if (visibleTasks().length > 0 && state.contextLens() !== 'all') {
                   No {{ state.contextLens() === 'work' ? 'Work' : 'Personal' }} tasks for {{ pullTargetLabel() }}.
                   <button type="button" class="link ml-1" (click)="state.setContextLens('all')">Show all</button>
@@ -349,10 +376,23 @@ function readStoredPlanView(): 'list' | 'board' {
               </div>
             } @else {
               <div class="flex flex-col gap-3">
+                @if (activeFilteredTasks().length === 0 && waitingTasks().length === 0) {
+                  <p class="m-0 py-3 text-center text-sm" data-testid="plan-all-done">
+                    Everything planned for {{ pullTargetLabel() }} is done.
+                  </p>
+                }
+
+                @if (planView() === 'timeline') {
+                  <dp-day-timeline
+                    [tasks]="timelineTasks()"
+                    [nowMin]="isToday() ? nowMin() : null"
+                    (edit)="quickAdd.openEdit($event)"
+                  />
+                } @else {
                 @if (spotlightTask(); as main) {
                   <section class="flex flex-col gap-2 pb-2 border-b border-base-300" data-testid="spotlight-section">
                     <div class="flex items-center justify-between gap-2">
-                      <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0 text-warning">
+                      <h3 class="text-xs font-bold flex items-center gap-1.5 m-0 text-warning">
                         <span>★ Main event</span>
                       </h3>
                     </div>
@@ -363,17 +403,17 @@ function readStoredPlanView(): 'list' | 'board' {
                 @if (scheduledTasks().length > 0) {
                   <section class="flex flex-col gap-2" data-testid="scheduled-section">
                     <div class="flex items-center justify-between gap-2">
-                      <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0">
+                      <h3 class="text-xs font-bold flex items-center gap-1.5 m-0">
                         <span>Scheduled</span>
                       </h3>
-                      <span class="text-xs opacity-65">{{ scheduledDoneCount() }}/{{ scheduledTasks().length }}</span>
+                      <span class="text-xs muted">{{ scheduledTasks().length }}</span>
                     </div>
                     <div
                       [class.plan-list-grid]="planView() === 'list'"
                       [class.sticky-board-grid]="planView() === 'board'"
                     >
                       @for (t of scheduledTasks(); track t.id) {
-                        <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" [showCategory]="true" />
+                        <dp-task-card [task]="t" [conflict]="conflicts().has(t.id)" [showCategory]="true" [now]="isNow(t)" />
                       }
                     </div>
                   </section>
@@ -389,11 +429,11 @@ function readStoredPlanView(): 'list' | 'board' {
                     @for (group of untimedGroups(); track group.category.id) {
                       <section class="flex flex-col gap-2" [attr.data-category]="group.category.id">
                         <div class="flex items-center justify-between gap-2">
-                          <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0">
+                          <h3 class="text-xs font-bold flex items-center gap-1.5 m-0">
                             <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
                             <span>{{ group.category.label }}</span>
                           </h3>
-                          <span class="text-xs opacity-65">{{ group.doneCount }}/{{ group.totalCount }}</span>
+                          <span class="text-xs muted">{{ group.totalCount }}</span>
                         </div>
                         <div
                           [class.plan-list-grid]="planView() === 'list'"
@@ -408,11 +448,13 @@ function readStoredPlanView(): 'list' | 'board' {
                   </div>
                 }
 
+                }
+
                 @if (waitingTasks().length > 0) {
                   <section class="flex flex-col gap-2 pt-2 border-t border-base-300" data-testid="waiting-section">
                     <button
                       type="button"
-                      class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer text-xs font-bold uppercase tracking-wide opacity-75"
+                      class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer text-xs font-bold muted"
                       data-testid="waiting-section-toggle"
                       [attr.aria-expanded]="'' + isWaitingExpanded()"
                       (click)="isWaitingExpanded.set(!isWaitingExpanded())"
@@ -427,6 +469,27 @@ function readStoredPlanView(): 'list' | 'board' {
                       >
                         @for (t of waitingTasks(); track t.id) {
                           <dp-task-card [task]="t" [conflict]="false" [showCategory]="true" />
+                        }
+                      </div>
+                    }
+                  </section>
+                }
+
+                @if (doneTasks().length > 0 && planView() !== 'timeline') {
+                  <section class="flex flex-col gap-2 pt-2 border-t border-base-300" data-testid="done-section">
+                    <button
+                      type="button"
+                      class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer text-xs font-bold"
+                      data-testid="done-section-toggle"
+                      [attr.aria-expanded]="'' + isDoneExpanded()"
+                      (click)="isDoneExpanded.set(!isDoneExpanded())"
+                    >
+                      {{ isDoneExpanded() ? '▾' : '▸' }} {{ doneTasks().length }} done
+                    </button>
+                    @if (isDoneExpanded()) {
+                      <div class="plan-list-grid">
+                        @for (t of doneTasks(); track t.id) {
+                          <dp-task-card [task]="t" [showCategory]="true" />
                         }
                       </div>
                     }
@@ -447,7 +510,7 @@ function readStoredPlanView(): 'list' | 'board' {
                 aria-label="Quick add task to selected day"
                 data-testid="inline-quick-add-input"
                 [value]="inlineTaskDraft()"
-                (input)="inlineTaskDraft.set(asInputValue($event))"
+                (input)="onInlineInput($event)"
               />
               <button
                 type="submit"
@@ -457,6 +520,12 @@ function readStoredPlanView(): 'list' | 'board' {
                 Add
               </button>
             </form>
+            @if (inlineParse(); as p) {
+              <p class="m-0 -mt-1 text-xs flex flex-wrap items-center gap-x-2" data-testid="quick-parse-preview">
+                <span>Adds “{{ p.title }}” with {{ describe(p) }}.</span>
+                <button type="button" class="link" (click)="keepInlineAsTyped.set(true)">Keep as typed</button>
+              </p>
+            }
           </div>
         </section>
 
@@ -493,7 +562,7 @@ function readStoredPlanView(): 'list' | 'board' {
                     <div class="flex items-start justify-between gap-2 text-xs py-1">
                       <div class="flex items-start gap-2 min-w-0 flex-1">
                         @if (entry.timeLabel) {
-                          <span class="font-mono opacity-60 flex-none pt-0.5">{{ entry.timeLabel }}</span>
+                          <span class="font-mono muted flex-none pt-0.5">{{ entry.timeLabel }}</span>
                         }
                         @if (entry.colorVar) {
                           <i class="cat-dot mt-1" [style.background]="'var(' + entry.colorVar + ')'"></i>
@@ -503,7 +572,7 @@ function readStoredPlanView(): 'list' | 'board' {
                             {{ entry.focusGoal || entry.taskTitle }}
                           </div>
                           @if (entry.focusGoal && entry.focusGoal !== entry.taskTitle) {
-                            <div class="opacity-65 break-words">{{ entry.taskTitle }}</div>
+                            <div class="muted break-words">{{ entry.taskTitle }}</div>
                           }
                         </div>
                       </div>
@@ -526,7 +595,7 @@ function readStoredPlanView(): 'list' | 'board' {
           <div class="card-body p-3 sm:p-4 gap-2.5">
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-sm sm:text-base font-bold m-0">This week’s goals</h2>
-              <a routerLink="/plan/week" class="link text-xs opacity-80 whitespace-nowrap">
+              <a routerLink="/plan/week" class="link text-xs muted whitespace-nowrap">
                 @if (weeklyGoals().length > 0) {
                   {{ weeklyGoalsDone() }}/{{ weeklyGoals().length }} · Week →
                 } @else {
@@ -535,7 +604,7 @@ function readStoredPlanView(): 'list' | 'board' {
               </a>
             </div>
             @if (weeklyGoals().length === 0) {
-              <p class="text-xs opacity-70 m-0">
+              <p class="text-xs muted m-0">
                 Keep your weekly targets visible while planning each day.
               </p>
             } @else {
@@ -550,7 +619,7 @@ function readStoredPlanView(): 'list' | 'board' {
                         [attr.aria-label]="'Toggle weekly goal ' + g.title"
                         (change)="state.toggleGoal(currentWeekPlanId(), g.id)"
                       />
-                      <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.opacity-60]="g.done">
+                      <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.muted]="g.done">
                         {{ g.title }}
                       </span>
                     </label>
@@ -627,11 +696,11 @@ function readStoredPlanView(): 'list' | 'board' {
                   @for (group of bucketCategoryGroups(); track group.category.id) {
                     <div class="flex flex-col gap-1.5" [attr.data-bucket-category]="group.category.id">
                       <div class="flex items-center justify-between gap-2">
-                        <h3 class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 m-0">
+                        <h3 class="text-xs font-bold flex items-center gap-1.5 m-0">
                           <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
                           <span>{{ group.category.label }}</span>
                         </h3>
-                        <span class="text-xs opacity-65">{{ group.totalCount }}</span>
+                        <span class="text-xs muted">{{ group.totalCount }}</span>
                       </div>
 
                       @for (t of group.tasks; track t.id) {
@@ -658,7 +727,7 @@ function readStoredPlanView(): 'list' | 'board' {
                               >
                                 {{ t.title }}
                               </button>
-                              <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs opacity-80">
+                              <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs muted">
                                 @if (t.priority === 'high') {
                                   <span class="badge badge-error badge-outline badge-xs">High</span>
                                 }
@@ -741,7 +810,7 @@ function readStoredPlanView(): 'list' | 'board' {
                     }
                   </span>
                 </button>
-                <span class="text-[11px] opacity-60">Future goals &amp; months</span>
+                <span class="text-[11px] muted">Future goals &amp; months</span>
               </div>
 
               @if (isUpcomingExpanded()) {
@@ -760,7 +829,7 @@ function readStoredPlanView(): 'list' | 'board' {
                         >
                           {{ item.task.title }}
                         </button>
-                        <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs opacity-80">
+                        <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs muted">
                           <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="upcoming-period-badge">
                             Starts {{ item.periodLabel }}
                           </span>
@@ -819,7 +888,7 @@ function readStoredPlanView(): 'list' | 'board' {
               >
                 <span>{{ isNoteExpanded() ? '▾' : '▸' }} Daily note</span>
               </button>
-              <span class="text-xs opacity-65" data-testid="note-status">{{ noteStatus() }}</span>
+              <span class="text-xs muted" data-testid="note-status">{{ noteStatus() }}</span>
             </div>
             @if (isNoteExpanded()) {
               <textarea
@@ -851,13 +920,16 @@ export class TodayPageComponent {
 
   readonly noteDraft = signal('');
   readonly noteStatus = signal('');
-  readonly planView = signal<'list' | 'board'>(readStoredPlanView());
+  readonly planView = signal<PlanView>(readStoredPlanView());
   readonly isNoteExpanded = signal(true);
   readonly inlineTaskDraft = signal('');
   readonly isBucketExpanded = signal(true);
   readonly isUpcomingExpanded = signal(false);
   readonly isFocusLogExpanded = signal(false);
   readonly isWaitingExpanded = signal(false);
+  readonly isDoneExpanded = signal(false);
+  readonly keepInlineAsTyped = signal(false);
+  readonly nowMin = signal(minutesNow());
   readonly dismissedHandoffDate = signal<string | null>(null);
   readonly selectedBucketIds = signal<Set<string>>(new Set());
 
@@ -866,11 +938,7 @@ export class TodayPageComponent {
   private loadedRevision = -1;
   private lastSyncedNote = '';
 
-  readonly eyebrow = computed(() => {
-    const iso = this.state.selectedDate();
-    if (iso !== this.state.today()) return 'Daily command center';
-    return longDate(iso).split(',')[0] || 'Daily command center';
-  });
+  readonly isToday = computed(() => this.state.selectedDate() === this.state.today());
 
   readonly heading = computed(() => {
     const iso = this.state.selectedDate();
@@ -1000,7 +1068,12 @@ export class TodayPageComponent {
 
   readonly waitingTasks = computed(() => this.filteredTasks().filter(isWaitingTask));
   readonly activeFilteredTasks = computed(() =>
-    this.filteredTasks().filter(t => !isWaitingTask(t)),
+    this.filteredTasks().filter(t => !t.done && !isWaitingTask(t)),
+  );
+  readonly doneTasks = computed(() => this.filteredTasks().filter(t => t.done));
+  readonly timelineTasks = computed(() => [...this.activeFilteredTasks(), ...this.doneTasks()]);
+  readonly inlineParse = computed(() =>
+    this.keepInlineAsTyped() ? null : parseQuickTask(this.inlineTaskDraft(), this.state.today()),
   );
   readonly spotlightTask = computed(
     () => this.activeFilteredTasks().find(t => t.spotlight) ?? null,
@@ -1020,9 +1093,6 @@ export class TodayPageComponent {
 
   readonly scheduledTasks = computed(() =>
     sortTimedTasks(this.remainingActiveTasks().filter(t => t.startTime !== null)),
-  );
-  readonly scheduledDoneCount = computed(
-    () => this.scheduledTasks().filter(t => t.done).length,
   );
   readonly untimedGroups = computed(() =>
     groupTasksByCategory(this.remainingActiveTasks().filter(t => t.startTime === null)),
@@ -1052,6 +1122,9 @@ export class TodayPageComponent {
         this.noteStatus.set('');
       }
     });
+
+    const clock = setInterval(() => this.nowMin.set(minutesNow()), 30_000);
+    this.destroyRef.onDestroy(() => clearInterval(clock));
 
     if (typeof document !== 'undefined') {
       const onKey = (e: KeyboardEvent) => {
@@ -1113,7 +1186,7 @@ export class TodayPageComponent {
     void this.state.createTaskFromGoal(goal, this.state.selectedDate());
   }
 
-  setPlanView(mode: 'list' | 'board'): void {
+  setPlanView(mode: PlanView): void {
     this.planView.set(mode);
     if (typeof localStorage === 'undefined') return;
     try {
@@ -1131,15 +1204,43 @@ export class TodayPageComponent {
 
   async submitInlineTask(event: Event): Promise<void> {
     event.preventDefault();
-    const title = this.inlineTaskDraft().trim();
-    if (!title) return;
-    const category = this.state.contextLens() === 'personal' ? 'personal' : 'work';
+    const typed = this.inlineTaskDraft().trim();
+    if (!typed) return;
+    const parsed = this.inlineParse();
+    const date = parsed?.date ?? this.state.selectedDate();
     const created = await this.state.addTask({
-      title,
-      date: this.state.selectedDate(),
-      category,
+      title: parsed?.title ?? typed,
+      date,
+      startTime: parsed?.startTime ?? null,
+      durationMin: parsed?.durationMin,
+      priority: parsed?.high ? 'high' : 'normal',
+      category: parsed?.category ?? (this.state.contextLens() === 'personal' ? 'personal' : 'work'),
     });
-    if (created) this.inlineTaskDraft.set('');
+    if (!created) return;
+    this.inlineTaskDraft.set('');
+    this.keepInlineAsTyped.set(false);
+    if (date !== this.state.selectedDate()) {
+      this.toast.show(`Added “${created.title}” to ${shortDate(date)}.`, {
+        label: 'Open day',
+        run: () => this.selectDate(date),
+      });
+    }
+  }
+
+  onInlineInput(event: Event): void {
+    const val = this.asInputValue(event);
+    this.inlineTaskDraft.set(val);
+    if (!val.trim()) this.keepInlineAsTyped.set(false);
+  }
+
+  describe(p: QuickParse): string {
+    return describeQuickParse(p);
+  }
+
+  isNow(t: TaskItem): boolean {
+    if (!this.isToday() || !t.startTime) return false;
+    const start = toMinutes(t.startTime);
+    return this.nowMin() >= start && this.nowMin() < start + t.durationMin;
   }
 
   toggleBucket(): void {

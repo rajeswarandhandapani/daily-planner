@@ -8,6 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { FocusTrapDirective } from './focus-trap.directive';
 import { ToastService } from '../kit/toast.service';
 import {
   CATEGORIES,
@@ -53,6 +54,7 @@ const NEW_SENTINEL = '__new__';
   selector: 'dp-goal-builder-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FocusTrapDirective],
   host: {
     '(document:keydown.escape)': 'onEscape()',
   },
@@ -60,6 +62,7 @@ const NEW_SENTINEL = '__new__';
     @if (state.goalBuilderSeed()) {
       <div
         class="modal modal-open add-task-modal"
+        dpFocusTrap
         role="dialog"
         aria-modal="true"
         aria-labelledby="goal-builder-heading"
@@ -84,7 +87,7 @@ const NEW_SENTINEL = '__new__';
             <!-- 1. Annual theme -->
             <div class="flex flex-col gap-1.5">
               <div class="flex items-center justify-between gap-2">
-                <label class="text-xs font-semibold opacity-80" for="gb-annual-select">
+                <label class="text-xs font-semibold muted" for="gb-annual-select">
                   1. Annual theme
                 </label>
                 <select
@@ -129,7 +132,7 @@ const NEW_SENTINEL = '__new__';
             <!-- 2. Quarterly outcome -->
             <div class="flex flex-col gap-1.5">
               <div class="flex items-center justify-between gap-2">
-                <label class="text-xs font-semibold opacity-80" for="gb-quarter-select">
+                <label class="text-xs font-semibold muted" for="gb-quarter-select">
                   2. Quarterly outcome
                 </label>
                 <select
@@ -175,7 +178,7 @@ const NEW_SENTINEL = '__new__';
             <!-- 3. Monthly goal -->
             <div class="flex flex-col gap-1.5">
               <div class="flex items-center justify-between gap-2">
-                <label class="text-xs font-semibold opacity-80" for="gb-month-select">
+                <label class="text-xs font-semibold muted" for="gb-month-select">
                   3. Monthly goal
                 </label>
                 <select
@@ -219,10 +222,10 @@ const NEW_SENTINEL = '__new__';
 
             <!-- 4. Tasks -->
             <div class="flex flex-col gap-1.5 pt-2 border-t border-base-300">
-              <label class="text-xs font-semibold opacity-80" for="gb-tasks-input">
+              <label class="text-xs font-semibold muted" for="gb-tasks-input">
                 4. Tasks (optional, one per line)
               </label>
-              <span class="text-[11px] opacity-70" data-testid="gb-task-target-hint">
+              <span class="text-[11px] muted" data-testid="gb-task-target-hint">
                 {{ taskTargetHint() }}
               </span>
               <textarea
@@ -264,7 +267,7 @@ const NEW_SENTINEL = '__new__';
                 </div>
 
                 <label class="flex items-center gap-1.5 text-xs">
-                  <span class="opacity-75">Category</span>
+                  <span class="muted">Category</span>
                   <select
                     class="select select-bordered select-xs w-auto"
                     aria-label="Task category"
