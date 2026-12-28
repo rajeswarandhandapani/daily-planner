@@ -429,8 +429,12 @@ function readStoredPlanView(): PlanView {
                     [class.border-base-300]="scheduledTasks().length > 0"
                   >
                     @for (group of untimedGroups(); track group.category.id) {
-                      <section class="flex flex-col gap-2" [attr.data-category]="group.category.id">
-                        <div class="flex items-center justify-between gap-2">
+                      <section
+                        class="dp-cat-card shadow-xs"
+                        [attr.data-category]="group.category.id"
+                        [attr.data-cat]="group.category.id"
+                      >
+                        <div class="dp-cat-head px-3 py-2 border-b border-base-300/70 flex items-center justify-between gap-2">
                           <h3 class="text-xs font-bold flex items-center gap-1.5 m-0">
                             <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
                             <span>{{ group.category.label }}</span>
@@ -438,6 +442,7 @@ function readStoredPlanView(): PlanView {
                           <span class="text-xs muted">{{ group.totalCount }}</span>
                         </div>
                         <div
+                          class="p-2.5"
                           [class.plan-list-grid]="planView() === 'list'"
                           [class.sticky-board-grid]="planView() === 'board'"
                         >
@@ -610,48 +615,54 @@ function readStoredPlanView(): PlanView {
                 Keep your weekly targets visible while planning each day.
               </p>
             } @else {
-              <div class="flex flex-col gap-1.5">
+              <div class="flex flex-col gap-2">
                 @for (g of weeklyGoals(); track g.id) {
-                  <div class="flex flex-wrap items-center gap-1.5 text-sm">
-                    <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                  <div class="p-2 rounded-lg bg-base-200/45 border border-base-300/80 flex flex-col gap-1.5 min-w-0">
+                    <label class="flex items-start gap-2 cursor-pointer min-w-0">
                       <input
                         type="checkbox"
-                        class="checkbox checkbox-xs checkbox-primary flex-none"
+                        class="checkbox checkbox-xs checkbox-primary flex-none mt-0.5"
                         [checked]="g.done"
                         [attr.aria-label]="'Toggle weekly goal ' + g.title"
                         (change)="state.toggleGoal(currentWeekPlanId(), g.id)"
                       />
-                      <span class="flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.muted]="g.done">
+                      <span class="text-xs sm:text-[13px] font-medium leading-snug flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.muted]="g.done">
                         {{ g.title }}
                       </span>
                     </label>
-                    @if (goalProgressLabel(g.id); as prog) {
-                      <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
-                        {{ prog }}
-                      </span>
+                    @if (goalProgressLabel(g.id) || !g.done) {
+                      <div class="pl-6 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+                        @if (goalProgressLabel(g.id); as prog) {
+                          <span class="badge badge-ghost badge-xs whitespace-nowrap" data-testid="goal-progress-badge">
+                            {{ prog }}
+                          </span>
+                        } @else {
+                          <span></span>
+                        }
+                        @if (!g.done) {
+                          <button
+                            type="button"
+                            class="btn btn-xs px-2 flex-none"
+                            [class.btn-primary]="linkingGoalId() === g.id"
+                            [class.btn-outline]="linkingGoalId() !== g.id"
+                            data-testid="goal-link-tasks-btn"
+                            [attr.aria-expanded]="'' + (linkingGoalId() === g.id)"
+                            [attr.aria-label]="'Link tasks to goal ' + g.title"
+                            (click)="toggleGoalLink(g.id)"
+                          >
+                            Link tasks
+                          </button>
+                        }
+                      </div>
                     }
-                    @if (!g.done) {
-                      <button
-                        type="button"
-                        class="btn btn-xs px-1.5 flex-none"
-                        [class.btn-primary]="linkingGoalId() === g.id"
-                        [class.btn-ghost]="linkingGoalId() !== g.id"
-                        data-testid="goal-link-tasks-btn"
-                        [attr.aria-expanded]="'' + (linkingGoalId() === g.id)"
-                        [attr.aria-label]="'Link tasks to goal ' + g.title"
-                        (click)="toggleGoalLink(g.id)"
-                      >
-                        Link tasks
-                      </button>
+                    @if (linkingGoalId() === g.id) {
+                      <dp-goal-link-panel
+                        [goal]="g"
+                        [scopeDates]="[state.selectedDate()]"
+                        (closed)="linkingGoalId.set(null)"
+                      />
                     }
                   </div>
-                  @if (linkingGoalId() === g.id) {
-                    <dp-goal-link-panel
-                      [goal]="g"
-                      [scopeDates]="[state.selectedDate()]"
-                      (closed)="linkingGoalId.set(null)"
-                    />
-                  }
                 }
               </div>
             }
@@ -706,8 +717,12 @@ function readStoredPlanView(): PlanView {
               @if (isBucketExpanded()) {
                 <div class="bucket-scroll-area flex flex-col gap-2.5">
                   @for (group of bucketCategoryGroups(); track group.category.id) {
-                    <div class="flex flex-col gap-1.5" [attr.data-bucket-category]="group.category.id">
-                      <div class="flex items-center justify-between gap-2">
+                    <section
+                      class="dp-cat-card shadow-xs"
+                      [attr.data-bucket-category]="group.category.id"
+                      [attr.data-cat]="group.category.id"
+                    >
+                      <div class="dp-cat-head px-3 py-2 border-b border-base-300/70 flex items-center justify-between gap-2">
                         <h3 class="text-xs font-bold flex items-center gap-1.5 m-0">
                           <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
                           <span>{{ group.category.label }}</span>
@@ -715,9 +730,10 @@ function readStoredPlanView(): PlanView {
                         <span class="text-xs muted">{{ group.totalCount }}</span>
                       </div>
 
+                      <div class="p-2 flex flex-col gap-1.5">
                       @for (t of group.tasks; track t.id) {
                         <div
-                          class="p-2 rounded-lg cat-tint flex items-center justify-between gap-2"
+                          class="p-2 rounded-lg bg-base-100 border border-base-300/80 flex items-center justify-between gap-2"
                           [attr.data-bucket-task]="t.id"
                           [attr.data-cat]="t.category"
                         >
@@ -793,7 +809,8 @@ function readStoredPlanView(): PlanView {
                           </div>
                         </div>
                       }
-                    </div>
+                      </div>
+                    </section>
                   }
                 </div>
               }
@@ -846,8 +863,11 @@ function readStoredPlanView(): PlanView {
                             Starts {{ item.periodLabel }}
                           </span>
                           @if (item.goalTitle) {
-                            <span class="badge badge-ghost badge-xs max-w-[160px] truncate" [attr.title]="item.goalTitle">
-                              ◎ {{ item.goalTitle }}
+                            <span
+                              class="badge badge-ghost badge-xs max-w-[180px] overflow-hidden justify-start"
+                              [attr.title]="item.goalTitle"
+                            >
+                              <span class="truncate">◎ {{ item.goalTitle }}</span>
                             </span>
                           }
                           @if (item.task.priority === 'high') {

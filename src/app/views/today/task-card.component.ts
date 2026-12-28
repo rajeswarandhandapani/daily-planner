@@ -197,11 +197,11 @@ const SWIPE_MAX_PX = 130;
 
             @if (linkedGoalTitle(); as gTitle) {
               <span
-                class="badge badge-secondary badge-outline badge-xs max-w-[160px] truncate"
+                class="badge badge-secondary badge-outline badge-xs max-w-[190px] overflow-hidden justify-start"
                 data-testid="goal-badge"
                 [attr.title]="'Goal: ' + gTitle"
               >
-                ◎ {{ gTitle }}
+                <span class="truncate">◎ {{ gTitle }}</span>
               </span>
             }
 

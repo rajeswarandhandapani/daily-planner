@@ -127,8 +127,11 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
             </div>
             <div class="flex flex-wrap items-center gap-1.5 pl-7 sm:pl-0 sm:ml-auto flex-none">
               @if (g.parentGoalId && state.goalTitleById()[g.parentGoalId]) {
-                <span class="badge badge-ghost badge-xs max-w-[170px] truncate" [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]">
-                  ↳ {{ state.goalTitleById()[g.parentGoalId] }}
+                <span
+                  class="badge badge-ghost badge-xs max-w-[190px] overflow-hidden justify-start"
+                  [attr.title]="'Under: ' + state.goalTitleById()[g.parentGoalId]"
+                >
+                  <span class="truncate">↳ {{ state.goalTitleById()[g.parentGoalId] }}</span>
                 </span>
               }
               @if (goalProgressLabel(g.id); as prog) {

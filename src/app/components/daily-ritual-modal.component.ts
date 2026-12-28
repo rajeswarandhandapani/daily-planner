@@ -827,8 +827,11 @@ import { PlannerStateService } from '../services/planner-state.service';
                 <span class="badge badge-info badge-outline badge-xs">↻ {{ rec }}</span>
               }
               @if (!showCategory && t.goalId && state.goalTitleById()[t.goalId]) {
-                <span class="badge badge-secondary badge-outline badge-xs max-w-[170px] truncate">
-                  ↳ {{ state.goalTitleById()[t.goalId] }}
+                <span
+                  class="badge badge-secondary badge-outline badge-xs max-w-[190px] overflow-hidden justify-start"
+                  [attr.title]="state.goalTitleById()[t.goalId]"
+                >
+                  <span class="truncate">↳ {{ state.goalTitleById()[t.goalId] }}</span>
                 </span>
               }
               @if (upcomingInfoMap().get(t.id); as up) {
