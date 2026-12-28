@@ -13,6 +13,7 @@ import {
   dayLoad,
   dayPomodoroCount,
   dayStatus,
+  deduplicatePulledSlices,
   detectConflicts,
   effectiveBucketMonth,
   filterTasksByLens,
@@ -61,6 +62,7 @@ import {
   quarterPlanId,
   recurrenceShortLabel,
   reminderSummary,
+  rolloverTo,
   searchPlanner,
   shiftMonth,
   sortTasksByPriority,
@@ -1638,4 +1640,216 @@ test('groupTasksByGoal orders by scope, sorts priorities, and puts unlinked/orph
   );
   assert.deepEqual(groups[2].tasks.map(t => t.id), ['m-high', 'm-norm']);
   assert.deepEqual(groups[4].tasks.map(t => t.id), ['orphan', 'unlinked-low']);
+});
+
+test('deduplicatePulledSlices collapses duplicate (sourceTaskId, date) slices, merges metadata, and remaps sessions', () => {
+  const bucketParent = task({ id: 'parent', date: null, title: 'Mainframe Batch Job 5' });
+  const carriedSlice = task({
+    id: 't-old',
+    sourceTaskId: 'parent',
+    date: '2026-12-28',
+    rolloverCount: 4,
+    priority: 'normal',
+    notes: '',
+    startTime: null,
+    createdAt: '2026-12-20T09:00:00Z',
+  });
+  const freshSlice = task({
+    id: 't-fresh',
+    sourceTaskId: 'parent',
+    date: '2026-12-28',
+    rolloverCount: 0,
+    priority: 'high',
+    top3: true,
+    spotlight: true,
+    startTime: '10:00',
+    notes: 'Check job log',
+    createdAt: '2026-12-28T08:00:00Z',
+  });
+  const otherDaySlice = task({
+    id: 't-other-day',
+    sourceTaskId: 'parent',
+    date: '2026-12-29',
+  });
+  const standaloneA = task({ id: 'solo-a', date: '2026-12-28', title: 'Same title' });
+  const standaloneB = task({ id: 'solo-b', date: '2026-12-28', title: 'Same title' });
+
+  // Also test done: true wins over done: false on the same day
+  const doneParent = task({ id: 'p-done', date: null });
+  const doneSlice = task({
+    id: 'd-done',
+    sourceTaskId: 'p-done',
+    date: '2026-12-28',
+    done: true,
+    completedAt: '2026-12-28T10:00:00Z',
+    rolloverCount: 0,
+  });
+  const openSlice = task({
+    id: 'd-open',
+    sourceTaskId: 'p-done',
+    date: '2026-12-28',
+    done: false,
+    rolloverCount: 3,
+    spotlight: true,
+  });
+
+  const days = {
+    '2026-12-28': {
+      date: '2026-12-28',
+      habits: {},
+      note: '',
+      sessions: [
+        { id: 's-1', taskId: 't-fresh', kind: 'focus', minutes: 25, endedAt: '2026-12-28T09:30:00Z', completed: true },
+        { id: 's-2', taskId: 'd-open', kind: 'focus', minutes: 10, endedAt: '2026-12-28T11:00:00Z', completed: false },
+      ],
+    },
+  };
+
+  const res = deduplicatePulledSlices(
+    [bucketParent, carriedSlice, freshSlice, otherDaySlice, standaloneA, standaloneB, doneParent, doneSlice, openSlice],
+    days,
+  );
+
+  assert.equal(res.changed, true);
+  // t-fresh has 25m focus vs t-old 0m focus, so t-fresh survives and absorbs rolloverCount=4
+  assert.equal(res.tasks.find(t => t.id === 't-old'), undefined);
+  const survived = res.tasks.find(t => t.id === 't-fresh');
+  assert.ok(survived);
+  assert.equal(survived.rolloverCount, 4);
+  assert.equal(survived.priority, 'high');
+  assert.equal(survived.top3, true);
+  assert.equal(survived.spotlight, true);
+  assert.equal(survived.startTime, '10:00');
+  assert.equal(survived.notes, 'Check job log');
+
+  // Done slice wins over open slice; spotlight is cleared on done survivor
+  assert.equal(res.tasks.find(t => t.id === 'd-open'), undefined);
+  const survivedDone = res.tasks.find(t => t.id === 'd-done');
+  assert.ok(survivedDone);
+  assert.equal(survivedDone.done, true);
+  assert.equal(survivedDone.rolloverCount, 3);
+  assert.equal(survivedDone.spotlight, undefined);
+
+  // Remapped focus session from dropped d-open -> surviving d-done
+  assert.equal(res.changedDays.length, 1);
+  assert.equal(res.days['2026-12-28'].sessions.find(s => s.id === 's-1')?.taskId, 't-fresh');
+  assert.equal(res.days['2026-12-28'].sessions.find(s => s.id === 's-2')?.taskId, 'd-done');
+
+  // Distinct dates and standalone tasks remain untouched
+  assert.ok(res.tasks.find(t => t.id === 't-other-day'));
+  assert.ok(res.tasks.find(t => t.id === 'solo-a'));
+  assert.ok(res.tasks.find(t => t.id === 'solo-b'));
+});
+
+test('rolloverTo skips Bucket slices already on target date and keeps only newest candidate per sourceTaskId', () => {
+  const list = [
+    task({ id: 'b-existing', date: null }),
+    task({ id: 's-target', sourceTaskId: 'b-existing', date: '2026-12-28' }),
+    task({ id: 's-old-dup', sourceTaskId: 'b-existing', date: '2026-12-24' }),
+
+    task({ id: 'b-two', date: null }),
+    task({ id: 's-older', sourceTaskId: 'b-two', date: '2026-12-23' }),
+    task({ id: 's-newer', sourceTaskId: 'b-two', date: '2026-12-26' }),
+
+    task({ id: 'solo', date: '2026-12-25' }),
+  ];
+
+  const res = rolloverTo(list, ['s-old-dup', 's-older', 's-newer', 'solo'], '2026-12-28');
+  assert.equal(res.movedCount, 2);
+  assert.equal(res.tasks.find(t => t.id === 's-old-dup')?.date, '2026-12-24');
+  assert.equal(res.tasks.find(t => t.id === 's-older')?.date, '2026-12-23');
+  assert.equal(res.tasks.find(t => t.id === 's-newer')?.date, '2026-12-28');
+  assert.equal(res.tasks.find(t => t.id === 'solo')?.date, '2026-12-28');
+});
+
+test('sync-merge.ts: deduplicates pulled Bucket slices, tombstones dropped IDs, and remaps remote focus sessions', () => {
+  const localLedger = emptySyncLedger();
+  localLedger.tasks['t-carried'] = 1000;
+  localLedger.days['2026-12-28'] = 1000;
+
+  const localCarried = task({
+    id: 't-carried',
+    sourceTaskId: 'parent-1',
+    date: '2026-12-28',
+    rolloverCount: 4,
+    createdAt: '2026-12-18T09:00:00Z',
+  });
+  const remoteFresh = task({
+    id: 't-remote-fresh',
+    sourceTaskId: 'parent-1',
+    date: '2026-12-28',
+    rolloverCount: 0,
+    createdAt: '2026-12-28T08:00:00Z',
+  });
+
+  const merged = mergePlannerChunks(
+    {
+      tasks: [localCarried],
+      days: [
+        {
+          date: '2026-12-28',
+          habits: {},
+          note: '',
+          sessions: [
+            { id: 'fs-local', taskId: 't-carried', kind: 'focus', minutes: 25, endedAt: '2026-12-28T09:00:00Z', completed: true },
+          ],
+        },
+      ],
+      plans: [],
+      settings: DEFAULT_SETTINGS,
+      ledger: localLedger,
+    },
+    [
+      {
+        chunkId: 'tasks-2026-12',
+        updatedAt: 2000,
+        deleted: false,
+        data: {
+          v: 1,
+          kind: 'tasks',
+          records: {
+            't-remote-fresh': { item: remoteFresh, _updatedAt: 2000 },
+          },
+        },
+      },
+      {
+        chunkId: 'days-2026-12',
+        updatedAt: 2000,
+        deleted: false,
+        data: {
+          v: 1,
+          kind: 'days',
+          records: {
+            '2026-12-28': {
+              item: {
+                date: '2026-12-28',
+                habits: {},
+                note: '',
+                sessions: [
+                  { id: 'fs-remote', taskId: 't-remote-fresh', kind: 'focus', minutes: 10, endedAt: '2026-12-28T10:00:00Z', completed: false },
+                ],
+              },
+              _updatedAt: 2000,
+            },
+          },
+        },
+      },
+    ],
+  );
+
+  assert.equal(merged.changed, true);
+  assert.equal(merged.tasks.length, 1);
+  assert.equal(merged.tasks[0].id, 't-carried');
+  assert.equal(merged.ledger.deletedTasks['t-remote-fresh']?.chunkId, 'tasks-2026-12');
+  assert.ok(merged.localWinsChunks.includes('tasks-2026-12'));
+  assert.ok(merged.localWinsChunks.includes('days-2026-12'));
+  const day = merged.days.find(d => d.date === '2026-12-28');
+  assert.ok(day);
+  assert.deepEqual(
+    day.sessions.map(s => ({ id: s.id, taskId: s.taskId })),
+    [
+      { id: 'fs-local', taskId: 't-carried' },
+      { id: 'fs-remote', taskId: 't-carried' },
+    ],
+  );
 });

@@ -1,7 +1,7 @@
 // Pure domain chunking and multi-device merge logic for Daily Planner cloud sync.
 
 import { mergeRecordMap, type ExportedChunk, type PulledChunk } from '../kit/cloud-sync';
-import { cleanSettings } from './logic';
+import { cleanSettings, deduplicatePulledSlices } from './logic';
 import type { DayRecord, PeriodPlan, PlannerSettings, TaskItem } from './models';
 
 export const PLANS_CHUNK_ID = 'plans';
@@ -449,6 +449,34 @@ export function mergePlannerChunks(
       } else if (localTs > remoteTs) {
         localWinsChunks.add(SETTINGS_CHUNK_ID);
       }
+    }
+  }
+
+  const dedup = deduplicatePulledSlices(
+    Array.from(taskMap.values()),
+    Object.fromEntries(dayMap),
+  );
+  if (dedup.changed) {
+    changed = true;
+    const now = Date.now();
+    for (const rem of dedup.removed) {
+      taskMap.delete(rem.id);
+      const cid = taskChunkId(rem);
+      delete ledger.tasks[rem.id];
+      ledger.deletedTasks[rem.id] = { chunkId: cid, deletedAt: now };
+      localWinsChunks.add(cid);
+    }
+    for (const upd of dedup.updatedTasks) {
+      taskMap.set(upd.id, upd);
+      const cid = taskChunkId(upd);
+      ledger.tasks[upd.id] = Math.max(ledger.tasks[upd.id] ?? 0, now);
+      localWinsChunks.add(cid);
+    }
+    for (const day of dedup.changedDays) {
+      dayMap.set(day.date, day);
+      const cid = dayChunkId(day.date);
+      ledger.days[day.date] = Math.max(ledger.days[day.date] ?? 0, now);
+      localWinsChunks.add(cid);
     }
   }
 

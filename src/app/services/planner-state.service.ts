@@ -10,6 +10,7 @@ import {
   buildGoalTree,
   carryForwardPending,
   cleanSettings,
+  deduplicatePulledSlices,
   effectiveBucketMonth,
   focusByTask,
   formatMonthKey,
@@ -177,6 +178,9 @@ export class PlannerStateService {
   readonly activeTimerMinutes = signal<number | null>(null);
 
   private initialized = false;
+  private initStarted = false;
+  private storeLoadSeq = 0;
+  private reloadPromise: Promise<void> | null = null;
   private pendingCarryForwardAfterInit = false;
   private carryForwardInFlight = false;
   private readonly undoneCarryForward = new Map<string, Set<string>>();
@@ -198,14 +202,15 @@ export class PlannerStateService {
   }
 
   async init(): Promise<void> {
-    if (this.initialized) return;
-    this.initialized = true;
+    if (this.initStarted) return;
+    this.initStarted = true;
     const now = localToday();
     this.today.set(now);
     this.selectedDate.set(now);
     this.weekMonday.set(mondayOf(now));
     this.month.set(monthKey(now));
 
+    const loadSeq = ++this.storeLoadSeq;
     const [tasks, dayList, planList, rawSettings, lastBackup, lastReminder] = await Promise.all([
       this.store.getAllTasks(),
       this.store.getAllDays(),
@@ -215,18 +220,25 @@ export class PlannerStateService {
       this.store.getKv<string>('lastReminder'),
     ]);
 
-    this.tasks.set(tasks);
-    const dayMap: Record<string, DayRecord> = {};
-    for (const d of dayList) dayMap[d.date] = d;
-    this.days.set(dayMap);
+    if (loadSeq === this.storeLoadSeq) {
+      this.tasks.set(tasks);
+      const dayMap: Record<string, DayRecord> = {};
+      for (const d of dayList) dayMap[d.date] = d;
+      this.days.set(dayMap);
 
-    const planMap: Record<string, PeriodPlan> = {};
-    for (const p of planList) planMap[p.id] = p;
-    this.plans.set(planMap);
+      const planMap: Record<string, PeriodPlan> = {};
+      for (const p of planList) planMap[p.id] = p;
+      this.plans.set(planMap);
 
-    this.settings.set(cleanSettings(rawSettings));
+      this.settings.set(cleanSettings(rawSettings));
+    }
     this.lastBackup.set(lastBackup ?? null);
     this.lastReminder.set(lastReminder ?? null);
+
+    if (this.reloadPromise) {
+      await this.reloadPromise;
+    }
+    this.initialized = true;
 
     // Avoid racing ahead of an in-flight cloud sync pull on boot, which could carry forward
     // tasks that were already completed or deleted on another device. When signed in and syncing,
@@ -242,24 +254,36 @@ export class PlannerStateService {
   }
 
   async reloadFromStore(opts?: { resetEphemeral?: boolean }): Promise<void> {
-    const [tasks, dayList, planList, rawSettings] = await Promise.all([
-      this.store.getAllTasks(),
-      this.store.getAllDays(),
-      this.store.getAllPlans(),
-      this.store.getKv<PlannerSettings>('settings'),
-    ]);
-    this.tasks.set(tasks);
-    const dayMap: Record<string, DayRecord> = {};
-    for (const d of dayList) dayMap[d.date] = d;
-    this.days.set(dayMap);
+    const loadSeq = ++this.storeLoadSeq;
+    const work = (async () => {
+      const [tasks, dayList, planList, rawSettings] = await Promise.all([
+        this.store.getAllTasks(),
+        this.store.getAllDays(),
+        this.store.getAllPlans(),
+        this.store.getKv<PlannerSettings>('settings'),
+      ]);
+      if (loadSeq !== this.storeLoadSeq) return;
+      this.tasks.set(tasks);
+      const dayMap: Record<string, DayRecord> = {};
+      for (const d of dayList) dayMap[d.date] = d;
+      this.days.set(dayMap);
 
-    const planMap: Record<string, PeriodPlan> = {};
-    for (const p of planList) planMap[p.id] = p;
-    this.plans.set(planMap);
+      const planMap: Record<string, PeriodPlan> = {};
+      for (const p of planList) planMap[p.id] = p;
+      this.plans.set(planMap);
 
-    this.settings.set(cleanSettings(rawSettings));
-    if (opts?.resetEphemeral !== false) {
-      this.dataRevision.update(n => n + 1);
+      this.settings.set(cleanSettings(rawSettings));
+      if (opts?.resetEphemeral !== false) {
+        this.dataRevision.update(n => n + 1);
+      }
+    })();
+    this.reloadPromise = work;
+    try {
+      await work;
+    } finally {
+      if (this.reloadPromise === work) {
+        this.reloadPromise = null;
+      }
     }
   }
 
@@ -285,6 +309,23 @@ export class PlannerStateService {
     }
   }
 
+  private async deduplicateLocalSlices(): Promise<void> {
+    const res = deduplicatePulledSlices(this.tasks(), this.days());
+    if (!res.changed) return;
+
+    this.tasks.set(res.tasks);
+    this.days.set(res.days);
+    if (res.updatedTasks.length > 0) {
+      await this.store.putTasks(res.updatedTasks);
+    }
+    for (const rem of res.removed) {
+      await this.store.deleteTask(rem.id);
+    }
+    for (const day of res.changedDays) {
+      await this.store.putDay(day);
+    }
+  }
+
   async runAutoCarryForward(todayIso = this.today()): Promise<void> {
     if (!this.initialized) {
       this.pendingCarryForwardAfterInit = true;
@@ -293,6 +334,7 @@ export class PlannerStateService {
     if (this.carryForwardInFlight) return;
     this.carryForwardInFlight = true;
     try {
+      await this.deduplicateLocalSlices();
       const skipIds = this.undoneCarryForward.get(todayIso);
       const res = carryForwardPending(this.tasks(), todayIso, skipIds);
       if (res.movedCount === 0) return;
@@ -469,6 +511,25 @@ export class PlannerStateService {
     if (!current) return false;
 
     const targetDate = patch.date !== undefined ? patch.date : current.date;
+    if (current.sourceTaskId && targetDate !== null && targetDate !== current.date) {
+      const hasSibling = this.tasks().some(
+        t => t.id !== id && t.date === targetDate && t.sourceTaskId === current.sourceTaskId,
+      );
+      if (hasSibling) {
+        const destLabel = targetDate === this.today() ? 'Today' : shortDate(targetDate);
+        this.toast.show(`“${current.title}” is already in ${destLabel}’s plan.`);
+        return false;
+      }
+    }
+    if (current.sourceTaskId && targetDate === null) {
+      const hasParentInBucket = this.tasks().some(
+        t => t.id === current.sourceTaskId && t.date === null,
+      );
+      if (hasParentInBucket) {
+        this.toast.show('This task is already in your Bucket.');
+        return false;
+      }
+    }
     const nextTop3 = patch.top3 ?? current.top3;
     if (nextTop3 && top3CountOnScope(this.tasks(), targetDate, id) >= MAX_TOP3) {
       this.toast.show(`Already ${MAX_TOP3} Top 3 priorities on that scope.`);
@@ -783,6 +844,25 @@ export class PlannerStateService {
   ): Promise<void> {
     const current = this.tasks().find(t => t.id === id);
     if (!current || current.date === targetDate) return;
+    if (current.sourceTaskId && targetDate !== null) {
+      const hasSibling = this.tasks().some(
+        t => t.id !== id && t.date === targetDate && t.sourceTaskId === current.sourceTaskId,
+      );
+      if (hasSibling) {
+        const destLabel = targetDate === this.today() ? 'Today' : shortDate(targetDate);
+        this.toast.show(`“${current.title}” is already in ${destLabel}’s plan.`);
+        return;
+      }
+    }
+    if (current.sourceTaskId && targetDate === null) {
+      const hasParentInBucket = this.tasks().some(
+        t => t.id === current.sourceTaskId && t.date === null,
+      );
+      if (hasParentInBucket) {
+        this.toast.show('This task is already in your Bucket.');
+        return;
+      }
+    }
     const prev = { ...current, subtasks: current.subtasks.map(s => ({ ...s })) };
 
     let nextTop3 = current.top3;
@@ -926,7 +1006,10 @@ export class PlannerStateService {
   async rolloverTasks(ids: string[], targetIso: string): Promise<void> {
     if (!ids.length) return;
     const res = rolloverTo(this.tasks(), ids, targetIso);
-    if (res.movedCount === 0) return;
+    if (res.movedCount === 0) {
+      this.toast.show('Selected task(s) are already in that day’s plan.');
+      return;
+    }
 
     this.tasks.set(res.tasks);
     const movedSet = new Set(res.previous.map(p => p.id));
@@ -1421,11 +1504,16 @@ export class PlannerStateService {
   }
 
   async applyRestoredBackup(data: BackupData): Promise<void> {
-    await this.store.replaceAll(data.tasks, data.days, data.plans, data.settings);
-    this.tasks.set(data.tasks);
-    const dayMap: Record<string, DayRecord> = {};
-    for (const d of data.days) dayMap[d.date] = d;
-    this.days.set(dayMap);
+    const rawDayMap: Record<string, DayRecord> = {};
+    for (const d of data.days) rawDayMap[d.date] = d;
+    const dedup = deduplicatePulledSlices(data.tasks, rawDayMap);
+    const nextTasks = dedup.tasks;
+    const nextDayMap = dedup.days;
+    const nextDays = Object.values(nextDayMap);
+
+    await this.store.replaceAll(nextTasks, nextDays, data.plans, data.settings);
+    this.tasks.set(nextTasks);
+    this.days.set(nextDayMap);
     const planMap: Record<string, PeriodPlan> = {};
     for (const p of data.plans) planMap[p.id] = p;
     this.plans.set(planMap);

@@ -1297,19 +1297,193 @@ export interface RolloverResult {
   previous: TaskItem[];
 }
 
+export interface DeduplicateSlicesResult {
+  tasks: TaskItem[];
+  days: Record<string, DayRecord>;
+  removed: TaskItem[];
+  updatedTasks: TaskItem[];
+  changedDays: DayRecord[];
+  changed: boolean;
+}
+
+/**
+ * Collapses duplicate Bucket-linked slices that share the same `(sourceTaskId, date)` into a
+ * single deterministic survivor, merging non-empty metadata and re-pointing any logged focus
+ * sessions on `days` from dropped duplicate IDs to the survivor ID.
+ */
+export function deduplicatePulledSlices(
+  allTasks: readonly TaskItem[],
+  days: Record<string, DayRecord> = {},
+): DeduplicateSlicesResult {
+  const groups = new Map<string, TaskItem[]>();
+  for (const t of allTasks) {
+    if (t.date === null || !t.sourceTaskId) continue;
+    const key = `${t.sourceTaskId}\0${t.date}`;
+    let list = groups.get(key);
+    if (!list) {
+      list = [];
+      groups.set(key, list);
+    }
+    list.push(t);
+  }
+
+  const focusMinByTask = new Map<string, number>();
+  for (const day of Object.values(days)) {
+    for (const s of day.sessions ?? []) {
+      if (s.kind !== 'focus' || !s.taskId || s.minutes <= 0) continue;
+      focusMinByTask.set(s.taskId, (focusMinByTask.get(s.taskId) ?? 0) + s.minutes);
+    }
+  }
+
+  const removed: TaskItem[] = [];
+  const updatedTasks: TaskItem[] = [];
+  const removedIds = new Set<string>();
+  const survivorReplacements = new Map<string, TaskItem>();
+  const droppedToSurvivor = new Map<string, string>();
+
+  for (const list of groups.values()) {
+    if (list.length <= 1) continue;
+    const sorted = [...list].sort((a, b) => {
+      if (a.done !== b.done) return a.done ? -1 : 1;
+      const fa = focusMinByTask.get(a.id) ?? 0;
+      const fb = focusMinByTask.get(b.id) ?? 0;
+      if (fa !== fb) return fb - fa;
+      if (a.rolloverCount !== b.rolloverCount) return b.rolloverCount - a.rolloverCount;
+      const createdCmp = a.createdAt.localeCompare(b.createdAt);
+      if (createdCmp !== 0) return createdCmp;
+      return a.id.localeCompare(b.id);
+    });
+
+    const survivor = sorted[0];
+    const dropped = sorted.slice(1);
+    const merged: TaskItem = {
+      ...survivor,
+      subtasks: survivor.subtasks.map(s => ({ ...s })),
+    };
+
+    let maxRollover = merged.rolloverCount;
+    let hasHigh = merged.priority === 'high';
+    let hasTop3 = merged.top3;
+    let hasSpotlight = merged.spotlight === true;
+    let bestSubtasks = merged.subtasks;
+
+    for (const d of dropped) {
+      removed.push(d);
+      removedIds.add(d.id);
+      droppedToSurvivor.set(d.id, survivor.id);
+
+      if (d.rolloverCount > maxRollover) maxRollover = d.rolloverCount;
+      if (d.priority === 'high') hasHigh = true;
+      if (d.top3) hasTop3 = true;
+      if (d.spotlight === true) hasSpotlight = true;
+      if (merged.startTime === null && d.startTime !== null) merged.startTime = d.startTime;
+      if (!merged.waitingOn?.trim() && d.waitingOn?.trim()) {
+        merged.waitingOn = d.waitingOn.trim();
+      }
+      if (!merged.notes.trim() && d.notes.trim()) merged.notes = d.notes;
+      if (d.subtasks.length > bestSubtasks.length) {
+        bestSubtasks = d.subtasks.map(s => ({ ...s }));
+      }
+    }
+
+    merged.rolloverCount = maxRollover;
+    merged.priority = hasHigh ? 'high' : merged.priority;
+    merged.top3 = hasTop3;
+    merged.subtasks = bestSubtasks;
+    if (hasSpotlight && !merged.done && !isWaitingTask(merged)) {
+      merged.spotlight = true;
+    } else if (merged.spotlight) {
+      delete merged.spotlight;
+    }
+
+    if (JSON.stringify(merged) !== JSON.stringify(survivor)) {
+      survivorReplacements.set(survivor.id, merged);
+      updatedTasks.push(merged);
+    }
+  }
+
+  if (removed.length === 0) {
+    return {
+      tasks: [...allTasks],
+      days,
+      removed: [],
+      updatedTasks: [],
+      changedDays: [],
+      changed: false,
+    };
+  }
+
+  const nextTasks = allTasks
+    .filter(t => !removedIds.has(t.id))
+    .map(t => survivorReplacements.get(t.id) ?? t);
+
+  const nextDays: Record<string, DayRecord> = { ...days };
+  const changedDays: DayRecord[] = [];
+  for (const [dateKey, day] of Object.entries(days)) {
+    if (!day.sessions?.some(s => s.taskId && droppedToSurvivor.has(s.taskId))) continue;
+    const cloned: DayRecord = {
+      date: day.date,
+      habits: { ...day.habits },
+      note: day.note,
+      sessions: day.sessions.map(s => {
+        const mapped = s.taskId ? droppedToSurvivor.get(s.taskId) : undefined;
+        return mapped ? { ...s, taskId: mapped } : { ...s };
+      }),
+      ...(day.firstThingNext ? { firstThingNext: day.firstThingNext } : {}),
+      ...(day.shutdownAt ? { shutdownAt: day.shutdownAt } : {}),
+    };
+    nextDays[dateKey] = cloned;
+    changedDays.push(cloned);
+  }
+
+  return {
+    tasks: nextTasks,
+    days: nextDays,
+    removed,
+    updatedTasks,
+    changedDays,
+    changed: true,
+  };
+}
+
 export function rolloverTo(
   allTasks: readonly TaskItem[],
   ids: readonly string[],
   targetIso: string,
 ): RolloverResult {
   const idSet = new Set(ids);
+  const alreadyInTarget = bucketIdsInPlan(allTasks, targetIso);
+  const newestCandidateBySource = new Map<string, TaskItem>();
+  for (const t of allTasks) {
+    if (!idSet.has(t.id) || t.date === targetIso || !t.sourceTaskId) continue;
+    if (alreadyInTarget.has(t.sourceTaskId)) continue;
+    const prev = newestCandidateBySource.get(t.sourceTaskId);
+    if (
+      !prev ||
+      (t.date ?? '') > (prev.date ?? '') ||
+      (t.date === prev.date && t.createdAt > prev.createdAt)
+    ) {
+      newestCandidateBySource.set(t.sourceTaskId, t);
+    }
+  }
+
+  const eligibleIds = new Set<string>();
+  for (const t of allTasks) {
+    if (!idSet.has(t.id) || t.date === targetIso) continue;
+    if (t.sourceTaskId) {
+      if (alreadyInTarget.has(t.sourceTaskId)) continue;
+      if (newestCandidateBySource.get(t.sourceTaskId)?.id !== t.id) continue;
+    }
+    eligibleIds.add(t.id);
+  }
+
   const previous: TaskItem[] = [];
   let targetTop3 = top3CountOnScope(allTasks, targetIso);
   let movedCount = 0;
   let demotedTop3Count = 0;
 
   const updated = allTasks.map(t => {
-    if (!idSet.has(t.id) || t.date === targetIso) return t;
+    if (!eligibleIds.has(t.id)) return t;
     previous.push({ ...t, subtasks: t.subtasks.map(s => ({ ...s })) });
     movedCount += 1;
     let nextTop3 = t.top3;
