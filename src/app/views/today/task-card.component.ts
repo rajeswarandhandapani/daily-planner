@@ -489,6 +489,24 @@ const SWIPE_MAX_PX = 130;
                   </select>
                 </label>
               }
+
+              @if (availableGoals().length > 0) {
+                <label class="flex flex-col gap-1 min-w-0">
+                  <span class="text-xs muted">Goal</span>
+                  <select
+                    class="select select-bordered select-sm w-auto max-w-[220px]"
+                    aria-label="Edit linked goal"
+                    data-testid="edit-goal-select"
+                    [value]="editGoalId()"
+                    (change)="editGoalId.set(asValue($event))"
+                  >
+                    <option value="">None</option>
+                    @for (g of availableGoals(); track g.id) {
+                      <option [value]="g.id" [selected]="g.id === editGoalId()">{{ g.label }}</option>
+                    }
+                  </select>
+                </label>
+              }
             </div>
 
             <label class="flex flex-col gap-1">
@@ -648,10 +666,17 @@ export class TaskCardComponent {
   readonly editCategory = signal<CategoryId>('work');
   readonly editPriority = signal<Priority>('normal');
   readonly editRecurrence = signal<Recurrence>('none');
+  readonly editGoalId = signal('');
   readonly editWaitingOn = signal('');
   readonly editNotes = signal('');
   readonly newSubtask = signal('');
   readonly isWaiting = computed(() => isWaitingTask(this.task()));
+  readonly availableGoals = computed(() =>
+    this.state.goalOptionsForDate(
+      this.editDate() || this.task().date || this.state.selectedDate(),
+      this.editGoalId(),
+    ),
+  );
 
   readonly focusedMin = computed(() => this.state.focusMinutesByTask()[this.task().id] ?? 0);
   readonly pomodoroSessions = computed(
@@ -749,6 +774,7 @@ export class TaskCardComponent {
       this.editCategory.set(t.category);
       this.editPriority.set(t.priority);
       this.editRecurrence.set(t.recurrence ?? 'none');
+      this.editGoalId.set(t.goalId ?? '');
       this.editWaitingOn.set(t.waitingOn ?? '');
       this.editNotes.set(t.notes);
     }
@@ -798,6 +824,7 @@ export class TaskCardComponent {
       waitingOn: this.editWaitingOn().trim() || null,
       notes: this.editNotes(),
       recurrence: this.task().sourceTaskId ? 'none' : this.editRecurrence(),
+      goalId: this.editGoalId() || null,
     });
     if (ok) this.editing.set(false);
   }

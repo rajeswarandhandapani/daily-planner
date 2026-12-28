@@ -27,12 +27,8 @@ import {
   formatPlanPeriodLabel,
   isMonthKey,
   monthKey,
-  monthPlanId,
   planStartIso,
-  quarterPlanId,
   shiftMonth,
-  weekPlanId,
-  yearPlanId,
 } from '../../domain/logic';
 import { type QuickParse, describeQuickParse, parseQuickTask } from '../../domain/quick-parse';
 import { PlannerStateService } from '../../services/planner-state.service';
@@ -432,33 +428,9 @@ export class QuickAddComponent {
     isMonthKey(this.bucketMonth()) ? this.bucketMonth() : monthKey(this.selectedDate()),
   );
 
-  readonly availableGoals = computed(() => {
-    const anchor = this.taskDate() || this.selectedDate();
-    const ym = monthKey(anchor);
-    const scopes: Array<{ id: string; tag: string }> = [
-      { id: weekPlanId(anchor), tag: 'Week' },
-      { id: monthPlanId(ym), tag: 'Month' },
-      { id: quarterPlanId(ym), tag: 'Quarter' },
-      { id: yearPlanId(ym), tag: 'Year' },
-    ];
-    const plans = this.state.plans();
-    const seen = new Set<string>();
-    const out: Array<{ id: string; label: string }> = [];
-    const currentId = this.goalId();
-    for (const scope of scopes) {
-      for (const g of plans[scope.id]?.goals ?? []) {
-        if (seen.has(g.id)) continue;
-        if (g.done && g.id !== currentId) continue;
-        seen.add(g.id);
-        out.push({ id: g.id, label: `${scope.tag}: ${g.title}` });
-      }
-    }
-    if (currentId && !seen.has(currentId)) {
-      const title = this.state.goalTitleById()[currentId];
-      if (title) out.push({ id: currentId, label: title });
-    }
-    return out;
-  });
+  readonly availableGoals = computed(() =>
+    this.state.goalOptionsForDate(this.taskDate() || this.selectedDate(), this.goalId()),
+  );
 
   readonly editingTask = computed(() => {
     const id = this.editingTaskId();

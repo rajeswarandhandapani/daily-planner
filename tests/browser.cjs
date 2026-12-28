@@ -304,16 +304,20 @@ async function noOverflow(page, label) {
   await page
     .locator('[data-category="household"] dp-task-card button.tick')
     .click();
-  // Finished tasks fold into "1 done"; expanding shows them struck through
+  // Finished tasks show expanded by default with line-through and can be collapsed
   const doneSection = page.locator('[data-testid="done-section"]');
-  await doneSection.locator('[data-testid="done-section-toggle"]', { hasText: '1 done' }).waitFor();
-  assert.equal(await page.locator('dp-task-card article.is-done').count(), 0, 'finished tasks start folded');
-  await doneSection.locator('[data-testid="done-section-toggle"]').click();
+  const doneToggle = doneSection.locator('[data-testid="done-section-toggle"]');
+  await doneToggle.filter({ hasText: '1 done' }).waitFor();
+  assert.equal(await doneToggle.getAttribute('aria-expanded'), 'true', 'finished tasks start expanded');
   await doneSection.locator('article.is-done').waitFor();
   const strikeCss = await doneSection
     .locator('.task-title')
     .evaluate(el => getComputedStyle(el).textDecorationLine);
   assert.match(strikeCss, /line-through/, 'completed task title is visibly struck out');
+  await doneToggle.click();
+  await doneSection.locator('[data-testid="done-section-toggle"][aria-expanded="false"]').waitFor();
+  await doneToggle.click();
+  await doneSection.locator('article.is-done').waitFor();
   // Parent still exists in bucket, shows "Done today ✓", and must NOT show an option to pull again into Today
   await page.locator('[data-bucket-category="household"] [data-testid="done-today-badge"]', { hasText: 'Done today ✓' }).waitFor();
   assert.equal(
@@ -903,8 +907,11 @@ async function noOverflow(page, label) {
   await page.getByRole('textbox', { name: 'New weekly goal' }).fill('Finish Q4 launch');
   await page.locator('[data-testid="week-goals"] button[type="submit"]').click();
   await page.getByText('Finish Q4 launch').waitFor();
-  await page.locator('[data-testid="week-goals"] [data-testid="goal-to-bucket-btn"]').first().click();
-  await page.locator('[data-testid="week-undated"]').getByText('Finish Q4 launch').waitFor();
+  await page.locator('[data-testid="week-goals"] [data-testid="goal-link-tasks-btn"]').first().click();
+  await page.locator('[data-testid="goal-link-panel"] [data-testid="goal-child-task-input"]').fill('Draft launch checklist');
+  await page.locator('[data-testid="goal-link-panel"] [data-testid="goal-child-task-submit"]').click();
+  await page.locator('[data-testid="goal-link-panel"]').getByRole('button', { name: 'Done' }).click();
+  await page.locator('[data-testid="week-undated"]').getByText('Draft launch checklist').waitFor();
   await page.locator('[data-testid="week-goals"] [data-testid="goal-progress-badge"]', { hasText: '0/1 tasks' }).waitFor();
   await page.getByRole('button', { name: 'Move Pay electric bill later' }).click();
   await page.locator('[data-week-day="2026-11-26"]').getByText('Pay electric bill').waitFor();
@@ -922,7 +929,10 @@ async function noOverflow(page, label) {
   await page.locator('[data-testid="quarter-parent-select"]').selectOption({ label: 'Ship calm tools' });
   await page.locator('[data-testid="quarter-goals"] button[type="submit"]').click();
   await page.locator('[data-testid="quarter-goals"]').getByText('Reach 100 focus hours').waitFor();
-  await page.locator('[data-testid="quarter-goals"] [data-testid="goal-to-bucket-btn"]').first().click();
+  await page.locator('[data-testid="quarter-goals"] [data-testid="goal-link-tasks-btn"]').first().click();
+  await page.locator('[data-testid="goal-link-panel"] [data-testid="goal-child-task-input"]').fill('Protect morning deep work');
+  await page.locator('[data-testid="goal-link-panel"] [data-testid="goal-child-task-submit"]').click();
+  await page.locator('[data-testid="goal-link-panel"]').getByRole('button', { name: 'Done' }).click();
   await page.locator('[data-testid="quarter-goals"] [data-testid="goal-progress-badge"]', { hasText: '0/1 tasks' }).waitFor();
   await page.locator('[data-testid="year-goals"] [data-testid="goal-progress-badge"]', { hasText: '0/1 tasks' }).waitFor();
   await page.locator('[data-testid="month-goals"]').waitFor();
@@ -1097,12 +1107,12 @@ async function noOverflow(page, label) {
   );
   const upcomingToggle = page.locator('[data-testid="upcoming-bucket-toggle"]');
   await upcomingToggle.waitFor({ state: 'visible' });
-  assert.equal(await upcomingToggle.getAttribute('aria-expanded'), 'false', 'Upcoming starts collapsed');
-  await upcomingToggle.click();
+  assert.equal(await upcomingToggle.getAttribute('aria-expanded'), 'true', 'Upcoming starts expanded');
   await page.locator('[data-testid="upcoming-bucket-list"]').getByText('File 2027 taxes').waitFor();
   await page.locator('[data-testid="upcoming-bucket-list"] [data-testid="upcoming-period-badge"]', { hasText: 'Starts Jan 2027' }).first().waitFor();
   await noOverflow(page, 'Today with Upcoming expanded (390px)');
   await upcomingToggle.click();
+  await page.locator('[data-testid="upcoming-bucket-toggle"][aria-expanded="false"]').waitFor();
 
   // 10. Review view: SVG chart, categories, reflection persistence
   await nav(page, 'Review');
@@ -1273,17 +1283,26 @@ async function noOverflow(page, label) {
   await page.locator('.sticky-board-grid').first().waitFor();
   await noOverflow(page, 'Today Desktop Board (1280px)');
   await page.locator('[data-testid="plan-view-list"]').click();
+  await page.locator('[data-testid="plan-view-list"][aria-pressed="true"]').waitFor();
   await page.locator('.plan-list-grid').first().waitFor();
 
   await page.locator('[data-testid="inline-quick-add-input"]').fill('Send weekly status');
+  await page.locator('[data-testid="inline-quick-add-form"] button[type="submit"]:not([disabled])').waitFor();
   await page.locator('[data-testid="inline-quick-add-input"]').press('Enter');
   await page.locator('[data-testid="daily-plan-panel"]').getByText('Send weekly status').waitFor();
 
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P1' }).waitFor();
   await page.locator('dp-task-card', { hasText: 'Design sync' }).locator('[data-testid="pomodoro-pill"]', { hasText: 'P2' }).waitFor();
   await page.locator('[data-testid="today-week-goals"]').getByText('Finish Q4 launch').waitFor();
-  await page.locator('[data-testid="today-week-goals"] [data-testid="today-goal-spawn-btn"]').first().click();
-  await page.locator('dp-task-card', { hasText: 'Finish Q4 launch' }).locator('[data-testid="goal-badge"]', { hasText: 'Finish Q4 launch' }).waitFor();
+  await page.locator('[data-testid="today-week-goals"] [data-testid="goal-link-tasks-btn"]').first().click();
+  await page.locator('[data-testid="goal-link-panel"] label', { hasText: 'Send weekly status' }).locator('input[type="checkbox"]').check();
+  await page.locator('[data-testid="goal-link-panel"]').getByRole('button', { name: 'Done' }).click();
+  await page.locator('dp-task-card', { hasText: 'Send weekly status' }).locator('[data-testid="goal-badge"]', { hasText: 'Finish Q4 launch' }).waitFor();
+  assert.equal(
+    await page.locator('[data-testid="daily-plan-panel"] dp-task-card', { hasText: 'Finish Q4 launch' }).count(),
+    1,
+    'linking an existing task does not spawn a duplicate card named after the goal',
+  );
   const habitsBoxDesktop = await page.locator('[data-testid="habits-card"]').boundingBox();
   const weekGoalsBoxDesktop = await page.locator('[data-testid="today-week-goals"]').boundingBox();
   const noteBoxDesktop = await page.locator('[data-testid="daily-note-card"]').boundingBox();

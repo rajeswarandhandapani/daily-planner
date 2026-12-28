@@ -14,6 +14,8 @@ import {
   effectiveBucketMonth,
   focusByTask,
   formatMonthKey,
+  type GoalOption,
+  goalOptionsForDate,
   goalProgressMap,
   isEmptyDayRecord,
   isMonthKey,
@@ -389,6 +391,10 @@ export class PlannerStateService {
     this.commandPaletteOpen.update(v => !v);
   }
 
+  goalOptionsForDate(anchorIso: string, currentGoalId?: string | null): GoalOption[] {
+    return goalOptionsForDate(this.plans(), anchorIso, currentGoalId);
+  }
+
   openGoalBuilder(seed: GoalBuilderSeed = {}): void {
     this.goalBuilderSeed.set({ ...seed });
   }
@@ -592,6 +598,31 @@ export class PlannerStateService {
       updated.spotlight = true;
     } else if (patch.spotlight === false) {
       delete updated.spotlight;
+    }
+
+    const parentId =
+      updated.sourceTaskId ?? (updated.date === null && !updated.done ? updated.id : null);
+    if (patch.goalId !== undefined && parentId) {
+      const modified: TaskItem[] = [];
+      this.tasks.update(list =>
+        list.map(t => {
+          if (t.id === id) {
+            modified.push(updated);
+            return updated;
+          }
+          const isOpenParent = t.id === parentId && t.date === null && !t.done;
+          const isOpenSibling = t.sourceTaskId === parentId && !t.done;
+          if (!isOpenParent && !isOpenSibling) return t;
+          if ((t.goalId ?? null) === (updated.goalId ?? null)) return t;
+          const next: TaskItem = { ...t };
+          if (updated.goalId) next.goalId = updated.goalId;
+          else delete next.goalId;
+          modified.push(next);
+          return next;
+        }),
+      );
+      await this.store.putTasks(modified);
+      return true;
     }
 
     this.tasks.update(list => list.map(t => (t.id === id ? updated : t)));
@@ -1464,20 +1495,6 @@ export class PlannerStateService {
       nextFocus: reflection.nextFocus.slice(0, 2000),
     };
     await this.savePlan(plan);
-  }
-
-  async createTaskFromGoal(goal: GoalItem, targetDate: string | null): Promise<TaskItem | null> {
-    const created = await this.addTask({
-      title: goal.title,
-      date: targetDate,
-      goalId: goal.id,
-      category: 'work',
-    });
-    if (created && targetDate !== null) {
-      const label = targetDate === this.today() ? 'Today' : shortDate(targetDate);
-      this.toast.show(`Added “${created.title}” to ${label}.`);
-    }
-    return created;
   }
 
   // --- Settings, Backup, Restore & Erase ---

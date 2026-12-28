@@ -191,6 +191,7 @@ const lowContrast = page =>
   await swipe('Call Sam tomorrow', 120);
   await page.locator('[data-testid="done-section-toggle"]', { hasText: '1 done' }).waitFor();
   await undo();
+  await page.locator('[data-testid="done-section"]').waitFor({ state: 'detached' });
   await card('Call Sam tomorrow').waitFor();
   await swipe('Call Sam tomorrow', -120);
   await page.locator('#toast', { hasText: 'Moved “Call Sam tomorrow”.' }).waitFor();

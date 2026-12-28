@@ -13,7 +13,8 @@ import {
   yearOf,
   yearPlanId,
 } from '../../domain/logic';
-import type { GoalItem, TaskItem } from '../../domain/models';
+import type { TaskItem } from '../../domain/models';
+import { GoalLinkPanelComponent } from '../../components/goal-link-panel.component';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 const WEEKDAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
@@ -23,6 +24,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
   selector: 'dp-month-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [GoalLinkPanelComponent],
   template: `
     <div class="flex items-center justify-center gap-3">
       <button
@@ -219,12 +221,15 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
               @if (!g.done) {
                 <button
                   type="button"
-                  class="btn btn-outline btn-xs"
-                  data-testid="goal-to-bucket-btn"
-                  [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
-                  (click)="sendGoalToBucket(g)"
+                  class="btn btn-xs"
+                  [class.btn-primary]="linkingGoalId() === g.id"
+                  [class.btn-outline]="linkingGoalId() !== g.id"
+                  data-testid="goal-link-tasks-btn"
+                  [attr.aria-expanded]="'' + (linkingGoalId() === g.id)"
+                  [attr.aria-label]="'Link tasks to ' + g.title"
+                  (click)="toggleGoalLink(g.id)"
                 >
-                  → Bucket
+                  Link tasks
                 </button>
               }
               <button
@@ -237,6 +242,9 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
               </button>
             </div>
           </div>
+          @if (linkingGoalId() === g.id) {
+            <dp-goal-link-panel [goal]="g" (closed)="linkingGoalId.set(null)" />
+          }
         }
         <form class="flex flex-wrap gap-2" (submit)="addGoal($event)">
           <input
@@ -319,12 +327,15 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                     @if (!g.done) {
                       <button
                         type="button"
-                        class="btn btn-outline btn-xs"
-                        data-testid="goal-to-bucket-btn"
-                        [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
-                        (click)="sendGoalToBucket(g)"
+                        class="btn btn-xs"
+                        [class.btn-primary]="linkingGoalId() === g.id"
+                        [class.btn-outline]="linkingGoalId() !== g.id"
+                        data-testid="goal-link-tasks-btn"
+                        [attr.aria-expanded]="'' + (linkingGoalId() === g.id)"
+                        [attr.aria-label]="'Link tasks to ' + g.title"
+                        (click)="toggleGoalLink(g.id)"
                       >
-                        → Bucket
+                        Link tasks
                       </button>
                     }
                     <button
@@ -337,6 +348,9 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                     </button>
                   </div>
                 </div>
+                @if (linkingGoalId() === g.id) {
+                  <dp-goal-link-panel [goal]="g" (closed)="linkingGoalId.set(null)" />
+                }
               }
               <form class="flex gap-2" (submit)="addYearGoal($event)">
                 <input
@@ -382,12 +396,15 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                     @if (!g.done) {
                       <button
                         type="button"
-                        class="btn btn-outline btn-xs"
-                        data-testid="goal-to-bucket-btn"
-                        [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
-                        (click)="sendGoalToBucket(g)"
+                        class="btn btn-xs"
+                        [class.btn-primary]="linkingGoalId() === g.id"
+                        [class.btn-outline]="linkingGoalId() !== g.id"
+                        data-testid="goal-link-tasks-btn"
+                        [attr.aria-expanded]="'' + (linkingGoalId() === g.id)"
+                        [attr.aria-label]="'Link tasks to ' + g.title"
+                        (click)="toggleGoalLink(g.id)"
                       >
-                        → Bucket
+                        Link tasks
                       </button>
                     }
                     <button
@@ -400,6 +417,9 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                     </button>
                   </div>
                 </div>
+                @if (linkingGoalId() === g.id) {
+                  <dp-goal-link-panel [goal]="g" (closed)="linkingGoalId.set(null)" />
+                }
               }
               <form class="flex flex-wrap gap-2" (submit)="addQuarterGoal($event)">
                 <input
@@ -444,6 +464,7 @@ export class MonthPageComponent {
   readonly quarterParentId = signal('');
   readonly monthParentId = signal('');
   readonly isCompassExpanded = signal(true);
+  readonly linkingGoalId = signal<string | null>(null);
   readonly taskDraft = signal('');
   readonly selectedIso = signal(this.state.selectedDate());
   readonly movingTaskId = signal<string | null>(null);
@@ -566,8 +587,8 @@ export class MonthPageComponent {
     });
   }
 
-  sendGoalToBucket(goal: GoalItem): void {
-    void this.state.createTaskFromGoal(goal, null);
+  toggleGoalLink(goalId: string): void {
+    this.linkingGoalId.update(cur => (cur === goalId ? null : goalId));
   }
 
   goalProgressLabel(goalId: string): string {

@@ -379,6 +379,71 @@ export function planStartIso(planId: string): string | null {
   return null;
 }
 
+export interface GoalOption {
+  id: string;
+  label: string;
+}
+
+/**
+ * Returns selectable goal options anchored around `anchorIso` (current Week -> Month -> Quarter -> Year),
+ * followed by active goals from other periods (e.g. upcoming months/years) sorted chronologically.
+ * Completed goals are omitted unless matching `currentGoalId`.
+ */
+export function goalOptionsForDate(
+  plans: Record<string, PeriodPlan>,
+  anchorIso: string,
+  currentGoalId?: string | null,
+): GoalOption[] {
+  const ym = monthKey(anchorIso);
+  const currentScopes: Array<{ id: string; tag: string }> = [
+    { id: weekPlanId(anchorIso), tag: 'Week' },
+    { id: monthPlanId(ym), tag: 'Month' },
+    { id: quarterPlanId(ym), tag: 'Quarter' },
+    { id: yearPlanId(ym), tag: 'Year' },
+  ];
+  const currentScopeIds = new Set(currentScopes.map(s => s.id));
+  const seen = new Set<string>();
+  const out: GoalOption[] = [];
+
+  for (const scope of currentScopes) {
+    for (const g of plans[scope.id]?.goals ?? []) {
+      if (seen.has(g.id)) continue;
+      if (g.done && g.id !== currentGoalId) continue;
+      seen.add(g.id);
+      out.push({ id: g.id, label: `${scope.tag}: ${g.title}` });
+    }
+  }
+
+  const otherPlans = Object.values(plans)
+    .filter(p => !currentScopeIds.has(p.id))
+    .sort((a, b) => {
+      const sa = planStartIso(a.id) ?? a.id;
+      const sb = planStartIso(b.id) ?? b.id;
+      return sa.localeCompare(sb) || a.id.localeCompare(b.id);
+    });
+  for (const plan of otherPlans) {
+    const labelPrefix = formatPlanPeriodLabel(plan.id);
+    for (const g of plan.goals ?? []) {
+      if (seen.has(g.id)) continue;
+      if (g.done && g.id !== currentGoalId) continue;
+      seen.add(g.id);
+      out.push({ id: g.id, label: `${labelPrefix}: ${g.title}` });
+    }
+  }
+
+  if (currentGoalId && !seen.has(currentGoalId)) {
+    for (const plan of Object.values(plans)) {
+      const match = (plan.goals ?? []).find(g => g.id === currentGoalId);
+      if (match) {
+        out.push({ id: match.id, label: `${formatPlanPeriodLabel(plan.id)}: ${match.title}` });
+        break;
+      }
+    }
+  }
+
+  return out;
+}
+
 interface GoalPlanMeta {
   planId: string;
   title: string;

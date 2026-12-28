@@ -26,7 +26,8 @@ import {
   yearOf,
   yearPlanId,
 } from '../../domain/logic';
-import type { GoalItem, TaskItem } from '../../domain/models';
+import type { TaskItem } from '../../domain/models';
+import { GoalLinkPanelComponent } from '../../components/goal-link-panel.component';
 import { PlannerStateService } from '../../services/planner-state.service';
 
 const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
@@ -35,6 +36,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
   selector: 'dp-week-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [GoalLinkPanelComponent],
   template: `
     <div class="flex items-center justify-center gap-3">
       <button
@@ -137,21 +139,15 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
               @if (!g.done) {
                 <button
                   type="button"
-                  class="btn btn-outline btn-xs"
-                  data-testid="goal-to-today-btn"
-                  [attr.aria-label]="'Add ' + g.title + ' to Today'"
-                  (click)="sendGoalToToday(g)"
+                  class="btn btn-xs"
+                  [class.btn-primary]="linkingGoalId() === g.id"
+                  [class.btn-outline]="linkingGoalId() !== g.id"
+                  data-testid="goal-link-tasks-btn"
+                  [attr.aria-expanded]="'' + (linkingGoalId() === g.id)"
+                  [attr.aria-label]="'Link tasks to ' + g.title"
+                  (click)="toggleGoalLink(g.id)"
                 >
-                  → Today
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-outline btn-xs"
-                  data-testid="goal-to-bucket-btn"
-                  [attr.aria-label]="'Add ' + g.title + ' to Bucket'"
-                  (click)="sendGoalToBucket(g)"
-                >
-                  → Bucket
+                  Link tasks
                 </button>
               }
               <button
@@ -164,6 +160,14 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
               </button>
             </div>
           </div>
+
+          @if (linkingGoalId() === g.id) {
+            <dp-goal-link-panel
+              [goal]="g"
+              [scopeDates]="weekDateList()"
+              (closed)="linkingGoalId.set(null)"
+            />
+          }
         }
 
         <form class="flex flex-wrap gap-2" (submit)="addGoal($event)">
@@ -376,6 +380,7 @@ export class WeekPageComponent {
   private readonly dayAddInputRef = viewChild<ElementRef<HTMLInputElement>>('dayAddInput');
 
   readonly goalDraft = signal('');
+  readonly linkingGoalId = signal<string | null>(null);
   readonly schedulingId = signal<string | null>(null);
   /** Phones start with the Bucket folded so the days are on the first screen. */
   readonly bucketOpen = signal(
@@ -442,6 +447,8 @@ export class WeekPageComponent {
     });
   });
 
+  readonly weekDateList = computed(() => weekDates(this.state.weekMonday()));
+
   readonly weekTotals = computed(() => {
     let total = 0;
     let done = 0;
@@ -484,12 +491,8 @@ export class WeekPageComponent {
     this.weekParentId.set('');
   }
 
-  sendGoalToToday(goal: GoalItem): void {
-    void this.state.createTaskFromGoal(goal, this.state.today());
-  }
-
-  sendGoalToBucket(goal: GoalItem): void {
-    void this.state.createTaskFromGoal(goal, null);
+  toggleGoalLink(goalId: string): void {
+    this.linkingGoalId.update(cur => (cur === goalId ? null : goalId));
   }
 
   goalProgressLabel(goalId: string): string {

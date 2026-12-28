@@ -33,12 +33,13 @@ import {
   weekDates,
   weekPlanId,
 } from '../../domain/logic';
-import type { GoalItem, Recurrence, TaskItem } from '../../domain/models';
+import type { Recurrence, TaskItem } from '../../domain/models';
 import { type QuickParse, describeQuickParse, parseQuickTask } from '../../domain/quick-parse';
 import { toMinutes } from '../../domain/timeline';
 import { copyTextToClipboard } from '../../services/clipboard';
 import { PlannerStateService } from '../../services/planner-state.service';
 import { DailyRitualModalComponent } from '../../components/daily-ritual-modal.component';
+import { GoalLinkPanelComponent } from '../../components/goal-link-panel.component';
 import { DayTimelineComponent } from './day-timeline.component';
 import { HabitStripComponent } from './habit-strip.component';
 import { QuickAddComponent } from './quick-add.component';
@@ -73,6 +74,7 @@ function readStoredPlanView(): PlanView {
     HabitStripComponent,
     DayTimelineComponent,
     DailyRitualModalComponent,
+    GoalLinkPanelComponent,
   ],
   template: `
     <!-- Command Center Header: Date Switcher, 7-Day Strip & Top-Right Add Task Button -->
@@ -631,15 +633,25 @@ function readStoredPlanView(): PlanView {
                     @if (!g.done) {
                       <button
                         type="button"
-                        class="btn btn-ghost btn-xs px-1.5 flex-none"
-                        data-testid="today-goal-spawn-btn"
-                        [attr.aria-label]="'Add task for goal ' + g.title"
-                        (click)="spawnGoalTask(g)"
+                        class="btn btn-xs px-1.5 flex-none"
+                        [class.btn-primary]="linkingGoalId() === g.id"
+                        [class.btn-ghost]="linkingGoalId() !== g.id"
+                        data-testid="goal-link-tasks-btn"
+                        [attr.aria-expanded]="'' + (linkingGoalId() === g.id)"
+                        [attr.aria-label]="'Link tasks to goal ' + g.title"
+                        (click)="toggleGoalLink(g.id)"
                       >
-                        + Plan
+                        Link tasks
                       </button>
                     }
                   </div>
+                  @if (linkingGoalId() === g.id) {
+                    <dp-goal-link-panel
+                      [goal]="g"
+                      [scopeDates]="[state.selectedDate()]"
+                      (closed)="linkingGoalId.set(null)"
+                    />
+                  }
                 }
               </div>
             }
@@ -924,14 +936,15 @@ export class TodayPageComponent {
   readonly isNoteExpanded = signal(true);
   readonly inlineTaskDraft = signal('');
   readonly isBucketExpanded = signal(true);
-  readonly isUpcomingExpanded = signal(false);
+  readonly isUpcomingExpanded = signal(true);
   readonly isFocusLogExpanded = signal(false);
   readonly isWaitingExpanded = signal(false);
-  readonly isDoneExpanded = signal(false);
+  readonly isDoneExpanded = signal(true);
   readonly keepInlineAsTyped = signal(false);
   readonly nowMin = signal(minutesNow());
   readonly dismissedHandoffDate = signal<string | null>(null);
   readonly selectedBucketIds = signal<Set<string>>(new Set());
+  readonly linkingGoalId = signal<string | null>(null);
 
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private noteDate = '';
@@ -1182,8 +1195,8 @@ export class TodayPageComponent {
     return parts.join(' · ');
   }
 
-  spawnGoalTask(goal: GoalItem): void {
-    void this.state.createTaskFromGoal(goal, this.state.selectedDate());
+  toggleGoalLink(goalId: string): void {
+    this.linkingGoalId.update(cur => (cur === goalId ? null : goalId));
   }
 
   setPlanView(mode: PlanView): void {

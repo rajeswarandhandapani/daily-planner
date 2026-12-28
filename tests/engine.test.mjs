@@ -28,6 +28,7 @@ import {
   formatMonthKey,
   formatWeeklySummaryMarkdown,
   formatYearReviewMarkdown,
+  goalOptionsForDate,
   goalProgressMap,
   groupTasksByCategory,
   groupTasksByGoal,
@@ -1852,4 +1853,53 @@ test('sync-merge.ts: deduplicates pulled Bucket slices, tombstones dropped IDs, 
       { id: 'fs-remote', taskId: 't-carried' },
     ],
   );
+});
+
+test('goalOptionsForDate orders current Week/Month/Quarter/Year first, appends other active periods, and respects currentGoalId', () => {
+  const plans = {
+    'W:2026-12-28': {
+      id: 'W:2026-12-28',
+      goals: [
+        { id: 'g-w-open', title: 'Stabilize jobs', done: false },
+        { id: 'g-w-done', title: 'Old weekly', done: true },
+      ],
+    },
+    'M:2026-12': {
+      id: 'M:2026-12',
+      goals: [{ id: 'g-m-open', title: 'Close Dec', done: false }],
+    },
+    'Q:2026-Q4': {
+      id: 'Q:2026-Q4',
+      goals: [{ id: 'g-q-open', title: 'Finish Q4', done: false }],
+    },
+    'Y:2026': {
+      id: 'Y:2026',
+      goals: [{ id: 'g-y-open', title: 'Calm Year', done: false }],
+    },
+    'M:2027-01': {
+      id: 'M:2027-01',
+      goals: [{ id: 'g-jan', title: 'Medical tests', done: false }],
+    },
+    'Y:2027': {
+      id: 'Y:2027',
+      goals: [
+        { id: 'g-2027', title: 'Son Passport', done: false },
+        { id: 'g-2027-done', title: 'Already done', done: true },
+      ],
+    },
+  };
+
+  assert.deepEqual(goalOptionsForDate(plans, '2026-12-28'), [
+    { id: 'g-w-open', label: 'Week: Stabilize jobs' },
+    { id: 'g-m-open', label: 'Month: Close Dec' },
+    { id: 'g-q-open', label: 'Quarter: Finish Q4' },
+    { id: 'g-y-open', label: 'Year: Calm Year' },
+    { id: 'g-jan', label: 'Jan 2027: Medical tests' },
+    { id: 'g-2027', label: '2027: Son Passport' },
+  ]);
+
+  // Including a completed goal when currently linked to it keeps it selectable
+  const withCompleted = goalOptionsForDate(plans, '2026-12-28', 'g-w-done');
+  assert.ok(withCompleted.some(g => g.id === 'g-w-done' && g.label === 'Week: Old weekly'));
+  assert.ok(!withCompleted.some(g => g.id === 'g-2027-done'));
 });
