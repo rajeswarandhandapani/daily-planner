@@ -65,7 +65,7 @@ const SWIPE_MAX_PX = 130;
       [attr.data-task]="task().id"
       [attr.data-cat]="task().category"
     >
-      <div class="task-card-body flex items-start gap-2.5">
+      <div class="task-card-body flex items-start gap-3">
         <button
           type="button"
           class="tick"
@@ -77,10 +77,10 @@ const SWIPE_MAX_PX = 130;
         </button>
 
         <div class="task-card-content flex-1 min-w-0">
-          <div class="task-card-head flex flex-wrap items-start justify-between gap-2">
+          <div class="task-card-head flex flex-nowrap items-start justify-between gap-2">
             <button
               type="button"
-              class="task-title text-left font-semibold text-sm leading-snug bg-transparent border-0 p-0 cursor-pointer break-words min-w-0"
+              class="task-title flex-1 text-left font-semibold text-sm leading-snug bg-transparent border-0 p-0 cursor-pointer break-words min-w-0"
               [class.hover:underline]="!task().done"
               [class.line-through]="task().done"
               [attr.aria-expanded]="'' + editing()"
@@ -90,7 +90,7 @@ const SWIPE_MAX_PX = 130;
               {{ task().title }}
             </button>
 
-            <div class="task-card-actions flex flex-wrap items-center gap-1 flex-none max-w-full">
+            <div class="task-card-actions flex flex-nowrap items-center gap-1 flex-none">
               @if (!task().done) {
                 @if (isWaiting()) {
                   <button
@@ -172,7 +172,7 @@ const SWIPE_MAX_PX = 130;
             </p>
           }
 
-          <div class="task-card-meta flex flex-wrap items-center gap-1.5 mt-1 text-xs muted">
+          <div class="task-card-meta flex flex-wrap items-center gap-2 mt-1.5 text-xs muted">
             @if (task().startTime; as st) {
               <span
                 class="task-card-time"

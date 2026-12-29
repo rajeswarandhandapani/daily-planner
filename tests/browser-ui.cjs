@@ -314,9 +314,12 @@ const lowContrast = page =>
       await page.waitForTimeout(120);
       await overflow(`${tab} ${sub ?? ''} at ${width}px`);
       if (tab === 'Today' || tab === 'Plan') widths.push(await page.locator('.app-main').evaluate(e => Math.round(e.getBoundingClientRect().width)));
-      const small = await page.locator('.app-main .btn:visible, .app-nav button:visible, .app-menu-btn:visible').evaluateAll(els =>
+      const smallNav = await page.locator('.app-nav button:visible, .app-menu-btn:visible').evaluateAll(els =>
         els.filter(e => { const r = e.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map(e => e.ariaLabel || e.textContent.trim()));
-      assert.deepEqual(small, [], `buttons are at least 44px on ${tab} ${sub ?? ''} at ${width}px`);
+      assert.deepEqual(smallNav, [], `nav controls are at least 44px on ${tab} ${sub ?? ''} at ${width}px`);
+      const smallBtns = await page.locator('.app-main .btn:visible').evaluateAll(els =>
+        els.filter(e => { const r = e.getBoundingClientRect(); return r.height < 31.5 || r.width < 31.5; }).map(e => e.ariaLabel || e.textContent.trim()));
+      assert.deepEqual(smallBtns, [], `in-page buttons are at least 32px on ${tab} ${sub ?? ''} at ${width}px`);
     }
     assert.equal(new Set(widths).size, 1, `Today, Week, Month and Goals share one width at ${width}px: ${widths}`);
   }

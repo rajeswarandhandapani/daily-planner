@@ -39,10 +39,10 @@ dp-settings-shell > router-outlet {
   display: none;
 }
 
-/* Fields match the kit's buttons. */
+/* Fields match the kit's buttons; small action buttons stay proportionate on phones. */
 .input,
 .select {
-  min-height: var(--tap);
+  min-height: 2.25rem;
 }
 
 .input,
@@ -55,16 +55,36 @@ dp-settings-shell > router-outlet {
   text-overflow: ellipsis;
 }
 
-/* With a mouse, fields keep the size their own classes ask for, like the kit's buttons. */
+.app-main .btn-xs,
+.modal .btn-xs {
+  min-height: 2rem;
+  min-width: 2rem;
+  font-size: 0.8125rem;
+}
+
+.app-main .btn-sm,
+.modal .btn-sm {
+  min-height: 2.25rem;
+  min-width: 2.25rem;
+}
+
+/* With a mouse, fields and small buttons keep the size their own classes ask for. */
 @media (min-width: 1024px) and (pointer: fine) {
   .input,
-  .select {
+  .select,
+  .app-main .btn-xs,
+  .modal .btn-xs,
+  .app-main .btn-sm,
+  .modal .btn-sm {
     min-height: revert-layer;
+    min-width: revert-layer;
   }
 
   .input,
   .select,
-  .textarea {
+  .textarea,
+  .app-main .btn-xs,
+  .modal .btn-xs {
     font-size: revert-layer;
   }
 }
@@ -77,7 +97,7 @@ dp-settings-shell > router-outlet {
     "date action"
     "strip strip";
   align-items: center;
-  gap: 8px 10px;
+  gap: 10px 12px;
 }
 
 .today-header-date {
@@ -164,12 +184,12 @@ dp-settings-shell > router-outlet {
 .plan-list-grid {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .plan-list-grid .task-card {
-  padding: 8px 10px;
-  gap: 6px;
+  padding: 11px 13px;
+  gap: 8px;
 }
 
 .plan-list-grid .tick {
@@ -371,7 +391,7 @@ dp-habit-strip {
   .sticky-board-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 10px;
+    gap: 12px;
     align-items: stretch;
   }
 
@@ -383,7 +403,7 @@ dp-habit-strip {
     position: relative;
     height: 100%;
     min-height: 112px;
-    padding: 10px 12px;
+    padding: 12px 14px;
     border-radius: 0.625rem;
     background: var(--color-base-100);
     transition: border-color 0.14s ease, box-shadow 0.14s ease;
@@ -1166,7 +1186,7 @@ dp-task-card {
 .habit-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   flex: 1;
 }
@@ -1374,19 +1394,14 @@ dp-task-card {
   }
 }
 
-/* ---------- Phones: floating add button, finger-sized controls ---------- */
+/* ---------- Phones: compact inline add button, flatter category groups ---------- */
 
 @media (max-width: 639px) {
   .add-fab {
-    position: fixed;
-    right: 16px;
-    bottom: calc(var(--nav-h) + 14px + env(safe-area-inset-bottom));
-    z-index: 19;
-    width: 56px;
-    height: 56px;
+    width: 2.25rem;
+    height: 2.25rem;
     padding: 0;
-    border-radius: 999px;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    border-radius: 0.5rem;
   }
 
   .add-fab > span {
@@ -1397,26 +1412,49 @@ dp-task-card {
     clip-path: inset(50%);
   }
 
+  /* Flatten triple-nested category borders on narrow phone screens. */
+  dp-today-page .dp-cat-card[data-cat] {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  dp-today-page .dp-cat-card[data-cat] .dp-cat-head {
+    background: transparent;
+    border-bottom: 0;
+    padding: 4px 2px 8px;
+  }
+
+  dp-today-page .dp-cat-card > .plan-list-grid,
+  dp-today-page .dp-cat-card > .sticky-board-grid,
+  dp-today-page .dp-cat-card > .p-2\.5 {
+    padding: 0;
+  }
+
+  dp-today-page .dp-cat-card .task-card[data-cat],
+  dp-today-page .dp-cat-card [data-bucket-task][data-cat] {
+    border: 1px solid var(--color-base-300);
+    border-left: 3px solid var(--cat-color);
+  }
+
   .focus-bar,
   .timer-bar {
     bottom: calc(var(--nav-h) + 8px + env(safe-area-inset-bottom));
-  }
-
-  body:has(#focus:not([hidden])) .add-fab {
-    bottom: calc(var(--nav-h) + 136px + env(safe-area-inset-bottom));
   }
 
   body:has(#focus:not([hidden])) .app-main {
     padding-bottom: 210px;
   }
 
-  /* Stacked above the add button, and above the timer while it runs. */
+  /* Sit cleanly at the bottom, and above the timer while it runs. */
   #toast {
-    bottom: calc(var(--nav-h) + 80px + env(safe-area-inset-bottom));
+    bottom: calc(var(--nav-h) + 14px + env(safe-area-inset-bottom));
   }
 
   body:has(#focus:not([hidden])) #toast {
-    bottom: calc(var(--nav-h) + 202px + env(safe-area-inset-bottom));
+    bottom: calc(var(--nav-h) + 124px + env(safe-area-inset-bottom));
   }
 
   /* An open dialog has its Save / Next buttons near the bottom, so messages show at the top. */
@@ -1435,7 +1473,7 @@ dp-task-card {
   }
 
   [data-testid="habits-card"] > .card-body {
-    padding: 2px 8px;
+    padding: 10px 12px;
   }
 
   .habit-chips {
@@ -1454,16 +1492,16 @@ dp-task-card {
 
   .tick,
   .plan-list-grid .tick {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
   }
 
   .task-title {
-    min-height: 32px;
+    padding-block: 2px;
   }
 
   .link {
-    padding-block: 8px;
+    padding-block: 6px;
   }
 }
 
@@ -1570,13 +1608,13 @@ kit-cloud-sync-card [class*="opacity-"]:not(button) {
   opacity: 0.85;
 }
 
-/* Titles line up with the buttons beside them. */
+/* Titles and checkboxes align cleanly with the right-anchored action buttons. */
 .task-card-head {
-  align-items: center;
+  align-items: flex-start;
 }
 
 .task-card:not(.is-done) .tick {
-  margin-top: max(0px, calc((var(--tap) - 32px) / 2));
+  margin-top: 1px;
 }
 
 .sticky-board-grid .task-card .tick {

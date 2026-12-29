@@ -275,7 +275,7 @@ function readStoredPlanView(): PlanView {
           [class.sticky-board-panel]="planView() === 'board'"
           data-testid="daily-plan-panel"
         >
-          <div class="card-body p-3 sm:p-4 gap-3">
+          <div class="card-body p-3.5 sm:p-5 gap-3.5 sm:gap-4">
             <!-- Daily Plan Header -->
             <div class="plan-head flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-col gap-0.5 min-w-0">
@@ -377,7 +377,7 @@ function readStoredPlanView(): PlanView {
                 }
               </div>
             } @else {
-              <div class="flex flex-col gap-3">
+              <div class="flex flex-col gap-4">
                 @if (activeFilteredTasks().length === 0 && waitingTasks().length === 0) {
                   <p class="m-0 py-3 text-center text-sm" data-testid="plan-all-done">
                     Everything planned for {{ pullTargetLabel() }} is done.
@@ -423,7 +423,7 @@ function readStoredPlanView(): PlanView {
 
                 @if (untimedGroups().length > 0) {
                   <div
-                    class="flex flex-col gap-3"
+                    class="flex flex-col gap-4"
                     [class.pt-2]="scheduledTasks().length > 0"
                     [class.border-t]="scheduledTasks().length > 0"
                     [class.border-base-300]="scheduledTasks().length > 0"
@@ -434,7 +434,7 @@ function readStoredPlanView(): PlanView {
                         [attr.data-category]="group.category.id"
                         [attr.data-cat]="group.category.id"
                       >
-                        <div class="dp-cat-head px-3 py-2 border-b border-base-300/70 flex items-center justify-between gap-2">
+                        <div class="dp-cat-head px-3.5 py-2.5 border-b border-base-300/70 flex items-center justify-between gap-2">
                           <h3 class="text-xs font-bold flex items-center gap-1.5 m-0">
                             <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
                             <span>{{ group.category.label }}</span>
@@ -442,7 +442,7 @@ function readStoredPlanView(): PlanView {
                           <span class="text-xs muted">{{ group.totalCount }}</span>
                         </div>
                         <div
-                          class="p-2.5"
+                          class="p-3"
                           [class.plan-list-grid]="planView() === 'list'"
                           [class.sticky-board-grid]="planView() === 'board'"
                         >
@@ -615,9 +615,9 @@ function readStoredPlanView(): PlanView {
                 Keep your weekly targets visible while planning each day.
               </p>
             } @else {
-              <div class="flex flex-col gap-2">
+              <div class="flex flex-col gap-2.5">
                 @for (g of weeklyGoals(); track g.id) {
-                  <div class="p-2 rounded-lg bg-base-200/45 border border-base-300/80 flex flex-col gap-1.5 min-w-0">
+                  <div class="p-2.5 rounded-lg bg-base-200/45 border border-base-300/80 flex flex-col gap-2 min-w-0">
                     <label class="flex items-start gap-2 cursor-pointer min-w-0">
                       <input
                         type="checkbox"
@@ -672,7 +672,7 @@ function readStoredPlanView(): PlanView {
         <!-- Bucket (grouped by category & priority; multi-select pull into Daily plan) -->
         @if (filteredBucket().length > 0) {
           <section class="card bg-base-100 border border-base-300" data-testid="bucket-panel">
-            <div class="card-body p-3 sm:p-4 gap-3">
+            <div class="card-body p-3.5 sm:p-5 gap-3.5 sm:gap-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
@@ -715,14 +715,14 @@ function readStoredPlanView(): PlanView {
               </div>
 
               @if (isBucketExpanded()) {
-                <div class="bucket-scroll-area flex flex-col gap-2.5">
+                <div class="bucket-scroll-area flex flex-col gap-3">
                   @for (group of bucketCategoryGroups(); track group.category.id) {
                     <section
                       class="dp-cat-card"
                       [attr.data-bucket-category]="group.category.id"
                       [attr.data-cat]="group.category.id"
                     >
-                      <div class="dp-cat-head px-3 py-2 border-b border-base-300/70 flex items-center justify-between gap-2">
+                      <div class="dp-cat-head px-3.5 py-2.5 border-b border-base-300/70 flex items-center justify-between gap-2">
                         <h3 class="text-xs font-bold flex items-center gap-1.5 m-0">
                           <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
                           <span>{{ group.category.label }}</span>
@@ -730,10 +730,10 @@ function readStoredPlanView(): PlanView {
                         <span class="text-xs muted">{{ group.totalCount }}</span>
                       </div>
 
-                      <div class="p-2 flex flex-col gap-1.5">
+                      <div class="p-2.5 flex flex-col gap-2">
                       @for (t of group.tasks; track t.id) {
                         <div
-                          class="p-2 rounded-lg bg-base-100 border border-base-300/80 flex items-center justify-between gap-2"
+                          class="p-2.5 rounded-lg bg-base-100 border border-base-300/80 flex items-center justify-between gap-2.5"
                           [attr.data-bucket-task]="t.id"
                           [attr.data-cat]="t.category"
                         >
@@ -821,7 +821,7 @@ function readStoredPlanView(): PlanView {
         <!-- Upcoming (future goals & future-month recurring tasks) -->
         @if (filteredUpcomingBucket().length > 0) {
           <section class="card bg-base-100 border border-base-300" data-testid="upcoming-bucket-panel">
-            <div class="card-body p-3 sm:p-4 gap-3">
+            <div class="card-body p-3.5 sm:p-5 gap-3.5 sm:gap-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
@@ -843,10 +843,10 @@ function readStoredPlanView(): PlanView {
               </div>
 
               @if (isUpcomingExpanded()) {
-                <div class="flex flex-col gap-1.5" data-testid="upcoming-bucket-list">
+                <div class="flex flex-col gap-2" data-testid="upcoming-bucket-list">
                   @for (item of filteredUpcomingBucket(); track item.task.id) {
                     <div
-                      class="p-2 rounded-lg cat-tint flex items-center justify-between gap-2"
+                      class="p-2.5 rounded-lg cat-tint flex items-center justify-between gap-2.5"
                       [attr.data-upcoming-task]="item.task.id"
                       [attr.data-cat]="item.task.category"
                     >
