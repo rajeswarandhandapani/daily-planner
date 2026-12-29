@@ -55,6 +55,49 @@ dp-settings-shell > router-outlet {
   text-overflow: ellipsis;
 }
 
+/* With a mouse, controls are small and the space goes to the tasks. Each button keeps the size its own
+   classes ask for, instead of the kit's minimum. Touch screens keep the kit's 44px. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :root {
+    --page-gutter: 16px;
+    --page-gap: 14px;
+    --text-xs: 0.75rem;
+    --tap: 1.5rem; /* text links and section toggles */
+  }
+
+  .btn {
+    height: revert-layer;
+    min-height: revert-layer;
+    min-width: revert-layer;
+  }
+
+  .btn-xs,
+  .btn-sm,
+  .badge {
+    font-size: revert-layer;
+  }
+
+  .input,
+  .select {
+    min-height: revert-layer;
+  }
+
+  .input,
+  .select,
+  .textarea {
+    font-size: revert-layer;
+  }
+
+  .app-main { padding-top: 30px; }
+
+  .app-brand { font-size: 1rem; }
+
+  .app-tab {
+    padding-inline: 12px;
+    font-size: var(--text-xs);
+  }
+}
+
 /* Daily Command Center layout */
 .today-header {
   display: grid;
@@ -89,7 +132,7 @@ dp-settings-shell > router-outlet {
 
 @media (min-width: 1024px) {
   .today-header {
-    grid-template-columns: minmax(0, 1fr) 340px auto;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 320px) auto;
     grid-template-areas:
       "date strip action";
     gap: 2px 14px;
@@ -122,7 +165,8 @@ dp-settings-shell > router-outlet {
 
 @media (min-width: 1024px) {
   .today-grid {
-    grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr);
+    grid-template-columns: minmax(0, 1.9fr) minmax(300px, 400px);
+    gap: 20px;
   }
 }
 
@@ -1561,7 +1605,7 @@ kit-cloud-sync-card [class*="opacity-"]:not(button) {
 }
 
 .task-card:not(.is-done) .tick {
-  margin-top: calc((var(--tap) - 32px) / 2);
+  margin-top: max(0px, calc((var(--tap) - 32px) / 2));
 }
 
 .sticky-board-grid .task-card .tick {

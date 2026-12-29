@@ -339,14 +339,21 @@ const lowContrast = page =>
     assert.equal(await shown(), true, `menu returns after scrolling up at ${width}px`);
   }
 
-  // Computers with a mouse get compact buttons, and the earlier text sizes
+  // With a mouse, buttons are small and the plan gets the space
   const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   await mockSync(desktop);
   const wide = await desktop.newPage();
   await wide.goto(page.url().split('#')[0]);
   const signIn = wide.locator('kit-cloud-sync-card button[type="submit"]');
   await signIn.waitFor();
-  assert.equal(await signIn.evaluate(e => getComputedStyle(e).minHeight), '36px', 'buttons are compact with a mouse');
+  await wide.getByLabel('User ID').fill('alex');
+  await wide.getByLabel('Password').fill('test-pass');
+  await signIn.click();
+  const kickoff = wide.locator('[data-testid="open-kickoff-btn"]');
+  await kickoff.waitFor();
+  assert.equal((await kickoff.boundingBox()).height, 24, 'small buttons stay small with a mouse');
+  const rail = await wide.locator('.today-rail').boundingBox();
+  assert.ok(rail.width <= 400, `the side column leaves the space to the plan, but is ${rail.width}px`);
   assert.match(await wide.evaluate(() => getComputedStyle(document.body).fontFamily), /^system-ui/, 'the device font is used');
   await desktop.close();
 
