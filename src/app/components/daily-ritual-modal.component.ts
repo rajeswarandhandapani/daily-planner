@@ -805,7 +805,7 @@ import { PlannerStateService } from '../services/planner-state.service';
             data-testid="kickoff-bucket-item"
           >
             <div class="flex items-start justify-between gap-2 min-w-0">
-              <span class="text-xs font-medium break-words leading-snug min-w-0 flex-1">
+              <span class="text-xs sm:text-[13px] font-medium break-words leading-snug min-w-0 flex-1">
                 {{ t.title }}
               </span>
               <span class="text-xs font-mono muted flex-none pt-0.5">

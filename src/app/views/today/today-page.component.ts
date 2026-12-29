@@ -626,7 +626,7 @@ function readStoredPlanView(): PlanView {
                         [attr.aria-label]="'Toggle weekly goal ' + g.title"
                         (change)="state.toggleGoal(currentWeekPlanId(), g.id)"
                       />
-                      <span class="text-xs font-medium leading-snug flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.muted]="g.done">
+                      <span class="text-xs sm:text-[13px] font-medium leading-snug flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.muted]="g.done">
                         {{ g.title }}
                       </span>
                     </label>
