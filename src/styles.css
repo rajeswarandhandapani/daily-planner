@@ -68,6 +68,11 @@ dp-settings-shell > router-outlet {
   min-width: 2.25rem;
 }
 
+.btn-outline:not(.btn-primary, .btn-secondary, .btn-accent, .btn-info, .btn-success, .btn-warning, .btn-error, :hover, :active, [aria-pressed="true"]) {
+  background: var(--color-base-100);
+  border-color: color-mix(in oklab, var(--color-base-content) 22%, var(--color-base-100));
+}
+
 /* With a mouse, fields and small buttons keep the size their own classes ask for. */
 @media (min-width: 1024px) and (pointer: fine) {
   .input,
@@ -97,7 +102,7 @@ dp-settings-shell > router-outlet {
     "date action"
     "strip strip";
   align-items: center;
-  gap: 10px 12px;
+  gap: 16px 12px;
 }
 
 .today-header-date {
@@ -221,7 +226,7 @@ dp-habit-strip {
 .strip {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 5px;
+  gap: 7px;
   max-width: 380px;
   width: 100%;
   margin: 0 auto;
@@ -237,7 +242,18 @@ dp-habit-strip {
 
 .strip .cell {
   aspect-ratio: auto;
-  height: 44px;
+  height: 46px;
+  border-radius: 0.5rem;
+}
+
+.strip .cell.is-today {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--color-base-content) 38%, transparent);
+}
+
+.strip .cell.selected {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-primary);
+  border-color: transparent;
 }
 
 .cell[data-s="done"] {
@@ -246,7 +262,7 @@ dp-habit-strip {
 }
 
 .cell[data-s="partial"] {
-  background: color-mix(in oklab, var(--color-primary) 24%, var(--color-base-100));
+  background: color-mix(in oklab, var(--color-primary) 16%, var(--color-base-100));
   color: var(--color-base-content);
   border: 1.5px solid var(--color-primary);
 }
@@ -254,7 +270,7 @@ dp-habit-strip {
 .cell[data-s="planned"] {
   background: var(--color-base-200);
   color: var(--color-base-content);
-  border: 1.5px dashed color-mix(in oklab, var(--color-base-content) 30%, transparent);
+  border: 1.5px dashed color-mix(in oklab, var(--color-base-content) 22%, transparent);
 }
 
 /* Sticky-note paper tints per category */
@@ -526,6 +542,11 @@ dp-habit-strip {
 }
 
 /* Habit chips */
+.chip-btn:not([aria-pressed="true"]):not(:hover) {
+  background: var(--color-base-200);
+  border-color: var(--color-base-300);
+}
+
 .chip-btn[aria-pressed="true"],
 .day-chip[aria-pressed="true"] {
   background: var(--color-primary);
@@ -1397,6 +1418,10 @@ dp-task-card {
 /* ---------- Phones: compact inline add button, flatter category groups ---------- */
 
 @media (max-width: 639px) {
+  dp-today-page {
+    gap: 18px;
+  }
+
   .add-fab {
     width: 2.25rem;
     height: 2.25rem;
@@ -1477,9 +1502,7 @@ dp-task-card {
   }
 
   .habit-chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+    gap: 6px;
   }
 }
 

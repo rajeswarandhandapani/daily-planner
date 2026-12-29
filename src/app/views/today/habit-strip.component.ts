@@ -28,7 +28,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
             @for (h of state.activeHabits(); track h.id) {
               <button
                 type="button"
-                class="btn btn-xs btn-outline rounded-full chip-btn gap-1"
+                class="btn btn-xs btn-outline rounded-full chip-btn gap-1 px-2"
                 [attr.aria-pressed]="'' + isChecked(h.id)"
                 [attr.aria-label]="'Habit ' + h.name"
                 (click)="state.toggleHabit(date(), h.id)"
@@ -36,16 +36,16 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 <span>{{ isChecked(h.id) ? '✓' : '○' }}</span>
                 <span>{{ h.name }}</span>
                 @if (targetOf(h) < 7) {
-                  <span class="muted" [attr.data-week-progress]="h.id">
+                  <span class="muted font-normal" [attr.data-week-progress]="h.id">
                     {{ weekDoneOf(h) }}/{{ targetOf(h) }} wk
                   </span>
                   @if (weeklyStreakOf(h) > 0) {
-                    <span class="muted" [attr.data-streak]="h.id">
+                    <span class="muted font-normal" [attr.data-streak]="h.id">
                       {{ weeklyStreakOf(h) }}-week streak
                     </span>
                   }
                 } @else if (streakOf(h.id) > 0) {
-                  <span class="muted" [attr.data-streak]="h.id">
+                  <span class="muted font-normal" [attr.data-streak]="h.id">
                     {{ streakOf(h.id) }}-day streak
                   </span>
                 }
@@ -55,7 +55,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
 
             <button
               type="button"
-              class="btn btn-ghost btn-xs ml-auto whitespace-nowrap"
+              class="btn btn-ghost btn-xs px-1.5 ml-auto whitespace-nowrap"
               (click)="adding.set(!adding())"
             >
               {{ adding() ? 'Done' : '+ Habit' }}

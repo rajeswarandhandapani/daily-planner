@@ -80,10 +80,10 @@ function readStoredPlanView(): PlanView {
     <!-- Command Center Header: Date Switcher, 7-Day Strip & Top-Right Add Task Button -->
     <header class="today-header">
       <div class="today-header-date">
-        <div class="flex items-center gap-2 max-w-full min-w-0">
+        <div class="flex items-center gap-1.5 max-w-full min-w-0">
           <button
             type="button"
-            class="btn btn-outline btn-xs min-h-8 w-8 px-0 flex-none"
+            class="btn btn-ghost btn-xs min-h-8 w-8 px-0 flex-none"
             aria-label="Previous day"
             (click)="shiftDay(-1)"
           >
@@ -92,7 +92,7 @@ function readStoredPlanView(): PlanView {
           <h1 class="text-xl font-bold tracking-tight m-0 truncate">{{ heading() }}</h1>
           <button
             type="button"
-            class="btn btn-outline btn-xs min-h-8 w-8 px-0 flex-none"
+            class="btn btn-ghost btn-xs min-h-8 w-8 px-0 flex-none"
             aria-label="Next day"
             (click)="shiftDay(1)"
           >
@@ -172,11 +172,11 @@ function readStoredPlanView(): PlanView {
 
     <!-- Main 2-Column Split Workspace -->
     <div class="flex flex-wrap items-center justify-between gap-2" data-testid="context-lens-bar">
-      <div class="inline-flex p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5" role="group" aria-label="Context filter">
+      <div class="inline-flex p-0.5 rounded-lg bg-base-100 border border-base-300 gap-0.5" role="group" aria-label="Context filter">
         <button
           type="button"
-          class="btn btn-xs border-0"
-          [class.btn-neutral]="state.contextLens() === 'all'"
+          class="btn btn-xs border-0 px-2"
+          [class.btn-primary]="state.contextLens() === 'all'"
           [class.btn-ghost]="state.contextLens() !== 'all'"
           [attr.aria-pressed]="'' + (state.contextLens() === 'all')"
           data-testid="lens-all"
@@ -186,8 +186,8 @@ function readStoredPlanView(): PlanView {
         </button>
         <button
           type="button"
-          class="btn btn-xs border-0"
-          [class.btn-neutral]="state.contextLens() === 'work'"
+          class="btn btn-xs border-0 px-2"
+          [class.btn-primary]="state.contextLens() === 'work'"
           [class.btn-ghost]="state.contextLens() !== 'work'"
           [attr.aria-pressed]="'' + (state.contextLens() === 'work')"
           data-testid="lens-work"
@@ -197,8 +197,8 @@ function readStoredPlanView(): PlanView {
         </button>
         <button
           type="button"
-          class="btn btn-xs border-0"
-          [class.btn-neutral]="state.contextLens() === 'personal'"
+          class="btn btn-xs border-0 px-2"
+          [class.btn-primary]="state.contextLens() === 'personal'"
           [class.btn-ghost]="state.contextLens() !== 'personal'"
           [attr.aria-pressed]="'' + (state.contextLens() === 'personal')"
           data-testid="lens-personal"
@@ -208,7 +208,7 @@ function readStoredPlanView(): PlanView {
         </button>
       </div>
 
-      <div class="flex flex-wrap items-center gap-1.5">
+      <div class="flex flex-wrap items-center gap-2">
         @if (hiddenByLensCount() > 0) {
           <span class="text-xs muted flex items-center gap-1.5" data-testid="lens-hidden-hint">
             <span>{{ hiddenByLensCount() }} hidden by {{ state.contextLens() === 'work' ? 'Work' : 'Personal' }} filter</span>
@@ -217,7 +217,7 @@ function readStoredPlanView(): PlanView {
         }
         <button
           type="button"
-          class="btn btn-outline btn-xs"
+          class="btn btn-outline btn-xs px-2.5"
           data-testid="open-kickoff-btn"
           (click)="ritualModal.openMorning()"
         >
@@ -225,7 +225,7 @@ function readStoredPlanView(): PlanView {
         </button>
         <button
           type="button"
-          class="btn btn-xs btn-outline"
+          class="btn btn-xs btn-outline px-2.5"
           [class.btn-success]="isShutdownDone()"
           data-testid="open-shutdown-btn"
           (click)="ritualModal.openEvening()"
