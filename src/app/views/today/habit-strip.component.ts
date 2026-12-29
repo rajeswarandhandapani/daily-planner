@@ -13,7 +13,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="habits-card">
+    <section class="card bg-base-100 border border-base-300" data-testid="habits-card">
       <div class="card-body p-2.5 px-3 gap-2">
         <div class="habit-row">
           <h2 class="habit-heading text-xs font-bold m-0 whitespace-nowrap">Daily habits</h2>
@@ -41,12 +41,12 @@ import { PlannerStateService } from '../../services/planner-state.service';
                   </span>
                   @if (weeklyStreakOf(h) > 0) {
                     <span class="muted" [attr.data-streak]="h.id">
-                      🔥 {{ weeklyStreakOf(h) }}w
+                      {{ weeklyStreakOf(h) }}-week streak
                     </span>
                   }
                 } @else if (streakOf(h.id) > 0) {
                   <span class="muted" [attr.data-streak]="h.id">
-                    🔥 {{ streakOf(h.id) }}
+                    {{ streakOf(h.id) }}-day streak
                   </span>
                 }
               </button>

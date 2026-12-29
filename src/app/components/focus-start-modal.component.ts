@@ -94,7 +94,7 @@ import { PlannerStateService } from '../services/planner-state.service';
 
               <div class="flex flex-col gap-1.5">
                 @if (openSubtasks().length > 0) {
-                  <span class="text-[11px] muted">Or pick one step:</span>
+                  <span class="text-xs muted">Or pick one step:</span>
                   <div class="flex flex-wrap gap-1.5">
                     @for (sub of openSubtasks(); track sub.id) {
                       <button

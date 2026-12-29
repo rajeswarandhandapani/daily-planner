@@ -201,7 +201,7 @@ type PaletteRow =
             }
           </div>
 
-          <div class="hidden sm:flex items-center justify-between px-3.5 py-2 border-t border-base-300 bg-base-200/50 text-[11px] muted">
+          <div class="hidden sm:flex items-center justify-between px-3.5 py-2 border-t border-base-300 bg-base-200/50 text-xs muted">
             <span>↑↓ navigate · ↵ select · Esc close</span>
             <span>{{ rows().length }} {{ rows().length === 1 ? 'result' : 'results' }}</span>
           </div>

@@ -48,10 +48,10 @@ export class App {
   readonly sync = inject(CloudSyncService);
 
   readonly navItems: KitNavItem[] = [
-    { label: 'Today', path: '/', exact: true },
-    { label: 'Plan', path: '/plan' },
-    { label: 'Review', path: '/review' },
-    { label: 'Settings', path: '/settings' },
+    { label: 'Today', path: '/', icon: 'today', exact: true },
+    { label: 'Plan', path: '/plan', icon: 'plan' },
+    { label: 'Review', path: '/review', icon: 'progress' },
+    { label: 'Settings', path: '/settings', icon: 'settings' },
   ];
 
   onShellClick(event: Event): void {

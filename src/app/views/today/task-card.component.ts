@@ -223,7 +223,7 @@ const SWIPE_MAX_PX = 130;
 
             @if (isWaiting()) {
               <span class="badge badge-info badge-outline badge-xs" data-testid="waiting-badge">
-                ⏳ Waiting: {{ task().waitingOn }}
+                Waiting: {{ task().waitingOn }}
               </span>
             }
 

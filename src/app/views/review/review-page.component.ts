@@ -37,6 +37,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
 
 @Component({
   selector: 'dp-review-page',
+  host: { class: 'page-reading' },
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -93,7 +94,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
       </button>
     </div>
 
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-takeaway">
+    <section class="card bg-base-100 border border-base-300" data-testid="review-takeaway">
       <div class="card-body p-4 gap-1">
         <h2 class="text-base font-bold m-0">{{ takeaway().headline }}</h2>
         @if (takeaway().detail) {
@@ -104,19 +105,19 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
 
     <!-- KPI Grid -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-      <div class="card bg-base-100 border border-base-300 shadow-xs">
+      <div class="card bg-base-100 border border-base-300">
         <div class="card-body p-3 gap-0.5">
           <span class="text-xs muted">Streak</span>
           <b class="text-lg" data-testid="kpi-streak">{{ streak() }}d</b>
         </div>
       </div>
-      <div class="card bg-base-100 border border-base-300 shadow-xs">
+      <div class="card bg-base-100 border border-base-300">
         <div class="card-body p-3 gap-0.5">
           <span class="text-xs muted">Completion</span>
           <b class="text-lg" data-testid="kpi-completion">{{ review().completionPct }}%</b>
           @if (trend().prevWeeksWithTasks > 0) {
             <span
-              class="text-[11px] leading-tight"
+              class="text-xs leading-tight"
               [class.text-success]="trend().deltaCompletionPct > 0"
               [class.text-error]="trend().deltaCompletionPct < 0"
               [class.muted]="trend().deltaCompletionPct === 0"
@@ -127,13 +128,13 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
           }
         </div>
       </div>
-      <div class="card bg-base-100 border border-base-300 shadow-xs">
+      <div class="card bg-base-100 border border-base-300">
         <div class="card-body p-3 gap-0.5">
           <span class="text-xs muted">Focused</span>
           <b class="text-lg" data-testid="kpi-focused">{{ formatDur(review().focusedMin) }}</b>
           @if (trend().prevWeeksWithFocus > 0) {
             <span
-              class="text-[11px] leading-tight"
+              class="text-xs leading-tight"
               [class.text-success]="trend().deltaMin > 0"
               [class.text-error]="trend().deltaMin < 0"
               [class.muted]="trend().deltaMin === 0"
@@ -144,7 +145,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
           }
         </div>
       </div>
-      <div class="card bg-base-100 border border-base-300 shadow-xs">
+      <div class="card bg-base-100 border border-base-300">
         <div class="card-body p-3 gap-0.5">
           <span class="text-xs muted">Habits</span>
           <b class="text-lg" data-testid="kpi-habits">{{ review().habitPct }}%</b>
@@ -153,7 +154,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
     </div>
 
     <!-- Weekly Reflection -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="weekly-reflection">
+    <section class="card bg-base-100 border border-base-300" data-testid="weekly-reflection">
       <div class="card-body p-4 gap-3">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-base font-bold m-0">Weekly reflection</h2>
@@ -201,7 +202,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
       </div>
     </section>
     @if (review().stuck.length > 0) {
-      <section class="card bg-base-100 border border-warning/50 shadow-xs" data-testid="review-stuck-tasks">
+      <section class="card bg-base-100 border border-warning/50" data-testid="review-stuck-tasks">
         <div class="card-body p-4 gap-2.5">
           <div class="flex flex-col gap-0.5">
             <h2 class="text-base font-bold m-0">
@@ -244,7 +245,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
     }
 
     @if (review().unfinished.length > 0) {
-      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-unfinished">
+      <section class="card bg-base-100 border border-base-300" data-testid="review-unfinished">
         <div class="card-body p-4 gap-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-base font-bold m-0">
@@ -271,7 +272,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
     }
 
     @if (staleBucket().length > 0) {
-      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-stale-bucket">
+      <section class="card bg-base-100 border border-base-300" data-testid="review-stale-bucket">
         <div class="card-body p-4 gap-2.5">
           <div class="flex flex-col gap-0.5">
             <h2 class="text-base font-bold m-0">
@@ -323,7 +324,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
 
     @if (detailsOpen()) {
     <!-- 14-Day SVG Focus Chart -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs">
+    <section class="card bg-base-100 border border-base-300">
       <div class="card-body p-4 gap-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold m-0">14-day focus</h2>
@@ -372,7 +373,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
 
     <!-- Peak-Hours Chart (28d) -->
     @if (peakHoursTotal() > 0) {
-      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="peak-hours-card">
+      <section class="card bg-base-100 border border-base-300" data-testid="peak-hours-card">
         <div class="card-body p-4 gap-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-base font-bold m-0">When you actually focus (28d)</h2>
@@ -410,7 +411,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
 
     <!-- Category Breakdown (progress bar reflects completion %) -->
     @if (review().categories.length > 0) {
-      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="category-breakdown">
+      <section class="card bg-base-100 border border-base-300" data-testid="category-breakdown">
         <div class="card-body p-4 gap-3">
           <h2 class="text-base font-bold m-0">By category</h2>
           @for (cat of review().categories; track cat.id) {
@@ -442,7 +443,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
 
     <!-- 7-Day Habit Scorecard -->
     @if (review().habitRows.length > 0) {
-      <section class="card bg-base-100 border border-base-300 shadow-xs">
+      <section class="card bg-base-100 border border-base-300">
         <div class="card-body p-4 gap-2">
           <h2 class="text-base font-bold m-0">Habit scorecard</h2>
           <div class="overflow-x-auto">
@@ -477,7 +478,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
 
     <!-- Focus log -->
     @if (weekFocusLog().length > 0) {
-      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="review-focus-log">
+      <section class="card bg-base-100 border border-base-300" data-testid="review-focus-log">
         <div class="card-body p-4 gap-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-base font-bold m-0">
@@ -576,25 +577,25 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
 
         <!-- Year KPI Grid -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div class="card bg-base-100 border border-base-300 shadow-xs">
+          <div class="card bg-base-100 border border-base-300">
             <div class="card-body p-3 gap-0.5">
               <span class="text-xs muted">Focused</span>
               <b class="text-lg" data-testid="year-kpi-focused">{{ formatDur(yearData().totalFocusedMin) }}</b>
             </div>
           </div>
-          <div class="card bg-base-100 border border-base-300 shadow-xs">
+          <div class="card bg-base-100 border border-base-300">
             <div class="card-body p-3 gap-0.5">
               <span class="text-xs muted">Focus sessions</span>
               <b class="text-lg" data-testid="year-kpi-sessions">{{ yearData().focusSessions }}</b>
             </div>
           </div>
-          <div class="card bg-base-100 border border-base-300 shadow-xs">
+          <div class="card bg-base-100 border border-base-300">
             <div class="card-body p-3 gap-0.5">
               <span class="text-xs muted">Tasks done</span>
               <b class="text-lg" data-testid="year-kpi-done">{{ yearData().completedTasks }}</b>
             </div>
           </div>
-          <div class="card bg-base-100 border border-base-300 shadow-xs">
+          <div class="card bg-base-100 border border-base-300">
             <div class="card-body p-3 gap-0.5">
               <span class="text-xs muted">Active days</span>
               <b class="text-lg" data-testid="year-kpi-days">{{ yearData().activeDays }}d</b>
@@ -604,7 +605,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
 
         <!-- Year Category Breakdown -->
         @if (yearData().categories.length > 0) {
-          <section class="card bg-base-100 border border-base-300 shadow-xs">
+          <section class="card bg-base-100 border border-base-300">
             <div class="card-body p-4 gap-3">
               <h2 class="text-base font-bold m-0">Where your year went</h2>
               @for (cat of yearData().categories; track cat.id) {
@@ -636,14 +637,14 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
 
         <!-- Habit Highlights -->
         @if (yearData().topHabits.length > 0) {
-          <section class="card bg-base-100 border border-base-300 shadow-xs">
+          <section class="card bg-base-100 border border-base-300">
             <div class="card-body p-4 gap-2">
               <h2 class="text-base font-bold m-0">Habit highlights</h2>
               @for (h of yearData().topHabits; track h.id) {
                 <div class="flex items-center justify-between gap-2 text-sm py-1 border-t border-base-300 first-of-type:border-t-0">
                   <span class="font-medium truncate">{{ h.name }}</span>
                   <span class="text-xs muted whitespace-nowrap">
-                    {{ h.daysDone }} days · 🔥 {{ h.longestStreak }}d best
+                    {{ h.daysDone }} days, best streak {{ h.longestStreak }}
                   </span>
                 </div>
               }
@@ -652,7 +653,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
         }
 
         <!-- New Year Bucket Triage -->
-        <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="year-bucket-triage">
+        <section class="card bg-base-100 border border-base-300" data-testid="year-bucket-triage">
           <div class="card-body p-4 gap-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-base font-bold m-0">
@@ -713,7 +714,7 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
         </section>
 
         <!-- Next Year Planning -->
-        <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="new-year-reset-goals">
+        <section class="card bg-base-100 border border-base-300" data-testid="new-year-reset-goals">
           <div class="card-body p-4 gap-4">
             <h2 class="text-base font-bold m-0">Set up {{ nextYear() }}</h2>
 

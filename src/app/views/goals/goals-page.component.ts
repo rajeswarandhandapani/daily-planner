@@ -25,7 +25,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
       </div>
 
       @if (flatGoals().length === 0) {
-        <section class="card bg-base-100 border border-base-300 shadow-xs">
+        <section class="card bg-base-100 border border-base-300">
           <div class="card-body p-6 text-center gap-3 items-center">
             <p class="text-sm muted m-0">
               No goals or themes yet. Add Annual themes, Quarterly outcomes, or Monthly goals in one place.
@@ -53,7 +53,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
         </div>
 
         <!-- Selector, Filter & Summary -->
-        <section class="card bg-base-100 border border-base-300 shadow-xs">
+        <section class="card bg-base-100 border border-base-300">
           <div class="card-body p-3 sm:p-4 gap-3">
             <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-end sm:justify-between gap-2.5">
               <label class="flex flex-col gap-1 w-full sm:w-auto sm:flex-1 sm:min-w-[200px]">
@@ -78,7 +78,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 <button
                   type="button"
                   class="btn btn-xs border-0"
-                  [class.btn-primary]="treeFilter() === 'all'"
+                  [class.btn-neutral]="treeFilter() === 'all'"
                   [class.btn-ghost]="treeFilter() !== 'all'"
                   [attr.aria-pressed]="'' + (treeFilter() === 'all')"
                   data-testid="goal-tree-filter-all"
@@ -89,7 +89,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 <button
                   type="button"
                   class="btn btn-xs border-0"
-                  [class.btn-primary]="treeFilter() === 'open'"
+                  [class.btn-neutral]="treeFilter() === 'open'"
                   [class.btn-ghost]="treeFilter() !== 'open'"
                   [attr.aria-pressed]="'' + (treeFilter() === 'open')"
                   data-testid="goal-tree-filter-open"
@@ -100,7 +100,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 <button
                   type="button"
                   class="btn btn-xs border-0"
-                  [class.btn-primary]="treeFilter() === 'done'"
+                  [class.btn-neutral]="treeFilter() === 'done'"
                   [class.btn-ghost]="treeFilter() !== 'done'"
                   [attr.aria-pressed]="'' + (treeFilter() === 'done')"
                   data-testid="goal-tree-filter-done"
@@ -134,7 +134,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
         </section>
 
         <!-- Subtree View -->
-        <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="goal-subtree-view">
+        <section class="card bg-base-100 border border-base-300" data-testid="goal-subtree-view">
           <div class="card-body p-3 sm:p-4 gap-3">
             @if (visibleRoots().length === 0) {
               <p class="text-sm muted m-0 text-center py-3">
@@ -194,7 +194,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-1.5 pl-[22px] sm:pl-0 sm:ml-auto flex-none">
-                <span class="text-[11px] muted whitespace-nowrap">
+                <span class="text-xs muted whitespace-nowrap">
                   {{ node.doneTasks }}/{{ node.totalTasks }} tasks@if (node.focusMinutes > 0) { · {{ formatDur(node.focusMinutes) }}}
                 </span>
                 @if (node.scope === 'year' || node.scope === 'quarter') {
