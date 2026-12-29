@@ -44,13 +44,13 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
   imports: [CloudSyncCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h1 class="text-2xl font-bold tracking-tight">Data</h1>
+    <h1 class="text-xl font-bold tracking-tight">Settings</h1>
 
     <!-- Cloud Sync -->
     <kit-cloud-sync-card />
 
     <!-- Appearance -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs">
+    <section class="card bg-base-100 border border-base-300">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Appearance</h2>
         <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -70,7 +70,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
     </section>
 
     <!-- Focus Timer Settings -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs">
+    <section class="card bg-base-100 border border-base-300">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Focus timer</h2>
 
@@ -136,7 +136,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
     </section>
 
     <!-- Habits Manager -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs">
+    <section class="card bg-base-100 border border-base-300">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Habits</h2>
         <form class="flex flex-wrap gap-2" (submit)="addHabit($event)">
@@ -208,7 +208,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
     </section>
 
     <!-- Checklist Templates -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="templates-card">
+    <section class="card bg-base-100 border border-base-300" data-testid="templates-card">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Templates</h2>
         <form class="flex flex-col gap-2" (submit)="addTemplate($event)">
@@ -280,7 +280,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
     </section>
 
     <!-- Reminders & Calendar (.ics) -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs">
+    <section class="card bg-base-100 border border-base-300">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Reminders &amp; calendar</h2>
 
@@ -371,7 +371,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
     </section>
 
     <!-- Backup -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs">
+    <section class="card bg-base-100 border border-base-300">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Backup</h2>
         <p class="text-sm m-0">
@@ -404,7 +404,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
     </section>
 
     <!-- Erase -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs">
+    <section class="card bg-base-100 border border-base-300">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Erase</h2>
         <div>

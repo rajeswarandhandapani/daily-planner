@@ -8,6 +8,15 @@ const PORT = Number(process.env.UI_PORT || 4186);
 const BASE = `http://127.0.0.1:${PORT}/`;
 const SYNC = 'https://sync.rajeswarandhandapani.com';
 
+/** Opens a main tab the way a person does: scroll back up to the top bar, and on phones open its menu. */
+async function openTab(page, label) {
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.locator('.nav-collapsed').waitFor({ state: 'detached' });
+  const menu = page.locator('[data-testid="nav-menu-btn"]');
+  if (await menu.isVisible()) await menu.click();
+  await page.locator('header nav button', { hasText: label }).click();
+}
+
 async function mockSync(context) {
   const chunks = new Map();
   let seq = 1000;
@@ -98,9 +107,32 @@ const lowContrast = page =>
   const overflow = async label =>
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label} overflows`);
 
-  // Phone navigation: tabs pinned to the bottom, sign out only in Settings, add button always reachable
-  const nav = await page.locator('.app-nav').boundingBox();
-  assert.ok(nav.y > 760 && Math.round(nav.y + nav.height) === 844, 'tabs sit at the bottom of the phone');
+  // Phone navigation: a menu button that opens the links downwards; sign out only in Settings
+  const menuBtn = page.locator('[data-testid="nav-menu-btn"]');
+  const links = page.locator('.app-nav');
+  const openMenu = async () => {
+    await menuBtn.click();
+    await links.waitFor();
+  };
+  assert.equal(await links.isVisible(), false, 'links stay out of the way until asked for');
+  assert.equal(await menuBtn.getAttribute('aria-expanded'), 'false');
+  await openMenu();
+  await page.waitForTimeout(250);
+  const [bar, panel] = [await page.locator('.app-header').boundingBox(), await links.boundingBox()];
+  assert.ok(Math.abs(panel.y - (bar.y + bar.height)) <= 2 && panel.width === 390, 'the menu opens right below the top bar');
+  assert.equal(await links.locator('button:visible').count(), 4);
+  assert.equal(await menuBtn.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(await lowContrast(page), [], 'menu text contrast');
+  await page.keyboard.press('Escape');
+  await links.waitFor({ state: 'hidden' }); // Escape closes the menu
+  assert.ok(await menuBtn.evaluate(e => e === document.activeElement), 'focus returns to the menu button');
+  await openMenu();
+  await page.mouse.click(200, 600);
+  await links.waitFor({ state: 'hidden' }); // a tap outside closes the menu
+  assert.equal(await page.locator('[role="dialog"]:visible, .is-editing').count(), 0, 'that tap does not reach the page');
+  await openMenu();
+  await links.locator('button', { hasText: 'Today' }).click();
+  await links.waitFor({ state: 'hidden' }); // choosing the current page closes the menu too
   assert.equal(await page.locator('[data-testid="nav-logout-btn"]').isVisible(), false);
 
   // Dialog keeps keyboard focus and gives it back to the button that opened it
@@ -212,7 +244,7 @@ const lowContrast = page =>
   await dialog.getByRole('textbox').first().fill('Renew passport');
   await dialog.locator('button[type="submit"]').click();
   await dialog.waitFor({ state: 'hidden' });
-  await page.locator('header nav button', { hasText: 'Plan' }).click();
+  await openTab(page, 'Plan');
   await page.getByRole('textbox', { name: 'New weekly goal' }).fill('Ship the plan');
   await page.locator('[data-testid="week-goals"] button[type="submit"]').click();
   const goal = page.locator('[data-testid="week-goals"]').getByText('Ship the plan', { exact: true });
@@ -242,13 +274,13 @@ const lowContrast = page =>
     await overflow(tab);
     assert.deepEqual(await lowContrast(page), [], `${tab} text contrast`);
   }
-  await page.locator('header nav button', { hasText: 'Review' }).click();
+  await openTab(page, 'Review');
   await page.locator('[data-testid="review-details-toggle"]').click();
   await page.waitForTimeout(300);
   assert.deepEqual(await lowContrast(page), [], 'Review text contrast');
 
   // Habit deletion can be undone, in its original position
-  await page.locator('header nav button', { hasText: 'Settings' }).click();
+  await openTab(page, 'Settings');
   await page.locator('[data-testid="settings-tab-data"], [role="tab"]').first().waitFor();
   const habitInput = page.getByPlaceholder('New habit name…');
   for (const h of ['Stretch', 'Read']) {
@@ -264,6 +296,59 @@ const lowContrast = page =>
   await page.getByText('Stretch', { exact: true }).first().waitFor();
 
   assert.deepEqual(await lowContrast(page), [], 'Settings text contrast');
+
+  // Shared navigation: a menu button on phones, links across the top on anything wider. Pages keep one width.
+  assert.equal(await page.locator('.app-nav .app-tab svg').count(), 4, 'every tab has an icon');
+  for (const [width, height, side] of [[360, 740, 'button'], [820, 1180, 'links'], [844, 390, 'links'], [1024, 768, 'links'], [1440, 900, 'links']]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(350);
+    const box = await page.locator('.app-header').boundingBox();
+    assert.ok(box.x === 0 && box.y === 0 && Math.round(box.width) === width && box.height < 72, `the bar runs across the top at ${width}px`);
+    assert.equal(await menuBtn.isVisible(), side === 'button', `menu button at ${width}px`);
+    assert.equal(await links.isVisible(), side === 'links', `links at ${width}px`);
+    const widths = [];
+    for (const [tab, sub] of [['Today'], ['Plan', 'week'], ['Plan', 'month'], ['Plan', 'goals'], ['Review'], ['Settings', 'data'], ['Settings', 'guide']]) {
+      await openTab(page, tab);
+      if (sub) await page.locator(`[data-testid="${tab === 'Plan' ? 'plan' : 'settings'}-tab-${sub}"]`).click();
+      await page.waitForTimeout(120);
+      await overflow(`${tab} ${sub ?? ''} at ${width}px`);
+      if (tab === 'Today' || tab === 'Plan') widths.push(await page.locator('.app-main').evaluate(e => Math.round(e.getBoundingClientRect().width)));
+      const small = await page.locator('.app-main .btn:visible, .app-nav button:visible, .app-menu-btn:visible').evaluateAll(els =>
+        els.filter(e => { const r = e.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map(e => e.ariaLabel || e.textContent.trim()));
+      assert.deepEqual(small, [], `buttons are at least 44px on ${tab} ${sub ?? ''} at ${width}px`);
+    }
+    assert.equal(new Set(widths).size, 1, `Today, Week, Month and Goals share one width at ${width}px: ${widths}`);
+  }
+
+  // On phones and tablets the menu tucks away on the way down and returns on the way up; computers keep it
+  for (const [width, height, collapses] of [[390, 700, true], [844, 390, true], [1280, 700, false]]) {
+    await page.setViewportSize({ width, height });
+    await openTab(page, 'Settings');
+    await page.evaluate(() => scrollTo(0, 0));
+    const menu = page.locator('.app-header');
+    const shown = async () => {
+      await page.waitForTimeout(350);
+      const box = await menu.boundingBox();
+      return box.y < height - 1 && box.y + box.height > 1;
+    };
+    assert.equal(await shown(), true, `menu shows at the top of the page at ${width}px`);
+    await page.evaluate(() => scrollTo(0, 400));
+    assert.equal(await shown(), !collapses, `menu after scrolling down at ${width}px`);
+    await page.evaluate(() => scrollTo(0, 360));
+    assert.equal(await shown(), true, `menu returns after scrolling up at ${width}px`);
+  }
+
+  // Computers with a mouse get compact buttons, and the earlier text sizes
+  const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  await mockSync(desktop);
+  const wide = await desktop.newPage();
+  await wide.goto(page.url().split('#')[0]);
+  const signIn = wide.locator('kit-cloud-sync-card button[type="submit"]');
+  await signIn.waitFor();
+  assert.equal(await signIn.evaluate(e => getComputedStyle(e).minHeight), '36px', 'buttons are compact with a mouse');
+  assert.match(await wide.evaluate(() => getComputedStyle(document.body).fontFamily), /^system-ui/, 'the device font is used');
+  await desktop.close();
 
   assert.deepEqual(errors, [], 'page errors');
   await browser.close();

@@ -124,7 +124,7 @@ function readStoredPlanView(): PlanView {
             (click)="selectDate(d.iso)"
           >
             <span class="flex flex-col items-center leading-tight">
-              <span class="text-[11px] muted">{{ d.letter }}</span>
+              <span class="text-xs muted">{{ d.letter }}</span>
               <span class="text-xs font-bold">{{ d.dayNum }}</span>
             </span>
           </button>
@@ -176,7 +176,7 @@ function readStoredPlanView(): PlanView {
         <button
           type="button"
           class="btn btn-xs border-0"
-          [class.btn-primary]="state.contextLens() === 'all'"
+          [class.btn-neutral]="state.contextLens() === 'all'"
           [class.btn-ghost]="state.contextLens() !== 'all'"
           [attr.aria-pressed]="'' + (state.contextLens() === 'all')"
           data-testid="lens-all"
@@ -187,7 +187,7 @@ function readStoredPlanView(): PlanView {
         <button
           type="button"
           class="btn btn-xs border-0"
-          [class.btn-primary]="state.contextLens() === 'work'"
+          [class.btn-neutral]="state.contextLens() === 'work'"
           [class.btn-ghost]="state.contextLens() !== 'work'"
           [attr.aria-pressed]="'' + (state.contextLens() === 'work')"
           data-testid="lens-work"
@@ -198,7 +198,7 @@ function readStoredPlanView(): PlanView {
         <button
           type="button"
           class="btn btn-xs border-0"
-          [class.btn-primary]="state.contextLens() === 'personal'"
+          [class.btn-neutral]="state.contextLens() === 'personal'"
           [class.btn-ghost]="state.contextLens() !== 'personal'"
           [attr.aria-pressed]="'' + (state.contextLens() === 'personal')"
           data-testid="lens-personal"
@@ -221,7 +221,7 @@ function readStoredPlanView(): PlanView {
           data-testid="open-kickoff-btn"
           (click)="ritualModal.openMorning()"
         >
-          ☀ Kickoff
+          Kickoff
         </button>
         <button
           type="button"
@@ -230,14 +230,14 @@ function readStoredPlanView(): PlanView {
           data-testid="open-shutdown-btn"
           (click)="ritualModal.openEvening()"
         >
-          {{ isShutdownDone() ? '☾ Wrapped ✓' : '☾ Wrap up' }}
+          {{ isShutdownDone() ? 'Wrapped ✓' : 'Wrap up' }}
         </button>
       </div>
     </div>
 
     @if (showHandoffBanner()) {
       <div
-        class="card bg-base-100 border border-primary/40 shadow-xs"
+        class="card bg-base-100 border border-primary/40"
         data-testid="morning-handoff-banner"
       >
         <div class="card-body py-2.5 px-3.5 flex-row flex-wrap items-center justify-between gap-2">
@@ -271,7 +271,7 @@ function readStoredPlanView(): PlanView {
       <!-- Primary Left Column: Daily Plan -->
       <div class="today-main">
         <section
-          class="card bg-base-100 border border-base-300 shadow-xs"
+          class="card bg-base-100 border border-base-300"
           [class.sticky-board-panel]="planView() === 'board'"
           data-testid="daily-plan-panel"
         >
@@ -322,7 +322,7 @@ function readStoredPlanView(): PlanView {
                   <button
                     type="button"
                     class="btn btn-xs border-0"
-                    [class.btn-primary]="planView() === 'list'"
+                    [class.btn-neutral]="planView() === 'list'"
                     [class.btn-ghost]="planView() !== 'list'"
                     [attr.aria-pressed]="'' + (planView() === 'list')"
                     data-testid="plan-view-list"
@@ -333,7 +333,7 @@ function readStoredPlanView(): PlanView {
                   <button
                     type="button"
                     class="btn btn-xs border-0 plan-view-board"
-                    [class.btn-primary]="planView() === 'board'"
+                    [class.btn-neutral]="planView() === 'board'"
                     [class.btn-ghost]="planView() !== 'board'"
                     [attr.aria-pressed]="'' + (planView() === 'board')"
                     data-testid="plan-view-board"
@@ -344,7 +344,7 @@ function readStoredPlanView(): PlanView {
                   <button
                     type="button"
                     class="btn btn-xs border-0"
-                    [class.btn-primary]="planView() === 'timeline'"
+                    [class.btn-neutral]="planView() === 'timeline'"
                     [class.btn-ghost]="planView() !== 'timeline'"
                     [attr.aria-pressed]="'' + (planView() === 'timeline')"
                     data-testid="plan-view-timeline"
@@ -430,7 +430,7 @@ function readStoredPlanView(): PlanView {
                   >
                     @for (group of untimedGroups(); track group.category.id) {
                       <section
-                        class="dp-cat-card shadow-xs"
+                        class="dp-cat-card"
                         [attr.data-category]="group.category.id"
                         [attr.data-cat]="group.category.id"
                       >
@@ -537,7 +537,7 @@ function readStoredPlanView(): PlanView {
         </section>
 
         @if (todayFocusLog().length > 0) {
-          <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="today-focus-log">
+          <section class="card bg-base-100 border border-base-300" data-testid="today-focus-log">
             <div class="card-body p-3 sm:p-4 gap-2.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <button
@@ -598,7 +598,7 @@ function readStoredPlanView(): PlanView {
       <!-- Context Right Rail: Weekly Goals, Bucket, Upcoming & Daily Note -->
       <aside class="today-rail" aria-label="Planning sidebar">
         <!-- This Week's Goals -->
-        <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="today-week-goals">
+        <section class="card bg-base-100 border border-base-300" data-testid="today-week-goals">
           <div class="card-body p-3 sm:p-4 gap-2.5">
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-sm sm:text-base font-bold m-0">This week’s goals</h2>
@@ -626,7 +626,7 @@ function readStoredPlanView(): PlanView {
                         [attr.aria-label]="'Toggle weekly goal ' + g.title"
                         (change)="state.toggleGoal(currentWeekPlanId(), g.id)"
                       />
-                      <span class="text-xs sm:text-[13px] font-medium leading-snug flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.muted]="g.done">
+                      <span class="text-xs font-medium leading-snug flex-1 min-w-0 break-words" [class.line-through]="g.done" [class.muted]="g.done">
                         {{ g.title }}
                       </span>
                     </label>
@@ -643,7 +643,7 @@ function readStoredPlanView(): PlanView {
                           <button
                             type="button"
                             class="btn btn-xs px-2 flex-none"
-                            [class.btn-primary]="linkingGoalId() === g.id"
+                            [class.btn-neutral]="linkingGoalId() === g.id"
                             [class.btn-outline]="linkingGoalId() !== g.id"
                             data-testid="goal-link-tasks-btn"
                             [attr.aria-expanded]="'' + (linkingGoalId() === g.id)"
@@ -671,7 +671,7 @@ function readStoredPlanView(): PlanView {
 
         <!-- Bucket (grouped by category & priority; multi-select pull into Daily plan) -->
         @if (filteredBucket().length > 0) {
-          <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="bucket-panel">
+          <section class="card bg-base-100 border border-base-300" data-testid="bucket-panel">
             <div class="card-body p-3 sm:p-4 gap-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <button
@@ -718,7 +718,7 @@ function readStoredPlanView(): PlanView {
                 <div class="bucket-scroll-area flex flex-col gap-2.5">
                   @for (group of bucketCategoryGroups(); track group.category.id) {
                     <section
-                      class="dp-cat-card shadow-xs"
+                      class="dp-cat-card"
                       [attr.data-bucket-category]="group.category.id"
                       [attr.data-cat]="group.category.id"
                     >
@@ -820,7 +820,7 @@ function readStoredPlanView(): PlanView {
 
         <!-- Upcoming (future goals & future-month recurring tasks) -->
         @if (filteredUpcomingBucket().length > 0) {
-          <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="upcoming-bucket-panel">
+          <section class="card bg-base-100 border border-base-300" data-testid="upcoming-bucket-panel">
             <div class="card-body p-3 sm:p-4 gap-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <button
@@ -839,7 +839,7 @@ function readStoredPlanView(): PlanView {
                     }
                   </span>
                 </button>
-                <span class="text-[11px] muted">Future goals &amp; months</span>
+                <span class="text-xs muted">Future goals &amp; months</span>
               </div>
 
               @if (isUpcomingExpanded()) {
@@ -908,7 +908,7 @@ function readStoredPlanView(): PlanView {
         }
 
         <!-- Daily Note (expanded by default) -->
-        <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="daily-note-card">
+        <section class="card bg-base-100 border border-base-300" data-testid="daily-note-card">
           <div class="card-body p-3 sm:p-4 gap-2">
             <div class="flex items-center justify-between gap-2">
               <button

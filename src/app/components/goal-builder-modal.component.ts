@@ -225,7 +225,7 @@ const NEW_SENTINEL = '__new__';
               <label class="text-xs font-semibold muted" for="gb-tasks-input">
                 4. Tasks (optional, one per line)
               </label>
-              <span class="text-[11px] muted" data-testid="gb-task-target-hint">
+              <span class="text-xs muted" data-testid="gb-task-target-hint">
                 {{ taskTargetHint() }}
               </span>
               <textarea
@@ -245,7 +245,7 @@ const NEW_SENTINEL = '__new__';
                   <button
                     type="button"
                     class="btn btn-xs border-0"
-                    [class.btn-primary]="taskDest() === 'bucket'"
+                    [class.btn-neutral]="taskDest() === 'bucket'"
                     [class.btn-ghost]="taskDest() !== 'bucket'"
                     [attr.aria-pressed]="'' + (taskDest() === 'bucket')"
                     data-testid="gb-dest-bucket"
@@ -256,7 +256,7 @@ const NEW_SENTINEL = '__new__';
                   <button
                     type="button"
                     class="btn btn-xs border-0"
-                    [class.btn-primary]="taskDest() === 'today'"
+                    [class.btn-neutral]="taskDest() === 'today'"
                     [class.btn-ghost]="taskDest() !== 'today'"
                     [attr.aria-pressed]="'' + (taskDest() === 'today')"
                     data-testid="gb-dest-today"

@@ -11,7 +11,16 @@ const SYNC_URL = 'https://sync.rajeswarandhandapani.com';
 const OUT = path.join(__dirname, '..', 'test-output');
 const WEDNESDAY = new Date('2026-11-25T09:00:00');
 
-const nav = (page, name) => page.locator('header nav button', { hasText: name }).click();
+const nav = (page, name) => openTab(page, name);
+
+/** Opens a main tab the way a person does: scroll back up to the top bar, and on phones open its menu. */
+async function openTab(page, label) {
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.locator('.nav-collapsed').waitFor({ state: 'detached' });
+  const menu = page.locator('[data-testid="nav-menu-btn"]');
+  if (await menu.isVisible()) await menu.click();
+  await page.locator('header nav button', { hasText: label }).click();
+}
 
 async function noOverflow(page, label) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -876,7 +885,7 @@ async function noOverflow(page, label) {
   await page.getByRole('textbox', { name: 'New habit name' }).fill('Morning walk');
   await page.locator('[data-testid="habits-card"] button[type="submit"]').click();
   await page.getByRole('button', { name: 'Habit Morning walk' }).click();
-  await page.locator('[data-testid="habits-card"]', { hasText: '🔥 1' }).waitFor();
+  await page.locator('[data-testid="habits-card"]', { hasText: '1-day streak' }).waitFor();
 
   // Flexible weekly habit target (Gym 4x/wk)
   await page.locator('[data-testid="habits-card"]').getByRole('button', { name: '+ Habit' }).click();
@@ -1179,8 +1188,8 @@ async function noOverflow(page, label) {
   // 11. Settings -> Data view: theme switch, both .ics downloads, backup, erase, bad backup refusal, restore
   await nav(page, 'Settings');
   await noOverflow(page, 'Settings Data (390px)');
-  await page.getByRole('combobox', { name: 'Theme' }).selectOption('corporate');
-  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate');
+  await page.getByRole('combobox', { name: 'Theme' }).selectOption('dark');
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'dark');
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('system');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), null);
 

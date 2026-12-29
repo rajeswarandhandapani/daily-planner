@@ -71,7 +71,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
         <button
           type="button"
           class="btn btn-xs border-0"
-          [class.btn-primary]="state.contextLens() === 'all'"
+          [class.btn-neutral]="state.contextLens() === 'all'"
           [class.btn-ghost]="state.contextLens() !== 'all'"
           [attr.aria-pressed]="'' + (state.contextLens() === 'all')"
           (click)="state.setContextLens('all')"
@@ -81,7 +81,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
         <button
           type="button"
           class="btn btn-xs border-0"
-          [class.btn-primary]="state.contextLens() === 'work'"
+          [class.btn-neutral]="state.contextLens() === 'work'"
           [class.btn-ghost]="state.contextLens() !== 'work'"
           [attr.aria-pressed]="'' + (state.contextLens() === 'work')"
           (click)="state.setContextLens('work')"
@@ -91,7 +91,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
         <button
           type="button"
           class="btn btn-xs border-0"
-          [class.btn-primary]="state.contextLens() === 'personal'"
+          [class.btn-neutral]="state.contextLens() === 'personal'"
           [class.btn-ghost]="state.contextLens() !== 'personal'"
           [attr.aria-pressed]="'' + (state.contextLens() === 'personal')"
           (click)="state.setContextLens('personal')"
@@ -102,7 +102,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
     </div>
 
     <!-- Weekly Goals & Load Summary -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="week-goals">
+    <section class="card bg-base-100 border border-base-300" data-testid="week-goals">
       <div class="card-body p-4 gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold m-0">Weekly goals</h2>
@@ -143,7 +143,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
                 <button
                   type="button"
                   class="btn btn-xs"
-                  [class.btn-primary]="linkingGoalId() === g.id"
+                  [class.btn-neutral]="linkingGoalId() === g.id"
                   [class.btn-outline]="linkingGoalId() !== g.id"
                   data-testid="goal-link-tasks-btn"
                   [attr.aria-expanded]="'' + (linkingGoalId() === g.id)"
@@ -203,7 +203,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 
     <!-- Bucket tray (only visible when bucket tasks exist) -->
     @if (undatedList().length > 0) {
-      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="week-undated">
+      <section class="card bg-base-100 border border-base-300" data-testid="week-undated">
         <div class="card-body p-3 gap-2">
           <div class="flex items-center justify-between gap-2">
             <button
@@ -319,7 +319,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
                   </span>
                 </div>
 
-                <div class="flex items-center justify-between gap-1 muted text-[11px]">
+                <div class="flex flex-wrap items-center justify-between gap-1 muted text-xs">
                   <span class="whitespace-nowrap">
                     @if (t.startTime) {
                       {{ t.startTime }}
@@ -387,7 +387,7 @@ export class WeekPageComponent {
   readonly schedulingId = signal<string | null>(null);
   /** Phones start with the Bucket folded so the days are on the first screen. */
   readonly bucketOpen = signal(
-    typeof matchMedia === 'undefined' || !matchMedia('(max-width: 920px)').matches,
+    typeof matchMedia === 'undefined' || !matchMedia('(max-width: 1023px)').matches,
   );
   /** Past days only fold while looking at this week; an older week shows its tasks. */
   readonly isCurrentWeek = computed(() => this.columns().some(c => c.iso === this.state.today()));

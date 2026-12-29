@@ -72,8 +72,8 @@ const PIP_CSS = `
     line-height: 1;
     padding: 3px 7px;
     border-radius: 999px;
-    background: var(--pip-accent, #5e81ac);
-    color: #fff;
+    background: var(--pip-accent, #4f46e5);
+    color: var(--pip-on-accent, #fff);
   }
   .pip-pill-muted {
     background: color-mix(in srgb, var(--pip-fg, #f3f4f6) 14%, transparent);
@@ -143,9 +143,9 @@ const PIP_CSS = `
     background: color-mix(in srgb, var(--pip-fg, #f3f4f6) 12%, transparent);
   }
   .pip-btn-primary {
-    background: var(--pip-accent, #5e81ac);
-    border-color: var(--pip-accent, #5e81ac);
-    color: #fff;
+    background: var(--pip-accent, #4f46e5);
+    border-color: var(--pip-accent, #4f46e5);
+    color: var(--pip-on-accent, #fff);
   }
   .pip-btn-primary:hover { filter: brightness(1.08); }
   .pip-btn-danger {
@@ -180,7 +180,7 @@ const PIP_CSS = `
     color: color-mix(in srgb, var(--pip-fg, #f3f4f6) 55%, transparent);
   }
   .pip-park-input:focus {
-    border-color: var(--pip-accent, #5e81ac);
+    border-color: var(--pip-accent, #4f46e5);
   }
   .pip-track {
     position: absolute;
@@ -402,6 +402,7 @@ export class FocusPipService {
       const rootStyle = getComputedStyle(document.documentElement);
       const bodyStyle = getComputedStyle(document.body);
       const accent = rootStyle.getPropertyValue('--color-primary').trim();
+      const onAccent = rootStyle.getPropertyValue('--color-primary-content').trim();
       const success = rootStyle.getPropertyValue('--color-success').trim();
       const bg = bodyStyle.backgroundColor;
       const fg = bodyStyle.color;
@@ -410,6 +411,7 @@ export class FocusPipService {
       }
       if (fg) doc.documentElement.style.setProperty('--pip-fg', fg);
       if (accent) doc.documentElement.style.setProperty('--pip-accent', accent);
+      if (onAccent) doc.documentElement.style.setProperty('--pip-on-accent', onAccent);
       if (success) doc.documentElement.style.setProperty('--pip-success', success);
     } catch {}
   }

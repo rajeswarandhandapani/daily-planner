@@ -16,7 +16,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
     </div>
 
     <!-- 1. Plan in 4 simple layers -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="guide-layers">
+    <section class="card bg-base-100 border border-base-300" data-testid="guide-layers">
       <div class="card-body p-4 gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold m-0">1. Plan in 4 simple layers</h2>
@@ -55,14 +55,14 @@ import { PlannerStateService } from '../../services/planner-state.service';
     </section>
 
     <!-- 2. Your daily loop -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="guide-daily-loop">
+    <section class="card bg-base-100 border border-base-300" data-testid="guide-daily-loop">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">2. Your daily loop</h2>
         <ol class="flex flex-col gap-2.5 m-0 p-0 list-none text-sm">
           <li class="flex items-start gap-2.5">
             <span class="badge badge-primary badge-sm flex-none mt-0.5">1</span>
             <div>
-              <div class="font-semibold">Morning — ☀ Kickoff</div>
+              <div class="font-semibold">Morning — Kickoff</div>
               <p class="text-xs muted m-0">
                 Review what carried over, pick 1–3 realistic tasks, and star one <b>★ Main event</b> to anchor the day.
               </p>
@@ -80,7 +80,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
           <li class="flex items-start gap-2.5">
             <span class="badge badge-primary badge-sm flex-none mt-0.5">3</span>
             <div>
-              <div class="font-semibold">Evening — ☾ Wrap up</div>
+              <div class="font-semibold">Evening — Wrap up</div>
               <p class="text-xs muted m-0">
                 Close the loop and jot down <b>First thing tomorrow</b> so the next morning starts with zero friction.
               </p>
@@ -91,7 +91,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
     </section>
 
     <!-- 3. Stay calm & unstuck -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="guide-stay-calm">
+    <section class="card bg-base-100 border border-base-300" data-testid="guide-stay-calm">
       <div class="card-body p-4 gap-2.5">
         <h2 class="text-base font-bold m-0">3. Stay calm &amp; unstuck</h2>
         <ul class="flex flex-col gap-2 m-0 p-0 list-none text-xs sm:text-sm">
@@ -118,7 +118,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
     </section>
 
     <!-- 4. Weekly & New Year reset -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="guide-review">
+    <section class="card bg-base-100 border border-base-300" data-testid="guide-review">
       <div class="card-body p-4 gap-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold m-0">4. Weekly &amp; New Year reset</h2>
@@ -139,7 +139,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
     </section>
 
     <!-- 5. Shortcuts & power tips -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="guide-shortcuts">
+    <section class="card bg-base-100 border border-base-300" data-testid="guide-shortcuts">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">5. Shortcuts &amp; power tips</h2>
         <div class="flex flex-col gap-2 text-xs sm:text-sm">

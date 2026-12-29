@@ -60,7 +60,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                   <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <h2 id="ritual-heading" class="text-base sm:text-lg font-bold m-0 leading-tight">
-                        ☀ Morning Kickoff
+                        Morning Kickoff
                       </h2>
                       <span class="badge badge-sm badge-ghost flex-none">
                         {{ totalBaseBucketCount() }} in buckets
@@ -92,7 +92,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                     <button
                       type="button"
                       class="btn btn-xs border-0"
-                      [class.btn-primary]="kickoffLens() === 'all'"
+                      [class.btn-neutral]="kickoffLens() === 'all'"
                       [class.btn-ghost]="kickoffLens() !== 'all'"
                       [attr.aria-pressed]="'' + (kickoffLens() === 'all')"
                       data-testid="kickoff-lens-all"
@@ -103,7 +103,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                     <button
                       type="button"
                       class="btn btn-xs border-0"
-                      [class.btn-primary]="kickoffLens() === 'work'"
+                      [class.btn-neutral]="kickoffLens() === 'work'"
                       [class.btn-ghost]="kickoffLens() !== 'work'"
                       [attr.aria-pressed]="'' + (kickoffLens() === 'work')"
                       data-testid="kickoff-lens-work"
@@ -114,7 +114,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                     <button
                       type="button"
                       class="btn btn-xs border-0"
-                      [class.btn-primary]="kickoffLens() === 'personal'"
+                      [class.btn-neutral]="kickoffLens() === 'personal'"
                       [class.btn-ghost]="kickoffLens() !== 'personal'"
                       [attr.aria-pressed]="'' + (kickoffLens() === 'personal')"
                       data-testid="kickoff-lens-personal"
@@ -133,7 +133,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                     <button
                       type="button"
                       class="btn btn-xs border-0"
-                      [class.btn-primary]="groupBy() === 'category'"
+                      [class.btn-neutral]="groupBy() === 'category'"
                       [class.btn-ghost]="groupBy() !== 'category'"
                       [attr.aria-pressed]="'' + (groupBy() === 'category')"
                       data-testid="kickoff-group-category"
@@ -144,7 +144,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                     <button
                       type="button"
                       class="btn btn-xs border-0"
-                      [class.btn-primary]="groupBy() === 'goal'"
+                      [class.btn-neutral]="groupBy() === 'goal'"
                       [class.btn-ghost]="groupBy() !== 'goal'"
                       [attr.aria-pressed]="'' + (groupBy() === 'goal')"
                       data-testid="kickoff-group-goal"
@@ -199,7 +199,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                     <button
                       type="button"
                       class="btn btn-xs rounded-full"
-                      [class.btn-primary]="quickFilter() === 'all'"
+                      [class.btn-neutral]="quickFilter() === 'all'"
                       [class.btn-outline]="quickFilter() !== 'all'"
                       [attr.aria-pressed]="'' + (quickFilter() === 'all')"
                       data-testid="kickoff-filter-all"
@@ -285,14 +285,14 @@ import { PlannerStateService } from '../services/planner-state.service';
 
                 @if (weeklyGoals().length > 0) {
                   <div class="flex flex-wrap items-center gap-1.5 min-w-0" data-testid="kickoff-weekly-goals">
-                    <span class="text-[11px] font-semibold muted mr-0.5">
+                    <span class="text-xs font-semibold muted mr-0.5">
                       Week goals:
                     </span>
                     @for (g of weeklyGoals(); track g.id) {
                       <button
                         type="button"
                         class="btn btn-xs rounded-full max-w-full min-w-0 h-auto min-h-6 py-0.5 px-2 font-normal"
-                        [class.btn-primary]="selectedGoalFilter() === g.id"
+                        [class.btn-neutral]="selectedGoalFilter() === g.id"
                         [class.btn-outline]="selectedGoalFilter() !== g.id"
                         [attr.aria-pressed]="'' + (selectedGoalFilter() === g.id)"
                         (click)="toggleGoalFilter(g.id)"
@@ -301,7 +301,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                           {{ g.done ? '✓' : '○' }} {{ g.title }}
                         </span>
                         @if (goalProgressText(g.id); as gp) {
-                          <span class="muted text-[11px] flex-none">{{ gp }}</span>
+                          <span class="muted text-xs flex-none">{{ gp }}</span>
                         }
                       </button>
                     }
@@ -427,7 +427,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                   <div class="kickoff-bucket-grid">
                     @for (group of categoryGroups(); track group.category.id) {
                       <section
-                        class="kickoff-cat-card shadow-xs"
+                        class="kickoff-cat-card"
                         [attr.data-cat]="group.category.id"
                         data-testid="kickoff-cat-card"
                       >
@@ -436,7 +436,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                             <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
                             <span class="truncate">{{ group.category.label }}</span>
                           </h3>
-                          <span class="text-[11px] font-medium muted whitespace-nowrap flex-none">
+                          <span class="text-xs font-medium muted whitespace-nowrap flex-none">
                             @if (pulledCountIn(group.tasks) > 0) {
                               {{ pulledCountIn(group.tasks) }} pulled / {{ group.tasks.length }}
                             } @else {
@@ -459,7 +459,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                   <div class="kickoff-bucket-grid">
                     @for (group of goalGroups(); track group.goalId ?? '__unlinked__') {
                       <section
-                        class="kickoff-cat-card shadow-xs"
+                        class="kickoff-cat-card"
                         data-testid="kickoff-goal-card"
                       >
                         <div class="px-3 py-2 border-b border-base-300 bg-base-200/50 flex items-start justify-between gap-2">
@@ -473,7 +473,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                               {{ group.title }}
                             </h3>
                           </div>
-                          <span class="text-[11px] font-medium muted whitespace-nowrap flex-none pt-0.5">
+                          <span class="text-xs font-medium muted whitespace-nowrap flex-none pt-0.5">
                             @if (pulledCountIn(group.tasks) > 0) {
                               {{ pulledCountIn(group.tasks) }} pulled / {{ group.tasks.length }}
                             } @else {
@@ -530,9 +530,9 @@ import { PlannerStateService } from '../services/planner-state.service';
                         [attr.data-testid]="'kickoff-day-' + d.iso"
                         (click)="targetDate.set(d.iso)"
                       >
-                        <span class="text-[11px] muted leading-none">{{ d.letter }}</span>
+                        <span class="text-xs muted leading-none">{{ d.letter }}</span>
                         <span class="text-xs font-bold leading-tight">{{ d.dayNum }}</span>
-                        <span class="text-[11px] leading-none muted">
+                        <span class="text-xs leading-none muted">
                           {{ d.count > 0 ? d.count : '·' }}
                         </span>
                       </button>
@@ -564,7 +564,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                     max="100"
                     aria-label="Planned day capacity"
                   ></progress>
-                  <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] muted">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5 text-xs muted">
                     <span>
                       {{ targetDayLoad().totalCount }} {{ targetDayLoad().totalCount === 1 ? 'task' : 'tasks' }}
                       @if (targetDayLoad().overCapacity) {
@@ -642,7 +642,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                                 {{ t.title }}
                               </span>
                             </div>
-                            <div class="flex flex-wrap items-center gap-1.5 text-[11px] muted pl-3.5">
+                            <div class="flex flex-wrap items-center gap-1.5 text-xs muted pl-3.5">
                               @if (t.startTime) {
                                 <span class="font-mono">{{ t.startTime }}</span>
                               }
@@ -689,7 +689,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                   }
 
                   @if (completedOnTargetCount() > 0 || waitingOnTarget().length > 0) {
-                    <div class="flex flex-wrap items-center gap-2 text-[11px] muted pt-0.5">
+                    <div class="flex flex-wrap items-center gap-2 text-xs muted pt-0.5">
                       @if (completedOnTargetCount() > 0) {
                         <span>✓ {{ completedOnTargetCount() }} already done</span>
                       }
@@ -805,15 +805,15 @@ import { PlannerStateService } from '../services/planner-state.service';
             data-testid="kickoff-bucket-item"
           >
             <div class="flex items-start justify-between gap-2 min-w-0">
-              <span class="text-xs sm:text-[13px] font-medium break-words leading-snug min-w-0 flex-1">
+              <span class="text-xs font-medium break-words leading-snug min-w-0 flex-1">
                 {{ t.title }}
               </span>
-              <span class="text-[11px] font-mono muted flex-none pt-0.5">
+              <span class="text-xs font-mono muted flex-none pt-0.5">
                 {{ formatDur(t.durationMin) }}
               </span>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1 text-[11px]">
+            <div class="flex flex-wrap items-center gap-1 text-xs">
               @if (t.priority === 'high') {
                 <span class="badge badge-error badge-outline badge-xs">High</span>
               }
@@ -860,7 +860,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                 </span>
                 <button
                   type="button"
-                  class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 text-[11px]"
+                  class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 text-xs"
                   [attr.aria-label]="'Remove ' + t.title + ' from ' + targetDayLabel()"
                   data-testid="kickoff-remove-pulled-btn"
                   (click)="removePulledCopy(t.id)"
@@ -916,7 +916,7 @@ import { PlannerStateService } from '../services/planner-state.service';
           <div class="modal-box max-w-lg border border-base-300 bg-base-100 text-base-content p-4 sm:p-5 flex flex-col gap-3.5">
             <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-base-300">
               <h2 id="ritual-heading" class="text-base sm:text-lg font-bold m-0">
-                ☾ Evening Shutdown
+                Evening Shutdown
               </h2>
               <button
                 type="button"

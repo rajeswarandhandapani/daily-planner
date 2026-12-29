@@ -10,7 +10,6 @@ import type { ReminderConfig } from '../kit/ics';
 import { downloadFile } from '../kit/storage-utils';
 import { ThemeService } from '../kit/theme.service';
 
-const DARK_THEMES = new Set(['dim', 'dark', 'sunset']);
 const DAILY_REMINDER_BASE_ID = 1000;
 const TEST_REMINDER_ID = 1099;
 const FOCUS_TIMER_ID = 2001;
@@ -59,7 +58,7 @@ export class NativeIosService {
     if (!this.isNative()) return;
     const theme = this.themeSvc.theme();
     const isDark =
-      DARK_THEMES.has(theme) ||
+      theme === 'dark' ||
       (theme === 'system' && Boolean(this.mediaQuery?.matches));
     void StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
   }

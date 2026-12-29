@@ -79,7 +79,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
           >
             <div class="flex items-center justify-between w-full gap-1">
               <span class="text-xs font-bold">{{ c.dayNum }}</span>
-              <div class="flex items-center gap-0.5 text-[11px]">
+              <div class="flex items-center gap-0.5 text-xs">
                 @if (c.hasHabits) {
                   <span class="text-success">●</span>
                 }
@@ -87,7 +87,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
             </div>
 
             @if (c.tasks.length > 0) {
-              <div class="text-[11px] muted sm:hidden">
+              <div class="text-xs muted sm:hidden">
                 {{ c.doneCount }}/{{ c.tasks.length }}
               </div>
               <div class="month-pills flex flex-col gap-0.5 w-full">
@@ -97,7 +97,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                   </span>
                 }
                 @if (c.tasks.length > 2) {
-                  <span class="text-[11px] muted">+{{ c.tasks.length - 2 }} more</span>
+                  <span class="text-xs muted">+{{ c.tasks.length - 2 }} more</span>
                 }
               </div>
             }
@@ -107,7 +107,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
     </section>
 
     <!-- Selected Day Inspector -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="month-inspector">
+    <section class="card bg-base-100 border border-base-300" data-testid="month-inspector">
       <div class="card-body p-4 gap-3">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-base font-bold m-0">{{ selectedHeading() }}</h2>
@@ -190,7 +190,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
     </section>
 
     <!-- Monthly Goals -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="month-goals">
+    <section class="card bg-base-100 border border-base-300" data-testid="month-goals">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Monthly goals</h2>
         @for (g of goals(); track g.id) {
@@ -225,7 +225,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                 <button
                   type="button"
                   class="btn btn-xs"
-                  [class.btn-primary]="linkingGoalId() === g.id"
+                  [class.btn-neutral]="linkingGoalId() === g.id"
                   [class.btn-outline]="linkingGoalId() !== g.id"
                   data-testid="goal-link-tasks-btn"
                   [attr.aria-expanded]="'' + (linkingGoalId() === g.id)"
@@ -278,7 +278,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
     </section>
 
     <!-- Annual & Quarterly Compass -->
-    <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="year-quarter-compass">
+    <section class="card bg-base-100 border border-base-300" data-testid="year-quarter-compass">
       <div class="card-body p-4 gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <button
@@ -331,7 +331,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                       <button
                         type="button"
                         class="btn btn-xs"
-                        [class.btn-primary]="linkingGoalId() === g.id"
+                        [class.btn-neutral]="linkingGoalId() === g.id"
                         [class.btn-outline]="linkingGoalId() !== g.id"
                         data-testid="goal-link-tasks-btn"
                         [attr.aria-expanded]="'' + (linkingGoalId() === g.id)"
@@ -403,7 +403,7 @@ const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
                       <button
                         type="button"
                         class="btn btn-xs"
-                        [class.btn-primary]="linkingGoalId() === g.id"
+                        [class.btn-neutral]="linkingGoalId() === g.id"
                         [class.btn-outline]="linkingGoalId() !== g.id"
                         data-testid="goal-link-tasks-btn"
                         [attr.aria-expanded]="'' + (linkingGoalId() === g.id)"
