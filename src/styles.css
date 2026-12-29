@@ -68,11 +68,6 @@ dp-settings-shell > router-outlet {
   min-width: 2.25rem;
 }
 
-.btn-outline:not(.btn-primary, .btn-secondary, .btn-accent, .btn-info, .btn-success, .btn-warning, .btn-error, :hover, :active, [aria-pressed="true"]) {
-  background: var(--color-base-100);
-  border-color: color-mix(in oklab, var(--color-base-content) 22%, var(--color-base-100));
-}
-
 /* With a mouse, fields and small buttons keep the size their own classes ask for. */
 @media (min-width: 1024px) and (pointer: fine) {
   .input,
