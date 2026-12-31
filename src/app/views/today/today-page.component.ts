@@ -6,7 +6,6 @@ import {
   effect,
   inject,
   signal,
-  viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { dayLetter, longDate, shortDate } from '../../kit/dates';
@@ -38,11 +37,9 @@ import { type QuickParse, describeQuickParse, parseQuickTask } from '../../domai
 import { toMinutes } from '../../domain/timeline';
 import { copyTextToClipboard } from '../../services/clipboard';
 import { PlannerStateService } from '../../services/planner-state.service';
-import { DailyRitualModalComponent } from '../../components/daily-ritual-modal.component';
 import { GoalLinkPanelComponent } from '../../components/goal-link-panel.component';
 import { DayTimelineComponent } from './day-timeline.component';
 import { HabitStripComponent } from './habit-strip.component';
-import { QuickAddComponent } from './quick-add.component';
 import { TaskCardComponent } from './task-card.component';
 
 const PLAN_VIEW_KEY = 'dp_plan_view';
@@ -69,11 +66,9 @@ function readStoredPlanView(): PlanView {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
-    QuickAddComponent,
     TaskCardComponent,
     HabitStripComponent,
     DayTimelineComponent,
-    DailyRitualModalComponent,
     GoalLinkPanelComponent,
   ],
   template: `
@@ -151,7 +146,7 @@ function readStoredPlanView(): PlanView {
         data-testid="add-task-fab"
         aria-label="Add task"
         title="Add task (N)"
-        (click)="quickAdd.openModal()"
+        (click)="state.openTaskModal()"
       >
         <svg
           class="w-4 h-4 stroke-current fill-none flex-none"
@@ -219,7 +214,7 @@ function readStoredPlanView(): PlanView {
           type="button"
           class="btn btn-outline btn-xs px-2.5"
           data-testid="open-kickoff-btn"
-          (click)="ritualModal.openMorning()"
+          (click)="state.openKickoff({ date: state.selectedDate() })"
         >
           Kickoff
         </button>
@@ -228,7 +223,7 @@ function readStoredPlanView(): PlanView {
           class="btn btn-xs btn-outline px-2.5"
           [class.btn-success]="isShutdownDone()"
           data-testid="open-shutdown-btn"
-          (click)="ritualModal.openEvening()"
+          (click)="state.openShutdown(state.selectedDate())"
         >
           {{ isShutdownDone() ? 'Wrapped ✓' : 'Wrap up' }}
         </button>
@@ -388,7 +383,7 @@ function readStoredPlanView(): PlanView {
                   <dp-day-timeline
                     [tasks]="timelineTasks()"
                     [nowMin]="isToday() ? nowMin() : null"
-                    (edit)="quickAdd.openEdit($event)"
+                    (edit)="state.openEditTask($event)"
                   />
                 } @else {
                 @if (spotlightTask(); as main) {
@@ -690,7 +685,16 @@ function readStoredPlanView(): PlanView {
                   </span>
                 </button>
 
-                <div class="flex items-center gap-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-xs"
+                    data-testid="expand-bucket-btn"
+                    aria-label="Expand bucket view"
+                    (click)="expandBucket()"
+                  >
+                    Expand
+                  </button>
                   @if (isBucketExpanded() && pullableBucketIds().length > 1) {
                     <button
                       type="button"
@@ -751,7 +755,7 @@ function readStoredPlanView(): PlanView {
                               <button
                                 type="button"
                                 class="text-sm font-semibold leading-snug break-words text-left bg-transparent border-0 p-0 cursor-pointer hover:underline"
-                                (click)="quickAdd.openEdit(t)"
+                                (click)="state.openEditTask(t)"
                               >
                                 {{ t.title }}
                               </button>
@@ -854,7 +858,7 @@ function readStoredPlanView(): PlanView {
                         <button
                           type="button"
                           class="text-sm font-semibold leading-snug break-words text-left bg-transparent border-0 p-0 cursor-pointer hover:underline"
-                          (click)="quickAdd.openEdit(item.task)"
+                          (click)="state.openEditTask(item.task)"
                         >
                           {{ item.task.title }}
                         </button>
@@ -938,17 +942,12 @@ function readStoredPlanView(): PlanView {
         </section>
       </aside>
     </div>
-
-    <!-- Floating '+' button & Add Task popup -->
-    <dp-quick-add #quickAdd [selectedDate]="state.selectedDate()" />
-    <dp-daily-ritual-modal #ritualModal [selectedDate]="state.selectedDate()" />
   `,
 })
 export class TodayPageComponent {
   readonly state = inject(PlannerStateService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly quickAddRef = viewChild<QuickAddComponent>('quickAdd');
 
   readonly noteDraft = signal('');
   readonly noteStatus = signal('');
@@ -1164,9 +1163,16 @@ export class TodayPageComponent {
         if (e.key !== 'n' || e.ctrlKey || e.metaKey || e.altKey) return;
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-        if (this.quickAddRef()?.open()) return;
+        if (
+          this.state.taskModalRequest() ||
+          this.state.ritualRequest() ||
+          this.state.commandPaletteOpen() ||
+          this.state.goalBuilderSeed()
+        ) {
+          return;
+        }
         e.preventDefault();
-        this.quickAddRef()?.openModal();
+        this.state.openTaskModal();
       };
       document.addEventListener('keydown', onKey);
       this.destroyRef.onDestroy(() => {
@@ -1278,6 +1284,15 @@ export class TodayPageComponent {
 
   toggleBucket(): void {
     this.isBucketExpanded.update(open => !open);
+  }
+
+  expandBucket(): void {
+    this.state.openKickoff({
+      date: this.state.selectedDate(),
+      title: 'Buckets',
+      lens: this.state.contextLens(),
+      initialPane: 'buckets',
+    });
   }
 
   toggleUpcoming(): void {

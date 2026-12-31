@@ -65,8 +65,8 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
       </button>
     </div>
 
-    <!-- Context Lens Filter -->
-    <div class="flex justify-center" data-testid="week-context-lens-bar">
+    <!-- Context Lens Filter & Plan Week action -->
+    <div class="flex flex-wrap items-center justify-center gap-2" data-testid="week-context-lens-bar">
       <div class="inline-flex p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5" role="group" aria-label="Context filter">
         <button
           type="button"
@@ -99,6 +99,14 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
           Personal
         </button>
       </div>
+      <button
+        type="button"
+        class="btn btn-outline btn-xs"
+        data-testid="week-plan-from-buckets-btn"
+        (click)="openPlanWeek()"
+      >
+        Plan from buckets
+      </button>
     </div>
 
     <!-- Weekly Goals & Load Summary -->
@@ -205,7 +213,7 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
     @if (undatedList().length > 0) {
       <section class="card bg-base-100 border border-base-300" data-testid="week-undated">
         <div class="card-body p-3 gap-2">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               class="flex items-center gap-2 bg-transparent border-0 p-0 cursor-pointer text-sm font-bold"
@@ -215,9 +223,20 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
             >
               {{ bucketOpen() ? '▾' : '▸' }} Bucket ({{ undatedList().length }})
             </button>
-            @if (bucketOpen()) {
-              <span class="week-drag-hint text-xs muted">Drag onto a day, or choose Schedule</span>
-            }
+            <div class="flex items-center gap-2">
+              @if (bucketOpen()) {
+                <span class="week-drag-hint text-xs muted">Drag onto a day, or choose Schedule</span>
+              }
+              <button
+                type="button"
+                class="btn btn-outline btn-xs"
+                data-testid="week-expand-bucket-btn"
+                aria-label="Expand bucket view"
+                (click)="openPlanWeek()"
+              >
+                Expand
+              </button>
+            </div>
           </div>
           @if (bucketOpen()) {
             <div class="week-bucket-list">
@@ -483,6 +502,18 @@ export class WeekPageComponent {
   openInToday(iso: string): void {
     this.state.openDate(iso);
     void this.router.navigateByUrl('/');
+  }
+
+  openPlanWeek(): void {
+    const monday = this.state.weekMonday();
+    const dates = weekDates(monday);
+    const anchor = dates.includes(this.state.today()) ? this.state.today() : monday;
+    this.state.openKickoff({
+      date: anchor,
+      title: 'Plan Week',
+      lens: this.state.contextLens(),
+      initialPane: 'buckets',
+    });
   }
 
   async addGoal(event: Event): Promise<void> {

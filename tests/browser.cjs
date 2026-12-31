@@ -803,6 +803,70 @@ async function noOverflow(page, label) {
   await kickoffDialog.locator('[data-testid="kickoff-bucket-item"]', { hasText: 'Kickoff personal errand' }).getByRole('button', { name: 'Drop Kickoff personal errand' }).click();
   await kickoffDialog.getByRole('button', { name: 'Start my day' }).click();
   await kickoffDialog.waitFor({ state: 'hidden' });
+
+  // Today Expand bucket button, Plan -> Buckets page, and Week Plan from buckets
+  await openAddPopup();
+  await titleInput.fill('Buckets board work task');
+  await addDialog.getByLabel('Category').selectOption('work');
+  await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
+  await page.locator('[data-testid="expand-bucket-btn"]').click();
+  await kickoffDialog.waitFor({ state: 'visible' });
+  await kickoffDialog.getByRole('heading', { name: 'Buckets' }).waitFor();
+  await kickoffDialog.locator('[data-testid="kickoff-bucket-item"]', { hasText: 'Buckets board work task' }).waitFor();
+  await kickoffDialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await kickoffDialog.waitFor({ state: 'hidden' });
+
+  await nav(page, 'Plan');
+  await page.locator('[data-testid="plan-tab-buckets"]').click();
+  await page.locator('[data-testid="buckets-page"]').waitFor();
+  await page.locator('[data-testid="buckets-cat-card"]').first().waitFor();
+  await page.locator('[data-testid="buckets-search-input"]').fill('Buckets board work');
+  const boardWorkItem = page.locator('[data-testid="buckets-bucket-item"]', { hasText: 'Buckets board work task' });
+  await boardWorkItem.waitFor();
+  // Edit by clicking title
+  await boardWorkItem.getByRole('button', { name: 'Buckets board work task', exact: true }).click();
+  await addDialog.waitFor({ state: 'visible' });
+  await addDialog.getByRole('textbox', { name: 'Edit task title' }).fill('Buckets board work edited');
+  await addDialog.locator('[data-testid="modal-save-btn"]').click();
+  await addDialog.waitFor({ state: 'hidden' });
+  await page.locator('[data-testid="buckets-search-input"]').fill('');
+  const editedBoardItem = page.locator('[data-testid="buckets-bucket-item"]', { hasText: 'Buckets board work edited' });
+  await editedBoardItem.waitFor();
+  // Add directly inside category card
+  const workCatCard = page.locator('[data-testid="buckets-cat-card"][data-cat="work"]');
+  await workCatCard.locator('[data-testid="buckets-cat-add-btn"]').click();
+  await addDialog.waitFor({ state: 'visible' });
+  assert.equal(await addDialog.getByLabel('Category').inputValue(), 'work');
+  await titleInput.fill('Added in Work category');
+  await addBtn.click();
+  await addDialog.waitFor({ state: 'hidden' });
+  await workCatCard.locator('[data-testid="buckets-bucket-item"]', { hasText: 'Added in Work category' }).waitFor();
+  // Group by Goal then back to Category
+  await page.locator('[data-testid="buckets-group-goal"]').click();
+  await page.locator('[data-testid="buckets-goal-card"]').first().waitFor();
+  await page.locator('[data-testid="buckets-group-category"]').click();
+  await page.locator('[data-testid="buckets-cat-card"]').first().waitFor();
+  // Inline schedule picker
+  await editedBoardItem.locator('[data-testid="buckets-schedule-toggle-btn"]').click();
+  await editedBoardItem.locator('[data-testid="buckets-schedule-picker"]').getByRole('button', { name: 'Tomorrow' }).click();
+  await page.locator('#toast', { hasText: 'Added' }).waitFor();
+  // Clean up test items
+  await page.locator('[data-testid="buckets-bucket-item"]', { hasText: 'Added in Work category' }).getByRole('button', { name: 'Drop Added in Work category' }).click();
+  await editedBoardItem.getByRole('button', { name: 'Drop Buckets board work edited' }).click();
+
+  // Week: Plan from buckets opens modal anchored to viewed week
+  await page.locator('[data-testid="plan-tab-week"]').click();
+  await page.getByRole('button', { name: 'Next week' }).click();
+  await page.locator('[data-testid="week-plan-from-buckets-btn"]').click();
+  await kickoffDialog.waitFor({ state: 'visible' });
+  await kickoffDialog.getByRole('heading', { name: 'Plan Week' }).waitFor();
+  await kickoffDialog.locator('[data-testid="kickoff-day-2026-11-30"]').waitFor();
+  await kickoffDialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await kickoffDialog.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Previous week' }).click();
+
+  await nav(page, 'Today');
   await page.setViewportSize({ width: 390, height: 844 });
 
   await page.locator('[data-testid="open-shutdown-btn"]').click();
@@ -1150,6 +1214,11 @@ async function noOverflow(page, label) {
   const triageBefore = await page.locator('[data-testid="year-bucket-triage"]').getByRole('button', { name: 'Keep' }).count();
   await triageKeepBtn.click();
   await page.locator('[data-testid="year-bucket-triage"]').getByRole('heading', { name: `Clean slate: Bucket triage (${triageBefore - 1})` }).waitFor();
+  await page.locator('[data-testid="year-triage-board-btn"]').click();
+  await page.locator('[data-testid="morning-kickoff-dialog"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="morning-kickoff-dialog"]').getByRole('heading', { name: 'Bucket Triage' }).waitFor();
+  await page.locator('[data-testid="morning-kickoff-dialog"]').getByRole('button', { name: 'Close ritual dialog' }).click();
+  await page.locator('[data-testid="morning-kickoff-dialog"]').waitFor({ state: 'hidden' });
   await page.getByRole('textbox', { name: 'New next-year theme' }).fill('Build deep focus habits');
   await page.locator('[data-testid="new-year-reset-goals"] button[type="submit"]').first().click();
   await page.locator('[data-testid="new-year-reset-goals"]').getByText('Build deep focus habits').first().waitFor();
@@ -1269,6 +1338,9 @@ async function noOverflow(page, label) {
     if (tab === 'Plan') {
       await page.locator('[data-testid="plan-tab-month"]').click();
       await noOverflow(page, 'Plan Month (320px)');
+      await page.locator('[data-testid="plan-tab-buckets"]').click();
+      await page.locator('[data-testid="buckets-page"]').waitFor();
+      await noOverflow(page, 'Plan Buckets (320px)');
       await page.locator('[data-testid="plan-tab-goals"]').click();
       await page.locator('[data-testid="goals-tree-panel"]').getByRole('heading', { name: 'Goal Tree' }).waitFor();
       await noOverflow(page, 'Plan Goals (320px)');

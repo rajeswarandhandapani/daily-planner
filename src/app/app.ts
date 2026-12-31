@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { CommandPaletteComponent } from './components/command-palette.component';
+import { DailyRitualModalComponent } from './components/daily-ritual-modal.component';
 import { FocusBarComponent } from './components/focus-bar.component';
 import { FocusCompleteModalComponent } from './components/focus-complete-modal.component';
 import { FocusStartModalComponent } from './components/focus-start-modal.component';
@@ -9,6 +10,7 @@ import { TaskReminderBannerComponent } from './components/task-reminder-banner.c
 import { AppShellComponent, type KitNavItem } from './kit/app-shell.component';
 import { CloudSyncService } from './kit/cloud-sync.service';
 import { PlannerStateService } from './services/planner-state.service';
+import { QuickAddComponent } from './views/today/quick-add.component';
 
 @Component({
   selector: 'app-root',
@@ -23,6 +25,8 @@ import { PlannerStateService } from './services/planner-state.service';
     CommandPaletteComponent,
     GoalBuilderModalComponent,
     TaskReminderBannerComponent,
+    DailyRitualModalComponent,
+    QuickAddComponent,
   ],
   template: `
     <kit-app-shell
@@ -40,6 +44,8 @@ import { PlannerStateService } from './services/planner-state.service';
       <dp-focus-complete-modal />
       <dp-command-palette />
       <dp-goal-builder-modal />
+      <dp-daily-ritual-modal />
+      <dp-quick-add />
     }
   `,
 })

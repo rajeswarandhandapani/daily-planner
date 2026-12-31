@@ -4,6 +4,7 @@ import { shortDate } from '../kit/dates';
 import { ToastService } from '../kit/toast.service';
 import {
   applyMonthPrefix,
+  type BucketQuickFilter,
   bucketIdsInPlan,
   bucketProgress,
   bucketTasks,
@@ -87,6 +88,21 @@ export interface GoalBuilderSeed {
   focusField?: 'annual' | 'quarter' | 'month' | 'tasks';
 }
 
+export interface RitualOpenRequest {
+  mode: 'morning' | 'evening';
+  date?: string;
+  title?: string;
+  lens?: ContextLens;
+  groupBy?: 'category' | 'goal';
+  quickFilter?: BucketQuickFilter;
+  showUpcoming?: boolean;
+  initialPane?: 'leftovers' | 'buckets' | 'plan';
+}
+
+export type TaskModalRequest =
+  | { kind: 'add'; date?: string | null; category?: CategoryId }
+  | { kind: 'edit'; taskId: string };
+
 function uid(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
@@ -123,6 +139,8 @@ export class PlannerStateService {
   readonly contextLens = signal<ContextLens>(readStoredLens());
   readonly commandPaletteOpen = signal(false);
   readonly goalBuilderSeed = signal<GoalBuilderSeed | null>(null);
+  readonly ritualRequest = signal<RitualOpenRequest | null>(null);
+  readonly taskModalRequest = signal<TaskModalRequest | null>(null);
 
   readonly tasks = signal<TaskItem[]>([]);
   readonly days = signal<Record<string, DayRecord>>({});
@@ -401,6 +419,30 @@ export class PlannerStateService {
 
   closeGoalBuilder(): void {
     this.goalBuilderSeed.set(null);
+  }
+
+  openKickoff(opts: Omit<RitualOpenRequest, 'mode'> = {}): void {
+    this.ritualRequest.set({ mode: 'morning', ...opts });
+  }
+
+  openShutdown(date?: string): void {
+    this.ritualRequest.set({ mode: 'evening', date });
+  }
+
+  closeRitual(): void {
+    this.ritualRequest.set(null);
+  }
+
+  openTaskModal(opts: { date?: string | null; category?: CategoryId } = {}): void {
+    this.taskModalRequest.set({ kind: 'add', ...opts });
+  }
+
+  openEditTask(task: TaskItem): void {
+    this.taskModalRequest.set({ kind: 'edit', taskId: task.id });
+  }
+
+  closeTaskModal(): void {
+    this.taskModalRequest.set(null);
   }
 
   // --- Tasks ---

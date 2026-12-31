@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { describeQuickParse, parseQuickTask } from '../src/app/domain/quick-parse.ts';
 import { layoutTimeline, nextFreeSlot, timelineRange, toTime } from '../src/app/domain/timeline.ts';
-import { durationChoices } from '../src/app/domain/logic.ts';
+import { bucketFilterCounts, durationChoices, filterBucketItems } from '../src/app/domain/logic.ts';
 
 const WED = '2026-11-25';
 const task = (id, startTime, durationMin = 30) => ({ id, startTime, durationMin });
@@ -54,4 +54,61 @@ test('next free slot skips busy time and reports a full day', () => {
 test('duration choices keep a custom length selectable', () => {
   assert.ok(durationChoices(25).some(d => d.min === 25 && d.label === '25m'));
   assert.equal(durationChoices(30).filter(d => d.min === 30).length, 1);
+});
+
+test('bucketFilterCounts and filterBucketItems count and filter bucket tasks accurately', () => {
+  const sample = [
+    { id: 'b1', title: 'Write Q1 spec', category: 'work', priority: 'high', recurrence: 'none', goalId: 'g1' },
+    { id: 'b2', title: 'Renew passport', category: 'errands', priority: 'normal', recurrence: 'none', goalId: null },
+    { id: 'b3', title: 'Pay electric bill', category: 'finance', priority: 'normal', recurrence: 'monthly', goalId: null },
+    { id: 'b4', title: 'Weekly review prep', category: 'career', priority: 'high', recurrence: 'weekly', goalId: 'g2' },
+  ];
+  const staleMap = new Map([['b2', 18]]);
+  const goalTitles = { g1: 'Ship calm tools', g2: 'Staff promotion' };
+
+  assert.deepEqual(bucketFilterCounts(sample, staleMap), {
+    all: 4,
+    high: 2,
+    stale: 1,
+    recurring: 2,
+    goal: 2,
+  });
+  assert.deepEqual(
+    bucketFilterCounts(sample, new Set(['b2', 'b3'])),
+    { all: 4, high: 2, stale: 2, recurring: 2, goal: 2 },
+  );
+
+  assert.deepEqual(
+    filterBucketItems(sample, { quickFilter: 'high', staleIds: staleMap }).map(t => t.id),
+    ['b1', 'b4'],
+  );
+  assert.deepEqual(
+    filterBucketItems(sample, { quickFilter: 'stale', staleIds: staleMap }).map(t => t.id),
+    ['b2'],
+  );
+  assert.deepEqual(
+    filterBucketItems(sample, { quickFilter: 'recurring', staleIds: staleMap }).map(t => t.id),
+    ['b3', 'b4'],
+  );
+  assert.deepEqual(
+    filterBucketItems(sample, { quickFilter: 'goal', staleIds: staleMap }).map(t => t.id),
+    ['b1', 'b4'],
+  );
+  assert.deepEqual(
+    filterBucketItems(sample, { quickFilter: 'all', staleIds: staleMap, goalId: 'g1' }).map(t => t.id),
+    ['b1'],
+  );
+  // Search matches title, category label, and linked goal title (case-insensitive)
+  assert.deepEqual(
+    filterBucketItems(sample, { quickFilter: 'all', staleIds: staleMap, query: 'PASSPORT', goalTitles }).map(t => t.id),
+    ['b2'],
+  );
+  assert.deepEqual(
+    filterBucketItems(sample, { quickFilter: 'all', staleIds: staleMap, query: 'finance', goalTitles }).map(t => t.id),
+    ['b3'],
+  );
+  assert.deepEqual(
+    filterBucketItems(sample, { quickFilter: 'all', staleIds: staleMap, query: 'promotion', goalTitles }).map(t => t.id),
+    ['b4'],
+  );
 });

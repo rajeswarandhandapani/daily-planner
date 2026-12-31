@@ -41,7 +41,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
           <div class="p-3 rounded-lg bg-base-200/70 border border-base-300">
             <div class="font-semibold">Bucket (small tasks)</div>
             <p class="text-xs muted m-0 mt-0.5">
-              Click <b>Link tasks</b> on a goal to attach existing Bucket tasks or add child tasks linked with <b>◎ Goal</b>.
+              Browse everything by category or goal in <a routerLink="/plan/buckets" class="link">Plan → Buckets</a>. Click <b>Link tasks</b> on a goal to attach existing Bucket tasks or add child tasks linked with <b>◎ Goal</b>.
             </p>
           </div>
           <div class="p-3 rounded-lg bg-base-200/70 border border-base-300">

@@ -17,6 +17,10 @@ export const routes: Routes = [
         loadComponent: () => import('./views/month/month-page.component').then(m => m.MonthPageComponent),
       },
       {
+        path: 'buckets',
+        loadComponent: () => import('./views/buckets/buckets-page.component').then(m => m.BucketsPageComponent),
+      },
+      {
         path: 'goals',
         loadComponent: () => import('./views/goals/goals-page.component').then(m => m.GoalsPageComponent),
       },
@@ -45,6 +49,7 @@ export const routes: Routes = [
   // Legacy redirects
   { path: 'week', redirectTo: 'plan/week', pathMatch: 'full' },
   { path: 'month', redirectTo: 'plan/month', pathMatch: 'full' },
+  { path: 'buckets', redirectTo: 'plan/buckets', pathMatch: 'full' },
   { path: 'goals', redirectTo: 'plan/goals', pathMatch: 'full' },
   { path: 'data', redirectTo: 'settings/data', pathMatch: 'full' },
   { path: 'guide', redirectTo: 'settings/guide', pathMatch: 'full' },

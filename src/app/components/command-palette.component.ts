@@ -262,6 +262,16 @@ export class CommandPaletteComponent {
         },
       },
       {
+        id: 'nav:buckets',
+        label: 'Go to Buckets',
+        subtitle: 'Plan → Full bucket board by category & goal',
+        keywords: 'plan buckets backlog board category goal',
+        run: () => {
+          void this.router.navigateByUrl('/plan/buckets');
+          this.close();
+        },
+      },
+      {
         id: 'nav:goals',
         label: 'Go to Goals',
         subtitle: 'Plan → Goal Tree & subtree progress',
@@ -309,6 +319,31 @@ export class CommandPaletteComponent {
         run: () => {
           this.close();
           this.state.openGoalBuilder();
+        },
+      },
+      {
+        id: 'action:kickoff',
+        label: 'Morning Kickoff',
+        subtitle: 'Plan today from your full-screen bucket board',
+        keywords: 'morning kickoff ritual start day buckets',
+        run: () => {
+          this.close();
+          this.state.openKickoff({ date: this.state.selectedDate() });
+        },
+      },
+      {
+        id: 'action:plan-week',
+        label: 'Plan Week from Buckets',
+        subtitle: 'Full-screen bucket board with 7-day capacity rail',
+        keywords: 'plan week buckets schedule capacity',
+        run: () => {
+          this.close();
+          this.state.openKickoff({
+            date: this.state.selectedDate(),
+            title: 'Plan Week',
+            lens: this.state.contextLens(),
+            initialPane: 'buckets',
+          });
         },
       },
       {

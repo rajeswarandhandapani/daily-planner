@@ -1,21 +1,22 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { BucketBoardComponent } from './bucket-board.component';
 import { FocusTrapDirective } from './focus-trap.directive';
 import { dayLetter, longDate, shortDate } from '../kit/dates';
 import {
+  type BucketQuickFilter,
   type UpcomingBucketItem,
   addDays,
+  bucketFilterCounts,
   bucketTasks,
   dayLoad,
   dayPomodoroCount,
   durationChoices,
+  filterBucketItems,
   filterTasksByLens,
   formatDuration,
-  groupTasksByCategory,
-  groupTasksByGoal,
   isWaitingTask,
   mondayOf,
-  recurrenceShortLabel,
   sortTasksByPriority,
   staleBucketTasks,
   tasksForDayView,
@@ -28,7 +29,6 @@ import {
   type CategoryId,
   type ContextLens,
   MAX_TITLE_LEN,
-  type Recurrence,
   type TaskItem,
 } from '../domain/models';
 import { PlannerStateService } from '../services/planner-state.service';
@@ -37,9 +37,9 @@ import { PlannerStateService } from '../services/planner-state.service';
   selector: 'dp-daily-ritual-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, FocusTrapDirective],
+  imports: [NgTemplateOutlet, FocusTrapDirective, BucketBoardComponent],
   host: {
-    '(document:keydown.escape)': 'close()',
+    '(document:keydown.escape)': 'onEscape()',
   },
   template: `
     @if (mode(); as activeMode) {
@@ -60,7 +60,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                   <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <h2 id="ritual-heading" class="text-base sm:text-lg font-bold m-0 leading-tight">
-                        Morning Kickoff
+                        {{ headingOverride() || 'Morning Kickoff' }}
                       </h2>
                       <span class="badge badge-sm badge-ghost flex-none">
                         {{ totalBaseBucketCount() }} in buckets
@@ -402,97 +402,21 @@ import { PlannerStateService } from '../services/planner-state.service';
                   Add about three things that matter most.
                   <b>{{ unfinishedActive().length }} planned so far.</b>
                 </p>
-                @if (filteredBucketTasks().length === 0) {
-                  <div class="card bg-base-100 border border-base-300 p-6 sm:p-8 text-center flex flex-col items-center gap-2 max-w-md mx-auto my-6">
-                    @if (totalBaseBucketCount() === 0) {
-                      <p class="text-sm font-semibold m-0">Your buckets are clear!</p>
-                      <p class="text-xs muted m-0">
-                        Use the quick-add box in the {{ targetDayLabel() }} plan pane to add tasks directly.
-                      </p>
-                    } @else {
-                      <p class="text-sm font-semibold m-0">No matching bucket tasks</p>
-                      <p class="text-xs muted m-0">
-                        Try clearing your search, lens, or quick filter.
-                      </p>
-                      <button
-                        type="button"
-                        class="btn btn-outline btn-xs mt-1"
-                        (click)="resetFilters()"
-                      >
-                        Reset filters
-                      </button>
-                    }
-                  </div>
-                } @else if (groupBy() === 'category') {
-                  <div class="kickoff-bucket-grid">
-                    @for (group of categoryGroups(); track group.category.id) {
-                      <section
-                        class="kickoff-cat-card"
-                        [attr.data-cat]="group.category.id"
-                        data-testid="kickoff-cat-card"
-                      >
-                        <div class="kickoff-cat-head px-3 py-2 border-b border-base-300/70 flex items-center justify-between gap-2">
-                          <h3 class="text-xs font-bold flex items-center gap-1.5 m-0 min-w-0">
-                            <i class="cat-dot" [style.background]="'var(' + group.category.colorVar + ')'"></i>
-                            <span class="truncate">{{ group.category.label }}</span>
-                          </h3>
-                          <span class="text-xs font-medium muted whitespace-nowrap flex-none">
-                            @if (pulledCountIn(group.tasks) > 0) {
-                              {{ pulledCountIn(group.tasks) }} pulled / {{ group.tasks.length }}
-                            } @else {
-                              {{ group.tasks.length }}
-                            }
-                          </span>
-                        </div>
-                        <div class="p-2 flex flex-col gap-1.5">
-                          @for (t of group.tasks; track t.id) {
-                            <ng-container
-                              [ngTemplateOutlet]="bucketItemTpl"
-                              [ngTemplateOutletContext]="{ $implicit: t, showCategory: false }"
-                            />
-                          }
-                        </div>
-                      </section>
-                    }
-                  </div>
-                } @else {
-                  <div class="kickoff-bucket-grid">
-                    @for (group of goalGroups(); track group.goalId ?? '__unlinked__') {
-                      <section
-                        class="kickoff-cat-card"
-                        data-testid="kickoff-goal-card"
-                      >
-                        <div class="px-3 py-2 border-b border-base-300 bg-base-200/50 flex items-start justify-between gap-2">
-                          <div class="flex flex-col gap-0.5 min-w-0">
-                            @if (group.periodLabel) {
-                              <span class="badge badge-xs badge-primary badge-outline self-start">
-                                {{ group.periodLabel }}
-                              </span>
-                            }
-                            <h3 class="text-xs font-bold m-0 break-words leading-snug">
-                              {{ group.title }}
-                            </h3>
-                          </div>
-                          <span class="text-xs font-medium muted whitespace-nowrap flex-none pt-0.5">
-                            @if (pulledCountIn(group.tasks) > 0) {
-                              {{ pulledCountIn(group.tasks) }} pulled / {{ group.tasks.length }}
-                            } @else {
-                              {{ group.tasks.length }}
-                            }
-                          </span>
-                        </div>
-                        <div class="p-2 flex flex-col gap-1.5">
-                          @for (t of group.tasks; track t.id) {
-                            <ng-container
-                              [ngTemplateOutlet]="bucketItemTpl"
-                              [ngTemplateOutletContext]="{ $implicit: t, showCategory: true }"
-                            />
-                          }
-                        </div>
-                      </section>
-                    }
-                  </div>
-                }
+                <dp-bucket-board
+                  [tasks]="filteredBucketTasks()"
+                  [totalBaseCount]="totalBaseBucketCount()"
+                  [groupBy]="groupBy()"
+                  [targetDate]="activeTargetDate()"
+                  [targetDayLabel]="targetDayLabel()"
+                  [staleMap]="staleMap()"
+                  [upcomingInfoMap]="upcomingInfoMap()"
+                  [showSchedulePicker]="false"
+                  [showCategoryAdd]="false"
+                  testIdPrefix="kickoff"
+                  [emptyHint]="'Use the quick-add box in the ' + targetDayLabel() + ' plan pane to add tasks directly.'"
+                  (resetFilters)="resetFilters()"
+                  (editTask)="state.openEditTask($event)"
+                />
               </main>
 
               <!-- Right Rail: Target Day Strip, Capacity & Planned List -->
@@ -761,7 +685,7 @@ import { PlannerStateService } from '../services/planner-state.service';
                 data-testid="kickoff-start-day-btn"
                 (click)="close()"
               >
-                Start my day
+                {{ headingOverride() ? 'Done' : 'Start my day' }}
               </button>
             </footer>
           </div>
@@ -794,114 +718,6 @@ import { PlannerStateService } from '../services/planner-state.service';
                           </div>
                         </div>
                       }
-        </ng-template>
-
-        <!-- Reusable Bucket Task Card Template -->
-        <ng-template #bucketItemTpl let-t let-showCategory="showCategory">
-          <div
-            class="p-2 rounded-lg bg-base-100 border border-base-300/80 flex flex-col gap-1.5 min-w-0"
-            [class.border-success/50]="pulledCopyByBucketId().has(t.id)"
-            [class.bg-success/5]="pulledCopyByBucketId().has(t.id)"
-            data-testid="kickoff-bucket-item"
-          >
-            <div class="flex items-start justify-between gap-2 min-w-0">
-              <span class="text-xs sm:text-[13px] font-medium break-words leading-snug min-w-0 flex-1">
-                {{ t.title }}
-              </span>
-              <span class="text-xs font-mono muted flex-none pt-0.5">
-                {{ formatDur(t.durationMin) }}
-              </span>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-1 text-xs">
-              @if (t.priority === 'high') {
-                <span class="badge badge-error badge-outline badge-xs">High</span>
-              }
-              @if (showCategory) {
-                <span class="badge badge-ghost badge-xs gap-1">
-                  <i class="cat-dot w-2 h-2" [style.background]="'var(' + categoryColorVar(t.category) + ')'"></i>
-                  {{ categoryLabel(t.category) }}
-                </span>
-              }
-              @if (recurrenceLabel(t.recurrence); as rec) {
-                <span class="badge badge-info badge-outline badge-xs">↻ {{ rec }}</span>
-              }
-              @if (!showCategory && t.goalId && state.goalTitleById()[t.goalId]) {
-                <span
-                  class="badge badge-secondary badge-outline badge-xs max-w-[190px] overflow-hidden justify-start"
-                  [attr.title]="state.goalTitleById()[t.goalId]"
-                >
-                  <span class="truncate">↳ {{ state.goalTitleById()[t.goalId] }}</span>
-                </span>
-              }
-              @if (upcomingInfoMap().get(t.id); as up) {
-                <span class="badge badge-neutral badge-outline badge-xs">
-                  Upcoming · {{ up.periodLabel }}
-                </span>
-              }
-              @if (t.subtasks.length > 0) {
-                <span class="badge badge-ghost badge-xs">{{ doneSubCount(t) }}/{{ t.subtasks.length }} steps</span>
-              }
-              @if (daysWorkedOf(t.id) > 0) {
-                <span class="badge badge-ghost badge-xs">{{ daysWorkedOf(t.id) }}d worked</span>
-              }
-              @if (focusedOf(t.id) > 0) {
-                <span class="badge badge-primary badge-outline badge-xs">{{ formatDur(focusedOf(t.id)) }}</span>
-              }
-              @if (staleMap().get(t.id); as idleDays) {
-                <span class="badge badge-warning badge-outline badge-xs">{{ idleDays }}d idle</span>
-              }
-            </div>
-
-            <div class="flex items-center justify-between gap-1.5 pt-0.5">
-              @if (pulledCopyByBucketId().has(t.id)) {
-                <span class="badge badge-success badge-outline badge-xs" data-testid="kickoff-in-plan-badge">
-                  ✓ In plan
-                </span>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 text-xs"
-                  [attr.aria-label]="'Remove ' + t.title + ' from ' + targetDayLabel()"
-                  data-testid="kickoff-remove-pulled-btn"
-                  (click)="removePulledCopy(t.id)"
-                >
-                  Remove ×
-                </button>
-              } @else if (doneBucketOnTarget().has(t.id)) {
-                <span class="badge badge-success badge-outline badge-xs">Done ✓</span>
-              } @else {
-                <button
-                  type="button"
-                  class="btn btn-primary btn-outline btn-xs min-h-6 h-6 px-2 whitespace-nowrap"
-                  [attr.aria-label]="'Pull ' + t.title + ' into ' + targetDayLabel()"
-                  data-testid="kickoff-pull-btn"
-                  (click)="state.pullToDate(t.id, activeTargetDate())"
-                >
-                  + {{ targetDayLabel() }}
-                </button>
-                <div class="flex items-center gap-0.5 flex-none">
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 muted hover:text-success"
-                    [attr.aria-label]="'Mark ' + t.title + ' done'"
-                    title="Complete in bucket"
-                    (click)="state.toggleDone(t.id)"
-                  >
-                    ✓
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs px-1.5 min-h-0 h-6 muted hover:text-error"
-                    [attr.aria-label]="'Drop ' + t.title"
-                    title="Delete from bucket"
-                    (click)="state.deleteTask(t.id)"
-                  >
-                    ×
-                  </button>
-                </div>
-              }
-            </div>
-          </div>
         </ng-template>
       } @else {
         <!-- Compact Evening Shutdown Dialog (unchanged) -->
@@ -1030,20 +846,22 @@ import { PlannerStateService } from '../services/planner-state.service';
   `,
 })
 export class DailyRitualModalComponent {
-  readonly selectedDate = input.required<string>();
   readonly state = inject(PlannerStateService);
 
   readonly maxLen = MAX_TITLE_LEN;
   readonly Boolean = Boolean;
 
-  readonly mode = signal<'morning' | 'evening' | null>(null);
+  readonly anchorDate = signal(this.state.selectedDate());
+  readonly selectedDate = computed(() => this.anchorDate());
+  readonly headingOverride = signal<string | null>(null);
+  readonly mode = computed(() => this.state.ritualRequest()?.mode ?? null);
   readonly firstThingDraft = signal('');
 
   // Morning Kickoff holistic workspace state
   readonly targetDate = signal('');
   readonly kickoffLens = signal<ContextLens>('all');
   readonly groupBy = signal<'category' | 'goal'>('category');
-  readonly quickFilter = signal<'all' | 'high' | 'stale' | 'recurring' | 'goal'>('all');
+  readonly quickFilter = signal<BucketQuickFilter>('all');
   readonly selectedGoalFilter = signal<string | null>(null);
   readonly showUpcoming = signal(false);
   readonly bucketFilter = signal('');
@@ -1054,6 +872,35 @@ export class DailyRitualModalComponent {
   readonly quickTaskDraft = signal('');
 
   private readonly categoryMap = new Map(CATEGORIES.map(c => [c.id, c]));
+
+  constructor() {
+    effect(() => {
+      const req = this.state.ritualRequest();
+      untracked(() => {
+        if (!req) return;
+        const anchor = req.date ?? this.state.selectedDate();
+        this.anchorDate.set(anchor);
+        if (req.mode === 'morning') {
+          this.targetDate.set(anchor);
+          this.headingOverride.set(req.title ?? null);
+          this.kickoffLens.set(req.lens ?? 'all');
+          this.groupBy.set(req.groupBy ?? 'category');
+          this.quickFilter.set(req.quickFilter ?? 'all');
+          this.selectedGoalFilter.set(null);
+          this.showUpcoming.set(req.showUpcoming ?? false);
+          this.bucketFilter.set('');
+          this.filtersOpen.set(false);
+          this.quickTaskDraft.set('');
+          this.mobilePane.set(
+            req.initialPane ?? (this.leftoverCount() > 0 ? 'leftovers' : 'buckets'),
+          );
+        } else {
+          this.headingOverride.set(null);
+          this.firstThingDraft.set(this.state.days()[anchor]?.firstThingNext ?? '');
+        }
+      });
+    });
+  }
 
   readonly activeTargetDate = computed(() => this.targetDate() || this.selectedDate());
   readonly targetDayLabel = computed(() =>
@@ -1203,50 +1050,18 @@ export class DailyRitualModalComponent {
     filterTasksByLens(this.rawBucketPool(), this.kickoffLens()),
   );
 
-  readonly filterCounts = computed(() => {
-    const list = this.baseBucketTasks();
-    const stale = this.staleMap();
-    let high = 0;
-    let staleCount = 0;
-    let recurring = 0;
-    let goal = 0;
-    for (const t of list) {
-      if (t.priority === 'high') high += 1;
-      if (stale.has(t.id)) staleCount += 1;
-      if (t.recurrence && t.recurrence !== 'none') recurring += 1;
-      if (t.goalId) goal += 1;
-    }
-    return { all: list.length, high, stale: staleCount, recurring, goal };
-  });
+  readonly filterCounts = computed(() =>
+    bucketFilterCounts(this.baseBucketTasks(), this.staleMap()),
+  );
 
-  readonly filteredBucketTasks = computed(() => {
-    let list = this.baseBucketTasks();
-    const qf = this.quickFilter();
-    const stale = this.staleMap();
-    if (qf === 'high') list = list.filter(t => t.priority === 'high');
-    else if (qf === 'stale') list = list.filter(t => stale.has(t.id));
-    else if (qf === 'recurring') list = list.filter(t => t.recurrence && t.recurrence !== 'none');
-    else if (qf === 'goal') list = list.filter(t => Boolean(t.goalId));
-
-    const goalId = this.selectedGoalFilter();
-    if (goalId) {
-      list = list.filter(t => t.goalId === goalId);
-    }
-
-    const q = this.bucketFilter().trim().toLowerCase();
-    if (!q) return list;
-    const goalTitles = this.state.goalTitleById();
-    return list.filter(t => {
-      if (t.title.toLowerCase().includes(q)) return true;
-      if ((this.categoryMap.get(t.category)?.label ?? '').toLowerCase().includes(q)) return true;
-      const gTitle = t.goalId ? goalTitles[t.goalId] : undefined;
-      return Boolean(gTitle && gTitle.toLowerCase().includes(q));
-    });
-  });
-
-  readonly categoryGroups = computed(() => groupTasksByCategory(this.filteredBucketTasks()));
-  readonly goalGroups = computed(() =>
-    groupTasksByGoal(this.filteredBucketTasks(), this.state.plans()),
+  readonly filteredBucketTasks = computed(() =>
+    filterBucketItems(this.baseBucketTasks(), {
+      quickFilter: this.quickFilter(),
+      staleIds: this.staleMap(),
+      goalId: this.selectedGoalFilter(),
+      query: this.bucketFilter(),
+      goalTitles: this.state.goalTitleById(),
+    }),
   );
 
   // Evening shutdown stats
@@ -1261,27 +1076,22 @@ export class DailyRitualModalComponent {
     dayPomodoroCount(this.state.days()[this.selectedDate()]),
   );
 
+  onEscape(): void {
+    if (this.state.taskModalRequest()) return;
+    this.close();
+  }
+
   openMorning(): void {
-    this.targetDate.set(this.selectedDate());
-    this.kickoffLens.set('all');
-    this.groupBy.set('category');
-    this.quickFilter.set('all');
-    this.selectedGoalFilter.set(null);
-    this.showUpcoming.set(false);
-    this.bucketFilter.set('');
-    this.mobilePane.set(this.leftoverCount() > 0 ? 'leftovers' : 'buckets');
-    this.quickTaskDraft.set('');
-    this.mode.set('morning');
+    this.state.openKickoff({ date: this.state.selectedDate() });
   }
 
   openEvening(): void {
-    this.firstThingDraft.set(this.state.days()[this.selectedDate()]?.firstThingNext ?? '');
-    this.mode.set('evening');
+    this.state.openShutdown(this.state.selectedDate());
   }
 
   close(): void {
     if (this.mode() !== null) {
-      this.mode.set(null);
+      this.state.closeRitual();
     }
   }
 
@@ -1296,47 +1106,12 @@ export class DailyRitualModalComponent {
     this.selectedGoalFilter.update(cur => (cur === goalId ? null : goalId));
   }
 
-  pulledCountIn(tasks: readonly TaskItem[]): number {
-    const pulled = this.pulledCopyByBucketId();
-    let count = 0;
-    for (const t of tasks) {
-      if (pulled.has(t.id)) count += 1;
-    }
-    return count;
-  }
-
-  async removePulledCopy(bucketId: string): Promise<void> {
-    const copy = this.pulledCopyByBucketId().get(bucketId);
-    if (!copy) return;
-    await this.state.deleteTask(copy.id);
-  }
-
   formatDur(min: number): string {
     return formatDuration(min);
   }
 
-  categoryLabel(cat: CategoryId): string {
-    return this.categoryMap.get(cat)?.label ?? cat;
-  }
-
   categoryColorVar(cat: CategoryId): string {
     return this.categoryMap.get(cat)?.colorVar ?? '--dp-cat-work';
-  }
-
-  recurrenceLabel(rec: Recurrence | undefined): string {
-    return recurrenceShortLabel(rec);
-  }
-
-  doneSubCount(t: TaskItem): number {
-    return t.subtasks.filter(s => s.done).length;
-  }
-
-  daysWorkedOf(taskId: string): number {
-    return this.state.bucketStats()[taskId]?.daysWorked ?? 0;
-  }
-
-  focusedOf(taskId: string): number {
-    return this.state.bucketStats()[taskId]?.focusMinutes ?? 0;
   }
 
   goalProgressText(goalId: string): string {

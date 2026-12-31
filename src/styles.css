@@ -25,6 +25,7 @@
 /* The kit spaces a page's own cards; these pages sit one level deeper, inside a tab shell. */
 dp-week-page,
 dp-month-page,
+dp-buckets-page,
 dp-goals-page,
 dp-data-page,
 dp-guide-page {
@@ -654,6 +655,10 @@ dp-habit-strip {
 /* Add Task popup modal layer (below #toast z-40) */
 .add-task-modal {
   z-index: 32;
+}
+
+.quick-add-modal {
+  z-index: 33;
 }
 
 /* Pomodoro completion modal layer (above #focus z-35, below #toast z-40) */

@@ -274,13 +274,23 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
     @if (staleBucket().length > 0) {
       <section class="card bg-base-100 border border-base-300" data-testid="review-stale-bucket">
         <div class="card-body p-4 gap-2.5">
-          <div class="flex flex-col gap-0.5">
-            <h2 class="text-base font-bold m-0">
-              Stale Bucket radar ({{ staleBucket().length }})
-            </h2>
-            <p class="text-xs muted m-0">
-              Untouched for 14+ days — pull onto today or clear them out.
-            </p>
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+              <h2 class="text-base font-bold m-0">
+                Stale Bucket radar ({{ staleBucket().length }})
+              </h2>
+              <p class="text-xs muted m-0">
+                Untouched for 14+ days — pull onto today or clear them out.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="btn btn-outline btn-xs flex-none"
+              data-testid="review-triage-stale-btn"
+              (click)="openBucketTriage(true)"
+            >
+              Triage full board
+            </button>
           </div>
           <div class="flex flex-col gap-1.5 text-sm">
             @for (item of staleBucket().slice(0, 6); track item.task.id) {
@@ -659,15 +669,25 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
               <h2 class="text-base font-bold m-0">
                 Clean slate: Bucket triage ({{ triageItems().length }})
               </h2>
-              @if (yearData().staleBucketIds.size > 0) {
+              <div class="flex flex-wrap items-center gap-1.5">
+                @if (yearData().staleBucketIds.size > 0) {
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-xs"
+                    (click)="triageStaleOnly.set(!triageStaleOnly())"
+                  >
+                    {{ triageStaleOnly() ? 'Show all' : 'Stale 14d+ (' + yearData().staleBucketIds.size + ')' }}
+                  </button>
+                }
                 <button
                   type="button"
                   class="btn btn-outline btn-xs"
-                  (click)="triageStaleOnly.set(!triageStaleOnly())"
+                  data-testid="year-triage-board-btn"
+                  (click)="openBucketTriage(triageStaleOnly())"
                 >
-                  {{ triageStaleOnly() ? 'Show all' : 'Stale 14d+ (' + yearData().staleBucketIds.size + ')' }}
+                  Full board
                 </button>
-              }
+              </div>
             </div>
             @if (triageItems().length === 0) {
               <p class="text-sm muted m-0">
@@ -1109,6 +1129,15 @@ export class ReviewPageComponent {
       const next = new Set(prev);
       next.add(id);
       return next;
+    });
+  }
+
+  openBucketTriage(staleOnly: boolean): void {
+    this.state.openKickoff({
+      date: this.state.today(),
+      title: 'Bucket Triage',
+      quickFilter: staleOnly ? 'stale' : 'all',
+      initialPane: 'buckets',
     });
   }
 

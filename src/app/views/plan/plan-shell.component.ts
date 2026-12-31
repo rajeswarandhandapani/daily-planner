@@ -9,7 +9,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
   template: `
     <div class="flex justify-center">
       <div
-        class="inline-flex p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5"
+        class="inline-flex max-w-full p-0.5 rounded-lg bg-base-200 border border-base-300 gap-0.5"
         role="tablist"
         aria-label="Planning views"
       >
@@ -18,7 +18,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
           routerLinkActive
           #weekRla="routerLinkActive"
           role="tab"
-          class="btn btn-sm border-0"
+          class="btn btn-sm border-0 px-2.5 sm:px-3"
           [class.btn-primary]="weekRla.isActive"
           [class.btn-ghost]="!weekRla.isActive"
           [attr.aria-selected]="'' + weekRla.isActive"
@@ -31,7 +31,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
           routerLinkActive
           #monthRla="routerLinkActive"
           role="tab"
-          class="btn btn-sm border-0"
+          class="btn btn-sm border-0 px-2.5 sm:px-3"
           [class.btn-primary]="monthRla.isActive"
           [class.btn-ghost]="!monthRla.isActive"
           [attr.aria-selected]="'' + monthRla.isActive"
@@ -40,11 +40,24 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
           Month
         </a>
         <a
+          routerLink="buckets"
+          routerLinkActive
+          #bucketsRla="routerLinkActive"
+          role="tab"
+          class="btn btn-sm border-0 px-2.5 sm:px-3"
+          [class.btn-primary]="bucketsRla.isActive"
+          [class.btn-ghost]="!bucketsRla.isActive"
+          [attr.aria-selected]="'' + bucketsRla.isActive"
+          data-testid="plan-tab-buckets"
+        >
+          Buckets
+        </a>
+        <a
           routerLink="goals"
           routerLinkActive
           #goalsRla="routerLinkActive"
           role="tab"
-          class="btn btn-sm border-0"
+          class="btn btn-sm border-0 px-2.5 sm:px-3"
           [class.btn-primary]="goalsRla.isActive"
           [class.btn-ghost]="!goalsRla.isActive"
           [attr.aria-selected]="'' + goalsRla.isActive"

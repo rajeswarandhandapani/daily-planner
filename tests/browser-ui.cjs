@@ -268,7 +268,7 @@ const lowContrast = page =>
   await page.locator('[data-week-day="2026-11-17"] input[type="text"]').press('Enter');
   await page.locator('[data-week-day="2026-11-17"]').getByText('Old errand').waitFor();
 
-  for (const tab of ['month', 'goals']) {
+  for (const tab of ['month', 'buckets', 'goals']) {
     await page.locator(`[data-testid="plan-tab-${tab}"]`).click();
     await page.waitForTimeout(300);
     await overflow(tab);
@@ -308,7 +308,7 @@ const lowContrast = page =>
     assert.equal(await menuBtn.isVisible(), side === 'button', `menu button at ${width}px`);
     assert.equal(await links.isVisible(), side === 'links', `links at ${width}px`);
     const widths = [];
-    for (const [tab, sub] of [['Today'], ['Plan', 'week'], ['Plan', 'month'], ['Plan', 'goals'], ['Review'], ['Settings', 'data'], ['Settings', 'guide']]) {
+    for (const [tab, sub] of [['Today'], ['Plan', 'week'], ['Plan', 'month'], ['Plan', 'buckets'], ['Plan', 'goals'], ['Review'], ['Settings', 'data'], ['Settings', 'guide']]) {
       await openTab(page, tab);
       if (sub) await page.locator(`[data-testid="${tab === 'Plan' ? 'plan' : 'settings'}-tab-${sub}"]`).click();
       await page.waitForTimeout(120);

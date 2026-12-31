@@ -1038,6 +1038,76 @@ export function upcomingBucketTasks(
   });
 }
 
+export type BucketQuickFilter = 'all' | 'high' | 'stale' | 'recurring' | 'goal';
+
+export interface BucketFilterCounts {
+  all: number;
+  high: number;
+  stale: number;
+  recurring: number;
+  goal: number;
+}
+
+const CATEGORY_LABEL_BY_ID: ReadonlyMap<CategoryId, string> = new Map(
+  CATEGORIES.map(c => [c.id, c.label]),
+);
+
+/**
+ * Counts how many bucket tasks match each quick-filter chip.
+ */
+export function bucketFilterCounts(
+  tasks: readonly TaskItem[],
+  staleIds: ReadonlySet<string> | ReadonlyMap<string, number>,
+): BucketFilterCounts {
+  let high = 0;
+  let stale = 0;
+  let recurring = 0;
+  let goal = 0;
+  for (const t of tasks) {
+    if (t.priority === 'high') high += 1;
+    if (staleIds.has(t.id)) stale += 1;
+    if (t.recurrence && t.recurrence !== 'none') recurring += 1;
+    if (t.goalId) goal += 1;
+  }
+  return { all: tasks.length, high, stale, recurring, goal };
+}
+
+/**
+ * Filters bucket tasks by quick filter chip, optional goal ID, and search query
+ * matching title, category label, or linked goal title.
+ */
+export function filterBucketItems(
+  tasks: readonly TaskItem[],
+  opts: {
+    quickFilter: BucketQuickFilter;
+    staleIds: ReadonlySet<string> | ReadonlyMap<string, number>;
+    goalId?: string | null;
+    query?: string;
+    goalTitles?: Record<string, string>;
+  },
+): TaskItem[] {
+  let list: readonly TaskItem[] = tasks;
+  const qf = opts.quickFilter;
+  if (qf === 'high') list = list.filter(t => t.priority === 'high');
+  else if (qf === 'stale') list = list.filter(t => opts.staleIds.has(t.id));
+  else if (qf === 'recurring') list = list.filter(t => Boolean(t.recurrence && t.recurrence !== 'none'));
+  else if (qf === 'goal') list = list.filter(t => Boolean(t.goalId));
+
+  if (opts.goalId) {
+    list = list.filter(t => t.goalId === opts.goalId);
+  }
+
+  const q = opts.query?.trim().toLowerCase() ?? '';
+  if (!q) return [...list];
+  const goalTitles = opts.goalTitles ?? {};
+  return list.filter(t => {
+    if (t.title.toLowerCase().includes(q)) return true;
+    if ((CATEGORY_LABEL_BY_ID.get(t.category) ?? '').toLowerCase().includes(q)) return true;
+    const gTitle = t.goalId ? goalTitles[t.goalId] : undefined;
+    return Boolean(gTitle && gTitle.toLowerCase().includes(q));
+  });
+}
+
 /**
  * Returns the set of Bucket parent task IDs that already have a linked task
  * (pending or completed) on `targetIso`.

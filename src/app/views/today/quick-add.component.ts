@@ -4,9 +4,10 @@ import {
   DestroyRef,
   ElementRef,
   computed,
+  effect,
   inject,
-  input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { FocusTrapDirective } from '../../components/focus-trap.directive';
@@ -42,7 +43,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
     <!-- Add / Edit Task Popup Modal -->
     @if (open()) {
       <div
-        class="modal modal-open add-task-modal"
+        class="modal modal-open add-task-modal quick-add-modal"
         dpFocusTrap
         role="dialog"
         aria-modal="true"
@@ -395,7 +396,6 @@ import { PlannerStateService } from '../../services/planner-state.service';
   `,
 })
 export class QuickAddComponent {
-  readonly selectedDate = input.required<string>();
   readonly state = inject(PlannerStateService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly inputRef = viewChild<ElementRef<HTMLInputElement>>('titleInput');
@@ -403,7 +403,8 @@ export class QuickAddComponent {
   readonly categories = CATEGORIES;
   readonly recurrenceOptions = RECURRENCE_OPTIONS;
 
-  readonly open = signal(false);
+  readonly selectedDate = computed(() => this.state.selectedDate());
+  readonly open = computed(() => this.state.taskModalRequest() !== null);
   readonly editingTaskId = signal<string | null>(null);
   readonly title = signal('');
   readonly taskDate = signal('');
@@ -471,6 +472,46 @@ export class QuickAddComponent {
   });
 
   constructor() {
+    effect(() => {
+      const req = this.state.taskModalRequest();
+      untracked(() => {
+        if (!req) {
+          this.editingTaskId.set(null);
+          return;
+        }
+        if (req.kind === 'add') {
+          this.editingTaskId.set(null);
+          this.resetFields();
+          this.taskDate.set(req.date ?? '');
+          this.category.set(
+            req.category ?? (this.state.contextLens() === 'personal' ? 'personal' : 'work'),
+          );
+          setTimeout(() => this.inputRef()?.nativeElement.focus(), 0);
+          return;
+        }
+        const task = this.state.tasks().find(t => t.id === req.taskId);
+        if (!task) {
+          this.state.closeTaskModal();
+          return;
+        }
+        this.editingTaskId.set(task.id);
+        this.title.set(task.title);
+        this.taskDate.set(task.date ?? '');
+        this.startTime.set(task.startTime ?? '');
+        this.durationMin.set(task.durationMin);
+        this.category.set(task.category);
+        this.priority.set(task.priority);
+        this.recurrence.set(task.recurrence ?? 'none');
+        this.bucketMonth.set(
+          effectiveBucketMonth(task) ?? monthKey(task.date ?? this.selectedDate()),
+        );
+        this.goalId.set(task.goalId ?? '');
+        this.notes.set(task.notes);
+        this.newSubtask.set('');
+        setTimeout(() => this.inputRef()?.nativeElement.focus(), 0);
+      });
+    });
+
     if (typeof document !== 'undefined') {
       const onKey = (e: KeyboardEvent) => {
         if (e.key === 'Escape' && this.open()) {
@@ -484,35 +525,15 @@ export class QuickAddComponent {
   }
 
   openModal(): void {
-    this.editingTaskId.set(null);
-    this.resetFields();
-    this.category.set(this.state.contextLens() === 'personal' ? 'personal' : 'work');
-    this.open.set(true);
-    setTimeout(() => this.inputRef()?.nativeElement.focus(), 0);
+    this.state.openTaskModal();
   }
 
   openEdit(task: TaskItem): void {
-    this.editingTaskId.set(task.id);
-    this.title.set(task.title);
-    this.taskDate.set(task.date ?? '');
-    this.startTime.set(task.startTime ?? '');
-    this.durationMin.set(task.durationMin);
-    this.category.set(task.category);
-    this.priority.set(task.priority);
-    this.recurrence.set(task.recurrence ?? 'none');
-    this.bucketMonth.set(
-      effectiveBucketMonth(task) ?? monthKey(task.date ?? this.selectedDate()),
-    );
-    this.goalId.set(task.goalId ?? '');
-    this.notes.set(task.notes);
-    this.newSubtask.set('');
-    this.open.set(true);
-    setTimeout(() => this.inputRef()?.nativeElement.focus(), 0);
+    this.state.openEditTask(task);
   }
 
   closeModal(): void {
-    this.open.set(false);
-    this.editingTaskId.set(null);
+    this.state.closeTaskModal();
   }
 
   describe(p: QuickParse): string {
