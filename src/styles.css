@@ -450,6 +450,8 @@ dp-habit-strip {
 
   .sticky-board-grid .task-card:not(.is-editing) .task-title {
     order: 1;
+    flex: 0 0 auto;
+    padding-top: 4px;
     font-size: var(--text-sm);
   }
 
@@ -480,6 +482,7 @@ dp-habit-strip {
   }
 
   .sticky-board-grid .task-card:not(.is-editing) .tick {
+    align-self: flex-start;
     width: 28px;
     height: 28px;
     font-size: 0.85rem;

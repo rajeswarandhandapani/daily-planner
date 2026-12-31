@@ -359,6 +359,21 @@ const lowContrast = page =>
   const searchKbd = wide.locator('[data-testid="open-command-palette-btn"] .kbd-hint');
   assert.equal(await searchKbd.isVisible(), true, 'search kbd hint is visible with a mouse');
   assert.equal((await searchKbd.textContent()).trim(), '/');
+
+  // Board view: task title aligns with top-left checkbox instead of stretching vertically
+  const wideQuick = wide.locator('[data-testid="inline-quick-add-input"]');
+  for (const t of ['Plain board task', 'Meta board task !']) {
+    await wideQuick.fill(t);
+    await wideQuick.press('Enter');
+    await wide.locator('dp-task-card', { hasText: t.replace(' !', '') }).waitFor();
+  }
+  await wide.locator('[data-testid="plan-view-board"]').click();
+  const plainCard = wide.locator('dp-task-card', { hasText: 'Plain board task' });
+  const tickBox = await plainCard.locator('.tick').boundingBox();
+  const titleBox = await plainCard.locator('.task-title').boundingBox();
+  assert.ok(Math.abs(titleBox.y - tickBox.y) <= 8, `title aligns with tick (title y=${titleBox.y}, tick y=${tickBox.y})`);
+  assert.ok(titleBox.height <= 32, `title stays compact on Board view (height=${titleBox.height})`);
+  await wide.locator('[data-testid="plan-view-list"]').click();
   const rail = await wide.locator('.today-rail').boundingBox();
   assert.ok(rail.width <= 400, `the side column leaves the space to the plan, but is ${rail.width}px`);
   assert.match(await wide.evaluate(() => getComputedStyle(document.body).fontFamily), /^system-ui/, 'the device font is used');
