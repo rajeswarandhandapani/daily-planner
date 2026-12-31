@@ -112,6 +112,9 @@ export interface KitNavItem {
                   <span>{{ statusLabel() }}</span>
                 </button>
               }
+              @if (hasNav()) {
+                <ng-content select="[shellActions]" />
+              }
               <span class="app-greeting" data-testid="nav-greeting">{{ sync.greeting() }}</span>
               <button
                 type="button"

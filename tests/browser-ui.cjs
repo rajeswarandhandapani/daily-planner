@@ -307,6 +307,7 @@ const lowContrast = page =>
     assert.ok(box.x === 0 && box.y === 0 && Math.round(box.width) === width && box.height < 72, `the bar runs across the top at ${width}px`);
     assert.equal(await menuBtn.isVisible(), side === 'button', `menu button at ${width}px`);
     assert.equal(await links.isVisible(), side === 'links', `links at ${width}px`);
+    assert.equal(await page.locator('[data-testid="open-command-palette-btn"] .kbd-hint').isVisible(), false, `search kbd hint stays hidden on touch at ${width}px`);
     const widths = [];
     for (const [tab, sub] of [['Today'], ['Plan', 'week'], ['Plan', 'month'], ['Plan', 'buckets'], ['Plan', 'goals'], ['Review'], ['Settings', 'data'], ['Settings', 'guide']]) {
       await openTab(page, tab);
@@ -355,6 +356,9 @@ const lowContrast = page =>
   const kickoff = wide.locator('[data-testid="open-kickoff-btn"]');
   await kickoff.waitFor();
   assert.equal((await kickoff.boundingBox()).height, 24, 'small buttons stay small with a mouse');
+  const searchKbd = wide.locator('[data-testid="open-command-palette-btn"] .kbd-hint');
+  assert.equal(await searchKbd.isVisible(), true, 'search kbd hint is visible with a mouse');
+  assert.equal((await searchKbd.textContent()).trim(), '/');
   const rail = await wide.locator('.today-rail').boundingBox();
   assert.ok(rail.width <= 400, `the side column leaves the space to the plan, but is ${rail.width}px`);
   assert.match(await wide.evaluate(() => getComputedStyle(document.body).fontFamily), /^system-ui/, 'the device font is used');

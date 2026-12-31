@@ -1230,9 +1230,18 @@ async function noOverflow(page, label) {
   await page.getByRole('heading', { name: 'Weekly Review' }).waitFor();
   assert.equal(await page.getByRole('textbox', { name: 'What went well' }).inputValue(), 'Shipped daily planner MVP');
 
-  // 10b. Global Search & Command Palette (Cmd/Ctrl+K)
-  await page.keyboard.press('Control+k');
+  // 10b. Global Search & Command Palette (/ and Ctrl+K)
   const palette = page.locator('[data-testid="command-palette"]');
+  // Search button is accessible in the persistent header even outside Today (currently on Review)
+  await page.locator('[data-testid="open-command-palette-btn"]').click();
+  await palette.waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  await palette.waitFor({ state: 'hidden' });
+  await page.keyboard.press('/');
+  await palette.waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  await palette.waitFor({ state: 'hidden' });
+  await page.keyboard.press('Control+k');
   await palette.waitFor({ state: 'visible' });
   await noOverflow(page, 'Command palette (390px)');
   const paletteInput = page.locator('[data-testid="command-palette-input"]');
@@ -1249,6 +1258,13 @@ async function noOverflow(page, label) {
   await palette.getByRole('option', { name: /Go to Today/ }).click();
   await palette.waitFor({ state: 'hidden' });
   await page.getByRole('heading', { name: 'Today, Nov 25' }).waitFor();
+  // Typing '/' inside an input must not open the command palette
+  const inlineInput = page.locator('[data-testid="inline-quick-add-input"]');
+  await inlineInput.focus();
+  await page.keyboard.type('A/B');
+  assert.equal(await inlineInput.inputValue(), 'A/B');
+  assert.equal(await palette.isVisible(), false);
+  await inlineInput.fill('');
   await page.locator('[data-testid="open-command-palette-btn"]').click();
   await palette.waitFor({ state: 'visible' });
   await page.keyboard.press('Escape');

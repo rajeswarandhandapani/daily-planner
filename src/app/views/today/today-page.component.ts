@@ -127,19 +127,6 @@ function readStoredPlanView(): PlanView {
       </div>
 
       <div class="today-header-action">
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm min-h-9 gap-1.5 px-2.5"
-          data-testid="open-command-palette-btn"
-          aria-label="Search and commands"
-          title="Search and commands (Cmd/Ctrl+K)"
-          (click)="state.openCommandPalette()"
-        >
-          <svg class="w-5 h-5 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
-          </svg>
-          <kbd class="hidden md:inline-flex kbd kbd-xs">⌘K</kbd>
-        </button>
       <button
         type="button"
         class="btn btn-primary btn-sm min-h-9 px-3.5 gap-1.5 whitespace-nowrap add-fab"

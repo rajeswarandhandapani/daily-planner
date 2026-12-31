@@ -35,6 +35,20 @@ import { QuickAddComponent } from './views/today/quick-add.component';
       [requireAuth]="true"
       (click)="onShellClick($event)"
     >
+      <button
+        shellActions
+        type="button"
+        class="btn btn-ghost btn-sm px-2 gap-1.5 flex-none"
+        data-testid="open-command-palette-btn"
+        aria-label="Search and commands"
+        title="Search and commands (/)"
+        (click)="state.openCommandPalette()"
+      >
+        <svg class="w-5 h-5 stroke-current fill-none flex-none" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
+        </svg>
+        <kbd class="kbd kbd-xs kbd-hint">/</kbd>
+      </button>
       <router-outlet />
     </kit-app-shell>
     @if (sync.signedIn()) {

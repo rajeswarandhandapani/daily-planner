@@ -1673,3 +1673,18 @@ kit-cloud-sync-card [class*="opacity-"]:not(button) {
 .kbd {
   font-size: var(--text-xs);
 }
+
+.kbd-hint,
+.kbd-row-hint {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kbd-hint {
+    display: inline-flex;
+  }
+
+  .kbd-row-hint {
+    display: flex;
+  }
+}

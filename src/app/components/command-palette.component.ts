@@ -90,11 +90,11 @@ type PaletteRow =
             />
             <button
               type="button"
-              class="btn btn-ghost btn-xs flex-none"
+              class="btn btn-ghost btn-xs btn-circle text-base flex-none"
               aria-label="Close search"
               (click)="close()"
             >
-              Esc
+              ×
             </button>
           </div>
 
@@ -119,7 +119,7 @@ type PaletteRow =
                     (click)="row.run()"
                   >
                     <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                      <span class="badge badge-ghost badge-xs flex-none">Cmd</span>
+                      <span class="badge badge-ghost badge-xs flex-none">Action</span>
                       <div class="min-w-0 flex-1">
                         <div class="text-sm font-medium truncate">{{ row.title }}</div>
                         <div class="text-xs muted truncate">{{ row.subtitle }}</div>
@@ -201,7 +201,7 @@ type PaletteRow =
             }
           </div>
 
-          <div class="hidden sm:flex items-center justify-between px-3.5 py-2 border-t border-base-300 bg-base-200/50 text-xs muted">
+          <div class="kbd-row-hint items-center justify-between px-3.5 py-2 border-t border-base-300 bg-base-200/50 text-xs muted">
             <span>↑↓ navigate · ↵ select · Esc close</span>
             <span>{{ rows().length }} {{ rows().length === 1 ? 'result' : 'results' }}</span>
           </div>
@@ -484,6 +484,19 @@ export class CommandPaletteComponent {
         if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
           e.preventDefault();
           this.state.toggleCommandPalette();
+          return;
+        }
+        if (!this.state.commandPaletteOpen() && e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const target = e.target as HTMLElement | null;
+          const tag = target?.tagName;
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+            return;
+          }
+          if (typeof document !== 'undefined' && document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+            return;
+          }
+          e.preventDefault();
+          this.state.openCommandPalette();
           return;
         }
         if (!this.state.commandPaletteOpen()) return;

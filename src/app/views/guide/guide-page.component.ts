@@ -145,7 +145,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
         <div class="flex flex-col gap-2 text-xs sm:text-sm">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span>
-              <kbd class="kbd kbd-xs">⌘K</kbd> / <kbd class="kbd kbd-xs">Ctrl+K</kbd> — Search tasks, Bucket, notes, focus log, and run quick commands.
+              <b>Search &amp; quick commands:</b> Tap the search icon in the top bar (or press <kbd class="kbd kbd-xs">/</kbd> on a keyboard) to search tasks, Bucket, notes, focus log, and run actions.
             </span>
             <button
               type="button"
@@ -153,7 +153,7 @@ import { PlannerStateService } from '../../services/planner-state.service';
               data-testid="guide-try-search-btn"
               (click)="state.openCommandPalette()"
             >
-              Try Search (⌘K)
+              Open Search
             </button>
           </div>
           <div>
