@@ -314,7 +314,7 @@ const lowContrast = page =>
       if (sub) await page.locator(`[data-testid="${tab === 'Plan' ? 'plan' : 'settings'}-tab-${sub}"]`).click();
       await page.waitForTimeout(120);
       await overflow(`${tab} ${sub ?? ''} at ${width}px`);
-      if (tab === 'Today' || tab === 'Plan') widths.push(await page.locator('.app-main').evaluate(e => Math.round(e.getBoundingClientRect().width)));
+      if (tab === 'Today' || tab === 'Plan' || tab === 'Review') widths.push(await page.locator('.app-main').evaluate(e => Math.round(e.getBoundingClientRect().width)));
       const smallNav = await page.locator('.app-nav button:visible, .app-menu-btn:visible').evaluateAll(els =>
         els.filter(e => { const r = e.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map(e => e.ariaLabel || e.textContent.trim()));
       assert.deepEqual(smallNav, [], `nav controls are at least 44px on ${tab} ${sub ?? ''} at ${width}px`);
@@ -322,7 +322,7 @@ const lowContrast = page =>
         els.filter(e => { const r = e.getBoundingClientRect(); return r.height < 31.5 || r.width < 31.5; }).map(e => e.ariaLabel || e.textContent.trim()));
       assert.deepEqual(smallBtns, [], `in-page buttons are at least 32px on ${tab} ${sub ?? ''} at ${width}px`);
     }
-    assert.equal(new Set(widths).size, 1, `Today, Week, Month and Goals share one width at ${width}px: ${widths}`);
+    assert.equal(new Set(widths).size, 1, `Today, Week, Month, Buckets, Goals and Review share one width at ${width}px: ${widths}`);
   }
 
   // On phones and tablets the menu tucks away on the way down and returns on the way up; computers keep it
@@ -374,9 +374,19 @@ const lowContrast = page =>
   assert.ok(Math.abs(titleBox.y - tickBox.y) <= 8, `title aligns with tick (title y=${titleBox.y}, tick y=${tickBox.y})`);
   assert.ok(titleBox.height <= 32, `title stays compact on Board view (height=${titleBox.height})`);
   await wide.locator('[data-testid="plan-view-list"]').click();
+
   const rail = await wide.locator('.today-rail').boundingBox();
   assert.ok(rail.width <= 400, `the side column leaves the space to the plan, but is ${rail.width}px`);
   assert.match(await wide.evaluate(() => getComputedStyle(document.body).fontFamily), /^system-ui/, 'the device font is used');
+
+  // Review uses the same 1360px workspace width with a 2-column desktop layout
+  await openTab(wide, 'Review');
+  await wide.getByRole('heading', { name: 'Weekly Review' }).waitFor();
+  const reflBox = await wide.locator('[data-testid="weekly-reflection"]').boundingBox();
+  const detailsCol = wide.locator('[data-testid="review-details-col"]');
+  assert.equal(await detailsCol.isVisible(), true, 'Review details column is visible on desktop without toggling');
+  const detailsBox = await detailsCol.boundingBox();
+  assert.ok(detailsBox && reflBox && detailsBox.x > reflBox.x, `Review renders 2 columns side-by-side (refl x=${reflBox?.x}, details x=${detailsBox?.x})`);
   await desktop.close();
 
   assert.deepEqual(errors, [], 'page errors');

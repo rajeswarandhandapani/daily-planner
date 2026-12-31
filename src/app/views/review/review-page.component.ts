@@ -37,7 +37,6 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
 
 @Component({
   selector: 'dp-review-page',
-  host: { class: 'page-reading' },
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -153,6 +152,9 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
       </div>
     </div>
 
+    <!-- Weekly Review 2-column workspace -->
+    <div class="review-grid">
+      <div class="review-col">
     <!-- Weekly Reflection -->
     <section class="card bg-base-100 border border-base-300" data-testid="weekly-reflection">
       <div class="card-body p-4 gap-3">
@@ -324,15 +326,20 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
 
     <button
       type="button"
-      class="btn btn-outline btn-sm self-center"
+      class="review-details-toggle btn btn-outline btn-sm self-center"
       data-testid="review-details-toggle"
       [attr.aria-expanded]="'' + detailsOpen()"
       (click)="detailsOpen.set(!detailsOpen())"
     >
       {{ detailsOpen() ? 'Hide details' : 'Show charts and focus log' }}
     </button>
+      </div>
 
-    @if (detailsOpen()) {
+      <div
+        class="review-col review-details-col"
+        [class.is-collapsed]="!detailsOpen()"
+        data-testid="review-details-col"
+      >
     <!-- 14-Day SVG Focus Chart -->
     <section class="card bg-base-100 border border-base-300">
       <div class="card-body p-4 gap-2">
@@ -542,8 +549,8 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
         </div>
       </section>
     }
-
-    }
+      </div>
+    </div>
     } @else {
       <!-- Year in Review & New Year Reset -->
       <div class="flex flex-col gap-3.5" data-testid="year-review-panel">
@@ -613,6 +620,8 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
           </div>
         </div>
 
+        <div class="review-grid">
+          <div class="review-col">
         <!-- Year Category Breakdown -->
         @if (yearData().categories.length > 0) {
           <section class="card bg-base-100 border border-base-300">
@@ -661,7 +670,9 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
             </div>
           </section>
         }
+          </div>
 
+          <div class="review-col">
         <!-- New Year Bucket Triage -->
         <section class="card bg-base-100 border border-base-300" data-testid="year-bucket-triage">
           <div class="card-body p-4 gap-3">
@@ -822,6 +833,8 @@ const MONTH_SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year:
             </div>
           </div>
         </section>
+          </div>
+        </div>
       </div>
     }
   `,
